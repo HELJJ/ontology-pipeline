@@ -12,9 +12,7 @@ from src.common.schemas import Document
 from src.step1_ingest.processing.structure_builder import build_structure
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = Path(
-    os.environ.get("M6_INPUT", ROOT.parent / "feat-raw-storage/data/outputs/m3-m4")
-)
+SOURCE = Path(os.environ.get("M6_INPUT", ROOT / "data/acceptance/m3"))
 IDS = (
     "4b9558d83f77f8cb07351168a081674e4e21513080d003be8e160fc69ef98a14",
     "c4d032c80fa6060e7587fc75ba0e0cc333dc8c6b7d92f7ecd575ce613e49df33",
@@ -143,9 +141,5 @@ class StructureTest(unittest.TestCase):
 
 
 class CleanedStructureTest(StructureTest):
-    source = Path(
-        os.environ.get(
-            "M6_CLEANED_INPUT", ROOT.parent / "feat-content-cleaner/data/outputs/m5"
-        )
-    )
+    source = Path(os.environ.get("M6_CLEANED_INPUT", ROOT / "data/acceptance/m5"))
     filename = "cleaned.json"

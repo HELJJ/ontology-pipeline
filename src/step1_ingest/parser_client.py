@@ -243,9 +243,17 @@ class MinerUClient:
             raise ParseError("Invalid MinerU limits")
         self.slots = threading.BoundedSemaphore(limit)
 
-    def parse(self, path: Path, *, resume_only: bool = False):
+    def parse(
+        self,
+        path: Path,
+        *,
+        resume_only: bool = False,
+        expected_sha256: str | None = None,
+    ):
         with self.slots:
             doc = inspect(path)
+            if expected_sha256 is not None and doc["sha256"] != expected_sha256:
+                raise ParseError("Source outside approved SHA256 list")
             if self.url != "http://10.13.14.230:5002":
                 raise ParseError(
                     "Set PARSER_MINERU_URL to the verified 230 MinerU origin"

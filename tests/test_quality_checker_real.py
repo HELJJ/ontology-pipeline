@@ -12,7 +12,7 @@ from pathlib import Path
 from src.common.schemas import Document
 from src.step1_ingest.processing.quality_checker import check_quality
 
-ROOT = Path(os.environ.get("M7_REAL_ROOT", "../feat-raw-storage/data/outputs/m3-m4"))
+ROOT = Path(os.environ.get("M7_REAL_ROOT", "data/acceptance/m3"))
 PAPER = "4b9558d83f77f8cb07351168a081674e4e21513080d003be8e160fc69ef98a14"
 STANDARD = "c4d032c80fa6060e7587fc75ba0e0cc333dc8c6b7d92f7ecd575ce613e49df33"
 
@@ -98,14 +98,8 @@ class QualityChecks(unittest.TestCase):
         self.assertEqual(formulas, {"inline": 20, "table": 22})
 
     def test_downstream(self):
-        m5 = Path(
-            os.environ.get("M7_M5_ROOT", "../feat-content-cleaner/data/outputs/m5")
-        )
-        m6 = Path(
-            os.environ.get(
-                "M7_M6_ROOT", "../feat-structure-builder/data/outputs/m6-from-m5"
-            )
-        )
+        m5 = Path(os.environ.get("M7_M5_ROOT", "data/acceptance/m5"))
+        m6 = Path(os.environ.get("M7_M6_ROOT", "data/acceptance/m6"))
         for key in (PAPER, STANDARD):
             paths = [
                 source(key),

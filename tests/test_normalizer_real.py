@@ -8,16 +8,20 @@ from pathlib import Path
 from src.common.schemas import Document
 from src.step1_ingest.parsers.pdf.normalizer import normalize
 
-ROOT = Path(__file__).resolve().parents[1] / "data/parsed/mineru"
+ROOT = Path(__file__).resolve().parents[1] / "data/acceptance/m3"
 PAPER = "4b9558d83f77f8cb07351168a081674e4e21513080d003be8e160fc69ef98a14"
 STANDARD = "c4d032c80fa6060e7587fc75ba0e0cc333dc8c6b7d92f7ecd575ce613e49df33"
 
 
 class RealDocuments(unittest.TestCase):
-    def check_package(self, name, digest, counts, images, equations):
+    def check_package(self, name, counts, images, equations):
         root = ROOT / name
         if not (root / "raw").is_dir():
             self.skipTest(f"real M3 directory unavailable: {name}")
+        # Live ZIPs change across jobs. M3 pins the independently checked GET.
+        manifest = json.loads((root / "manifest.json").read_bytes())
+        self.assertEqual(manifest["source"]["sha256"], name)
+        digest = manifest["files"]["result.zip"]["sha256"]
         doc = normalize(root)
         self.assertEqual(Document.model_validate_json(doc.model_dump_json()), doc)
         self.assertEqual(doc.result_sha256, digest)
@@ -69,7 +73,6 @@ class RealDocuments(unittest.TestCase):
     def test_paper(self):
         doc = self.check_package(
             PAPER,
-            "8318969b2f96c85d2c9b5f9ae77ead5fd68677bd10e4ebe18a358565e0ed0ed2",
             [26, 25, 20, 22],
             2,
             (7, 16),
@@ -91,7 +94,6 @@ class RealDocuments(unittest.TestCase):
     def test_standard(self):
         doc = self.check_package(
             STANDARD,
-            "ebdbc8d89a3f78c2dcf368e0a4e19fee9e699f5964738b5471e00643dc2186b6",
             [9, 12, 24, 36, 19, 23, 36, 31, 29, 34, 38, 19, 14],
             0,
             (13, 6),

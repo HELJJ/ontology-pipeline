@@ -14,9 +14,7 @@ from src.common.schemas import Document
 from src.step1_ingest.processing.text_cleaner import clean_document
 
 ROOT = Path(__file__).resolve().parents[1]
-INPUT = Path(
-    os.environ.get("M5_INPUT_ROOT", ROOT.parent / "feat-raw-storage/data/outputs/m3-m4")
-)
+INPUT = Path(os.environ.get("M5_INPUT_ROOT", ROOT / "data/acceptance/m3"))
 
 
 class CleanerRealTest(unittest.TestCase):
