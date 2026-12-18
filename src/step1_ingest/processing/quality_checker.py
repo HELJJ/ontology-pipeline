@@ -56,10 +56,21 @@ def _source(doc, root, fail):
     ):
         fail("source_identity", "原件、结果摘要或页数不符")
         return False
+    for field in ("producer_version", "parse_mode", "preflight_level"):
+        if getattr(doc, field) != getattr(original, field):
+            fail("source_metadata", f"{field} 与原始记录不符")
+            valid = False
     if doc.continuations != original.continuations:
         fail("source_links", "接续证据与原始声明不一致")
         valid = False
     for page, raw in zip(doc.pages, original.pages):
+        if page.printed_candidates != raw.printed_candidates:
+            fail(
+                "source_printed",
+                f"P{page.physical_page} 印刷页码候选与原始证据不符",
+                *(c.evidence for c in raw.printed_candidates),
+            )
+            valid = False
         if (page.width_pt, page.height_pt, len(page.blocks)) != (
             raw.width_pt,
             raw.height_pt,

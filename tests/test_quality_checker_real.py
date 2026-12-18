@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from src.common.schemas import Document
@@ -74,6 +75,27 @@ class QualityChecks(unittest.TestCase):
         result = check_quality(doc)
         self.assertFalse(result["source_verified"])
         self.assertIn("source_unchecked", [i["code"] for i in result["issues"]])
+
+    def test_assets_and_formulas(self):
+        assets = set()
+        types = Counter()
+        formulas = Counter()
+        for key in (PAPER, STANDARD):
+            doc = Document.model_validate_json(source(key).read_bytes())
+            report = check_quality(doc, ROOT / key)
+            self.assertTrue(report["source_verified"])
+            self.assertNotIn("FAILED", report["counts"])
+            for page in doc.pages:
+                for block in page.blocks:
+                    formulas.update(f.kind for f in block.formulas)
+                    if block.type in {"image", "table"}:
+                        types[block.type] += 1
+                        asset = ROOT / key / "raw" / block.image_source
+                        self.assertTrue(asset.is_file())
+                        assets.add(asset)
+        self.assertEqual(types, {"image": 2, "table": 6})
+        self.assertEqual(len(assets), 8)
+        self.assertEqual(formulas, {"inline": 20, "table": 22})
 
     def test_downstream(self):
         m5 = Path(
