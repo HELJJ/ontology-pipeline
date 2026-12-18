@@ -1,0 +1,36 @@
+# Local documents and generated artifacts
+/data/**
+!/data/**/
+!/data/**/.gitkeep
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+*.local.*
+credentials.*
+secrets.*
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+
+# Python environments, caches and builds
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.tox/
+.nox/
+.coverage*
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.log

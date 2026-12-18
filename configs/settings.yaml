@@ -1,0 +1,37 @@
+# Ontology Pipeline 核心配置文件（占位模板，请勿提交真实密钥）
+
+parser:
+  backend: "mineru"  # 可选: mineru | docling
+  mineru_url: "${PARSER_MINERU_URL}"
+  docling_url: "${PARSER_DOCLING_URL}"
+  api_key: "${PARSER_API_KEY}"
+  timeout_seconds: 120
+
+llm:
+  base_url: "${LLM_BASE_URL}"
+  api_key: "${LLM_API_KEY}"
+  model: "${LLM_MODEL}"
+  temperature: 0.2
+  max_tokens: 4096
+
+embedding:
+  base_url: "${EMBEDDING_BASE_URL}"
+  api_key: "${EMBEDDING_API_KEY}"
+  model: "${EMBEDDING_MODEL}"
+  batch_size: 32
+
+vector_store:
+  provider: "chroma"  # 可选: chroma | faiss
+  persist_dir: "data/outputs/step1_index"
+  collection_name: "seed_docs"
+  chunk_size: 800
+  chunk_overlap: 120
+
+paths:
+  raw_corpus_dir: "data/raw/corpus"
+  raw_seed_dir: "data/raw/seed"
+  parsed_dir: "data/parsed"
+  step1_terms_dir: "data/outputs/step1_terms"
+  step1_index_dir: "data/outputs/step1_index"
+  step2_cqs_dir: "data/outputs/step2_cqs"
+  scope_file: "configs/scope.json"
