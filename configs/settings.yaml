@@ -5,7 +5,9 @@ parser:
   mineru_url: "${PARSER_MINERU_URL}"
   docling_url: "${PARSER_DOCLING_URL}"
   api_key: "${PARSER_API_KEY}"
-  timeout_seconds: 120
+  timeout_seconds: 300
+  max_concurrency: 1
+  get_retries: 2
 
 llm:
   base_url: "${LLM_BASE_URL}"
