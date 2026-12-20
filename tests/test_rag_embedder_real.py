@@ -1,6 +1,7 @@
 """R3 smoke test. No generated text, substitute vectors or test server."""
 
 import hashlib
+import inspect
 import math
 import os
 import sqlite3
@@ -10,13 +11,21 @@ from contextlib import closing
 from pathlib import Path
 
 from src.step1_ingest.path_b_rag.contracts import Embedder, load_chunks
-from src.step1_ingest.path_b_rag.embedder import TEIEmbedder
+from src.step1_ingest.path_b_rag.embedder import BASE_URL, TEIEmbedder, create_embedder
 
 ROOT = Path(os.environ.get("RAG_TRIAL_ROOT", "data/trial")) / "v2"
 KEY = "4b9558d83f77f8cb07351168a081674e4e21513080d003be8e160fc69ef98a14"
 
 
 class Configuration(unittest.TestCase):
+    def test_factory_and_paths(self):
+        inspect.signature(create_embedder).bind()
+        encoder = TEIEmbedder(BASE_URL, revision=KEY, cache_path=Path(":memory:"))
+        self.assertEqual(encoder._origin, "http://10.13.14.230:8090")
+        with self.assertRaisesRegex(ValueError, "bearer"):
+            encoder.token_budget()
+        self.assertEqual(encoder.requests, 0)
+
     def test_reject_public_and_indirect_urls(self):
         for url in (
             "https://example.org/v1",
@@ -51,12 +60,35 @@ class RealPass(unittest.TestCase):
         self.assertEqual(len(set(self.texts)), 3)
         with tempfile.TemporaryDirectory() as tmp:
             client: Embedder = TEIEmbedder(
-                "http://10.0.0.1/v1", revision=KEY, cache_path=Path(tmp) / "cache.db"
+                BASE_URL, revision=KEY, cache_path=Path(tmp) / "cache.db"
             )
             self.assertEqual(client.embed([]), [])
             with self.assertRaises(TypeError):
                 client.embed(self.texts[0])
+            with self.assertRaisesRegex(ValueError, "bearer"):
+                client.embed(self.texts)
             self.assertEqual(client.requests, 0)
+
+    @unittest.skipUnless(
+        os.getenv("R2_TOKEN_LIVE") == "1", "Requires R2 and approved TEI"
+    )
+    def test_section_budget(self):
+        from src.step1_ingest.path_b_rag.chunker import SectionChunker
+
+        encoder = create_embedder()
+        budget = encoder.token_budget()
+        packed = SectionChunker(
+            count_tokens=encoder.count_tokens, max_tokens=budget
+        ).chunk(self.chunks)
+        counts = [encoder.count_tokens(c.text) for c in packed]
+        self.assertTrue(counts and all(0 < n <= budget for n in counts))
+        first = encoder.count_tokens(self.texts[0])
+        self.assertGreater(first, 1)
+        with self.assertRaisesRegex(ValueError, "Whole unit exceeds token budget"):
+            SectionChunker(
+                count_tokens=encoder.count_tokens, max_tokens=first - 1
+            ).chunk(self.chunks[:1])
+        print(f"R2 token_budget={budget}, packed_counts={counts}")
 
     @unittest.skipUnless(os.getenv("R3_LIVE") == "1", "Requires approved internal TEI")
     def test_tei_and_reopened_cache(self):
@@ -64,19 +96,13 @@ class RealPass(unittest.TestCase):
             path = Path(tmp) / "cache.db"
 
             def open_client(cache_path):
-                return TEIEmbedder(
-                    os.environ["EMBEDDING_BASE_URL"],
-                    revision=os.environ["EMBEDDING_REVISION"],
-                    api_key=os.getenv("EMBEDDING_API_KEY", ""),
-                    cache_path=cache_path,
-                    batch_size=2,
-                )
+                return create_embedder(cache_path=cache_path, batch_size=2)
 
             cold = open_client(path)
             texts = self.texts + self.texts[:1]
             vectors = cold.embed(texts)
             self.assertEqual((cold.cache_hits, cold.cache_misses), (0, 3))
-            self.assertGreaterEqual(cold.requests, 3)
+            self.assertGreaterEqual(cold.requests, 5)
             self.assertEqual(len(vectors), 4)
             self.assertEqual(vectors[0], vectors[-1])
             self.assertEqual(len(set(vectors)), 3)
@@ -84,7 +110,7 @@ class RealPass(unittest.TestCase):
                 self.assertEqual(len(vector), 1024)
                 self.assertAlmostEqual(math.hypot(*vector), 1.0)
             with closing(sqlite3.connect(path)) as db:
-                rows = db.execute("SELECT model, digest FROM bge_dense_v1").fetchall()
+                rows = db.execute("SELECT model, digest FROM bge_dense_v2").fetchall()
                 self.assertEqual(
                     set(rows),
                     {(cold.model, hashlib.sha256(t.encode()).digest()) for t in texts},

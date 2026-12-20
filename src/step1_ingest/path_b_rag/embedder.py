@@ -2,6 +2,7 @@
 
 import hashlib
 import math
+import os
 import re
 import sqlite3
 import struct
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 import httpx
 
 MODEL = "BAAI/bge-m3"
+BASE_URL = "http://10.13.14.230:8090/v1"
 _DIM = 1024
 _VECTOR = struct.Struct(f"<{_DIM}d")
 _NETWORKS = tuple(
@@ -68,6 +70,23 @@ def _ordered(response: dict, count: int) -> list[tuple[float, ...]]:
     return [vectors[i] for i in range(count)]
 
 
+def _token_counts(rows: object, size: int) -> list[int]:
+    if not isinstance(rows, list) or len(rows) != size:
+        raise ValueError("Incomplete TEI tokenization")
+    counts = []
+    for tokens in rows:
+        if (
+            not isinstance(tokens, list)
+            or not tokens
+            or any(
+                not isinstance(t, dict) or type(t.get("id")) is not int for t in tokens
+            )
+        ):
+            raise ValueError("Invalid TEI tokens")
+        counts.append(len(tokens))
+    return counts
+
+
 class TEIEmbedder:
     dimension = _DIM
 
@@ -78,6 +97,7 @@ class TEIEmbedder:
         revision: str,
         cache_path: Path,
         api_key: str = "",
+        local_model_id: str | None = None,
         batch_size: int = 4,
         timeout: float = 30,
         retries: int = 2,
@@ -97,8 +117,17 @@ class TEIEmbedder:
             raise ValueError("Invalid timeout or request rate")
         self.model = f"{MODEL}@{revision}"
         self._revision = revision
+        if local_model_id is not None and not local_model_id.startswith("/"):
+            raise ValueError("Expected absolute TEI model mount")
+        self._model_id = local_model_id or MODEL
         self._path = Path(cache_path)
-        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        if api_key and (
+            not api_key.isascii() or not api_key.isprintable() or " " in api_key
+        ):
+            raise ValueError("Invalid TEI bearer configuration")
+        self._headers = httpx.Headers(
+            {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        )
         self._batch = batch_size
         self._timeout = timeout
         self._retries = retries
@@ -109,7 +138,7 @@ class TEIEmbedder:
 
     def _request(
         self, client: httpx.Client, path: str, payload: dict | None = None
-    ) -> dict:
+    ) -> dict | list:
         for attempt in range(self._retries + 1):
             time.sleep(max(0, self._next - time.monotonic()))
             self._next = time.monotonic() + self._interval
@@ -132,10 +161,7 @@ class TEIEmbedder:
                     or attempt == self._retries
                 ):
                     response.raise_for_status()
-                    result = response.json()
-                    if not isinstance(result, dict):
-                        raise ValueError("Invalid TEI response")
-                    return result
+                    return response.json()
                 retry_after = response.headers.get("Retry-After")
                 if retry_after:
                     if not retry_after.isdecimal() or int(retry_after) > 60:
@@ -144,38 +170,86 @@ class TEIEmbedder:
             self._next = max(self._next, time.monotonic() + delay)
         raise RuntimeError("No TEI attempts")
 
-    def _fetch(self, pending: dict, vectors: dict, db: sqlite3.Connection) -> None:
-        with httpx.Client(
+    def _client(self) -> httpx.Client:
+        if "Authorization" not in self._headers:
+            raise ValueError("TEI bearer required")
+        return httpx.Client(
             base_url=self._origin,
             headers=self._headers,
             timeout=self._timeout,
             trust_env=False,
             follow_redirects=False,
-        ) as client:
-            info = self._request(client, "/info")
-            if info.get("auto_truncate") is not False:
-                raise ValueError("TEI must confirm auto_truncate=false")
-            if info.get("model_sha") and info["model_sha"] != self._revision:
-                raise ValueError("TEI revision mismatch")
-            if info.get("model_id", "").split("/")[-1].lower() != "bge-m3":
-                raise ValueError("Unexpected TEI model")
+        )
+
+    def _info(self, client: httpx.Client) -> dict:
+        info = self._request(client, "/info")
+        if not isinstance(info, dict) or info.get("auto_truncate") is not False:
+            raise ValueError("TEI must confirm auto_truncate=false")
+        if info.get("model_id") != self._model_id:
+            raise ValueError("Unexpected TEI model")
+        sha = info.get("model_sha")
+        if sha != self._revision and not (
+            sha is None and self._model_id.startswith("/")
+        ):
+            raise ValueError("TEI revision missing or mismatched")
+        for field in ("max_input_length", "max_client_batch_size"):
+            if type(info.get(field)) is not int or info[field] <= 0:
+                raise ValueError("Missing TEI limits")
+        return info
+
+    def _counts(self, client: httpx.Client, texts: list[str]) -> list[int]:
+        rows = self._request(
+            client, "/tokenize", {"inputs": texts, "add_special_tokens": True}
+        )
+        return _token_counts(rows, len(texts))
+
+    def token_budget(self) -> int:
+        """Pass as SectionChunker(max_tokens=...), alongside count_tokens."""
+        with self._lock, self._client() as client:
+            return min(8192, self._info(client)["max_input_length"])
+
+    def count_tokens(self, text: str) -> int:
+        """Return full length including special tokens, even when over budget."""
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Empty or invalid tokenizer input")
+        with self._lock, self._client() as client:
+            self._info(client)
+            return self._counts(client, [text])[0]
+
+    def _fetch(self, pending: dict, vectors: dict, db: sqlite3.Connection) -> None:
+        with self._client() as client:
+            info = self._info(client)
+            batch_size = min(self._batch, info["max_client_batch_size"])
             keys = list(pending)
-            for start in range(0, len(keys), self._batch):
-                batch = keys[start : start + self._batch]
+            for start in range(0, len(keys), batch_size):
+                batch = keys[start : start + batch_size]
+                texts = [pending[k] for k in batch]
+                counts = self._counts(client, texts)
+                if max(counts) > min(8192, info["max_input_length"]):
+                    raise ValueError("Whole input exceeds TEI token budget")
                 result = self._request(
                     client,
                     "/v1/embeddings",
                     {
                         "model": MODEL,
-                        "input": [pending[k] for k in batch],
+                        "input": texts,
                         "encoding_format": "float",
-                        "truncate": False,
                     },
                 )
+                if (
+                    not isinstance(result, dict)
+                    or result.get("model") != self._model_id
+                ):
+                    raise ValueError("Unexpected TEI response model")
+                usage = result.get("usage")
+                if not isinstance(usage, dict) or usage.get("prompt_tokens") != sum(
+                    counts
+                ):
+                    raise ValueError("TEI token count mismatch or truncation")
                 values = _ordered(result, len(batch))
                 with db:
                     db.executemany(
-                        "INSERT OR REPLACE INTO bge_dense_v1 VALUES (?, ?, ?)",
+                        "INSERT OR REPLACE INTO bge_dense_v2 VALUES (?, ?, ?)",
                         (
                             (self.model, k, _VECTOR.pack(*v))
                             for k, v in zip(batch, values)
@@ -200,13 +274,13 @@ class TEIEmbedder:
         with self._lock:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(self._path)) as db:
-                db.execute("""CREATE TABLE IF NOT EXISTS bge_dense_v1 (
+                db.execute("""CREATE TABLE IF NOT EXISTS bge_dense_v2 (
                     model TEXT, digest BLOB, vector BLOB, PRIMARY KEY(model, digest))""")
                 vectors = {}
                 pending = {}
                 for key, text in unique.items():
                     row = db.execute(
-                        "SELECT vector FROM bge_dense_v1 WHERE model=? AND digest=?",
+                        "SELECT vector FROM bge_dense_v2 WHERE model=? AND digest=?",
                         (self.model, key),
                     ).fetchone()
                     if row is None:
@@ -224,3 +298,29 @@ class TEIEmbedder:
                 if pending:
                     self._fetch(pending, vectors, db)
                 return [vectors[key] for key in keys]
+
+
+def create_embedder(
+    *, cache_path: Path | None = None, batch_size: int = 4
+) -> TEIEmbedder:
+    """Zero-argument R4 factory for the approved deployment only."""
+    url = os.getenv("EMBEDDING_BASE_URL", BASE_URL).rstrip("/")
+    if url not in (BASE_URL, BASE_URL + "/embeddings"):
+        raise ValueError("Unexpected TEI endpoint")
+    if os.getenv("EMBEDDING_MODEL", MODEL) != MODEL:
+        raise ValueError("Expected BAAI/bge-m3")
+    revision = os.environ["EMBEDDING_REVISION"]
+    key = os.getenv("TEI_API_KEY")
+    if not key:
+        raise ValueError("TEI_API_KEY required")
+    return TEIEmbedder(
+        BASE_URL,
+        revision=revision,
+        api_key=key,
+        local_model_id=os.getenv("TEI_LOCAL_MODEL_ID"),
+        cache_path=cache_path
+        or Path(
+            os.getenv("R3_CACHE_PATH", "data/outputs/step1_index/v2/pass/bge.sqlite3")
+        ),
+        batch_size=batch_size,
+    )
