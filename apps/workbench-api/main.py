@@ -1,9 +1,12 @@
 import json
+import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, Header, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
+from ledger import Ledger
 from models import (
     Command,
     Conflict,
@@ -20,7 +23,21 @@ from models import (
 )
 from samples import load
 
-app = FastAPI(title="解析审核工作台", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.ledger = Ledger(
+        Path(
+            os.getenv(
+                "WB_DB", Path(__file__).resolve().parents[2] / "data/workbench.sqlite3"
+            )
+        )
+    )
+    app.state.ledger.recover()
+    yield
+
+
+app = FastAPI(title="解析审核工作台", version="1.0.0", lifespan=lifespan)
 docs = load()
 api = APIRouter(
     prefix="/api/v1", responses={404: {"description": "文档、页或任务不存在"}}
@@ -52,7 +69,7 @@ def queue(
 ) -> Queue:
     items = [
         s
-        for s, *_ in docs.values()
+        for s in map(detail, docs)
         if q.casefold() in s.name.casefold() and review in (None, s.review)
     ]
     return Queue(total=len(items), items=items[offset : offset + limit])
@@ -60,7 +77,12 @@ def queue(
 
 @api.get(route)
 def detail(document_id: str) -> Summary:
-    return get(document_id)[0]
+    summary = app.state.ledger.state(get(document_id)).summary
+    stale = summary.gate_version != summary.version
+    for purpose in (summary.gate.terms, summary.gate.rag, summary.gate.cq):
+        if stale or summary.quality == "FAILED" or purpose.decision != "pass":
+            purpose.released = []
+    return summary
 
 
 pdf_type = {
@@ -83,54 +105,63 @@ def pdf(document_id: str, range_header: str | None = Header(None, alias="Range")
 
 @api.get(route + "/pages/{physical_page}")
 def page(document_id: str, physical_page: int) -> Page:
-    pages = get(document_id)[2]
+    sample = get(document_id)
+    pages = sample[2]
     if not 1 <= physical_page <= len(pages):
         raise HTTPException(404, "无此物理页")
-    return pages[physical_page - 1]
+    return app.state.ledger.state(sample).page(pages[physical_page - 1])
 
 
 @api.get(route + "/issues")
 def issues(document_id: str) -> list[Issue]:
-    return get(document_id)[3]
+    state = app.state.ledger.state(get(document_id))
+    return [
+        issue.model_copy(update={"id": f"{state.summary.gate_version}:{i}"})
+        for i, issue in enumerate(state.issues)
+    ]
 
 
 @api.get(route + "/audit")
 def audit(document_id: str) -> list[Event]:
-    get(document_id)
-    return []
+    return app.state.ledger.audit(get(document_id))
 
 
 errors = {409: {"model": Conflict}, 501: {"description": "W0 只读，未启用写入与调度"}}
 
 
-def readonly(document_id, command):
-    version = get(document_id)[0].version
-    if command.base_version != version:
+def submit(document_id, command):
+    try:
+        return app.state.ledger.submit(get(document_id), command)
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
         return JSONResponse(
-            Conflict(code="version_conflict", current_version=version).model_dump(), 409
+            Conflict(code="version_conflict", current_version=exc.detail).model_dump(),
+            409,
         )
-    raise HTTPException(501, "W0 只读")
 
 
 @api.post(route + "/patches", response_model=Revision, responses=errors)
 def patch(document_id: str, body: Patch):
-    return readonly(document_id, body)
+    return submit(document_id, body)
 
 
 @api.post(route + "/review", response_model=Revision, responses=errors)
 def review(document_id: str, body: Transition):
-    return readonly(document_id, body)
+    return submit(document_id, body)
 
 
 @api.post(route + "/recompute", status_code=202, response_model=Job, responses=errors)
-def recompute(document_id: str, body: Command):
-    return readonly(document_id, body)
+def recompute(document_id: str, body: Command, tasks: BackgroundTasks):
+    result = submit(document_id, body)
+    if isinstance(result, Job):
+        tasks.add_task(app.state.ledger.run, get(document_id), result.id)
+    return result
 
 
 @api.get(route + "/jobs/{job_id}", response_model=Job)
 def job(document_id: str, job_id: str):
-    get(document_id)
-    raise HTTPException(404, "任务不存在")
+    return app.state.ledger.job(get(document_id), job_id)
 
 
 app.include_router(api)

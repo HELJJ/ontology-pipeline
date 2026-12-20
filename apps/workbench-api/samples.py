@@ -17,6 +17,16 @@ def check(ok):
         raise ValueError("Inconsistent trial evidence")
 
 
+def source_dir(key):
+    roots = [
+        Path(os.environ["WB_TRIALS"]) / name for name in ("acceptance", "m7-expansion")
+    ]
+    (root,) = [
+        r for r in roots if (r / "v2/m7" / key / "quality_report.json").is_file()
+    ]
+    return root / "m3" / key
+
+
 def box(coords):
     if not coords:
         return None
@@ -150,6 +160,23 @@ def load_one(root, run, pdf, key, mode):
     for n, block in docling_blocks(doc):
         check(1 <= n <= len(pages))
         pages[n - 1].blocks.append(block)
+    issues = report_issues(report, pages)
+    summary = Summary(
+        id=key,
+        name=pdf.name,
+        pages=len(pages),
+        version=0,
+        review="pending",
+        quality=report["status"],
+        issue_count=len(issues),
+        gate=report["gate"]["purposes"],
+        gate_version=0,
+        result_sha256=report["result_sha256"],
+    )
+    return summary, pdf, pages, issues
+
+
+def report_issues(report, pages):
     issues = []
     for k, item in enumerate(report["issues"]):
         locations = []
@@ -168,19 +195,7 @@ def load_one(root, run, pdf, key, mode):
                 **{f: item[f] for f in ("severity", "message", "code")},
             )
         )
-    summary = Summary(
-        id=key,
-        name=pdf.name,
-        pages=len(pages),
-        version=0,
-        review="pending",
-        quality=report["status"],
-        issue_count=len(issues),
-        gate=report["gate"]["purposes"],
-        gate_version=0,
-        result_sha256=report["result_sha256"],
-    )
-    return summary, pdf, pages, issues
+    return issues
 
 
 def load(mode="v2"):
