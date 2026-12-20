@@ -2,6 +2,8 @@
 
 从本工作树根目录运行。入口限定为 Windows 上的 `E:\ontology\知识库文档` 和两份已授权原件。原件只读，输出均在 Git 忽略的 `data/`。不需要其他工作树。M3～M7 模块说明中的跨树示例仅为开发记录。
 
+M5 至 M7 的 legacy 结果和汇总保留在 data/acceptance 下，V2 在 data/acceptance/v2 下。两套结果共享原始回执和 M3、M4。请按清洗模式选择对应目录，详见 [语义单元读取与双模式验收](src/step1_ingest/processing/M6_SEMANTIC.md)。
+
 ## 首次运行
 
 以下为 PowerShell 命令。使用有本地依赖缓存的 uv 和 Python 3.14。已有兼容环境可直接执行最后一条。只用项目中的 PDF 依赖、标准库 unittest 和 Ruff。

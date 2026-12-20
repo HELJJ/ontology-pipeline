@@ -128,7 +128,7 @@ def clean_document(doc: Document, mode: str = "legacy") -> Document:
     return clean_with_log(doc, mode)[0]
 
 
-def _configured_mode(path: Path | None) -> str:
+def configured_mode(path: Path | None = None) -> str:
     if path is None:
         path = Path(__file__).resolve().parents[3] / "configs/settings.yaml"
         if not path.exists():
@@ -154,7 +154,7 @@ def main() -> int:
             raise ValueError("unsafe output path or input overwrite")
         doc = Document.model_validate_json(source.read_bytes())
         cleaned, log = clean_with_log(
-            doc, args.cleaner_mode or _configured_mode(args.config)
+            doc, args.cleaner_mode or configured_mode(args.config)
         )
         payload = cleaned.model_dump_json(indent=2)
         if Document.model_validate_json(payload) != cleaned:

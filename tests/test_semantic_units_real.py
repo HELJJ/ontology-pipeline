@@ -14,7 +14,7 @@ from scripts.run_step1_parse import SAMPLES
 from src.common.schemas import Document
 from src.step1_ingest.processing.quality_checker import check_quality
 from src.step1_ingest.processing.semantic_units import build_semantic_units, read_units
-from src.step1_ingest.processing.structure_builder import ref
+from src.step1_ingest.processing.structure_builder import build_structure, ref
 from src.step1_ingest.processing.text_cleaner import clean_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +42,26 @@ def at(units, *positions):
     "real M4 PDFs required",
 )
 class SemanticReading(unittest.TestCase):
+    def test_same_source_wrong_cleaner_report(self):
+        root = DOCS[0]
+        raw = Document.model_validate_json(
+            (root / "normalized/document.json").read_bytes()
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            v2 = build_structure(clean_document(raw, "v2"))
+            (folder / "structured.json").write_text(
+                v2.model_dump_json(), encoding="utf8"
+            )
+            (folder / "semantic_units.json").write_text(
+                json.dumps(build_semantic_units(v2)), encoding="utf8"
+            )
+            report = folder / "quality_report.json"
+            qc = check_quality(build_structure(clean_document(raw, "legacy")), root)
+            report.write_text(json.dumps(qc), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "findings"):
+                read_units(folder, report, "rag")
+
     def test_cli_both_modes(self):
         for root, verify in zip(DOCS, (self.paper, self.standard), strict=True):
             raw = Document.model_validate_json(

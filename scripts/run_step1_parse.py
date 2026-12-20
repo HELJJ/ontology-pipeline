@@ -20,6 +20,7 @@ from src.step1_ingest.parser_client import MinerUClient, ParseError, inspect
 from src.step1_ingest.parsers.pdf.normalizer import write_document
 from src.step1_ingest.parsers.pdf.preflight import preflight, write_report
 from src.step1_ingest.processing.semantic_units import read_units
+from src.step1_ingest.processing.text_cleaner import configured_mode
 from src.step1_ingest.storage.__main__ import publish
 
 CORPUS = Path(r"E:\ontology\知识库文档")
@@ -189,17 +190,28 @@ def process(module, source, out, *args):
     )
 
 
+def cleaner_root(cleaner_mode):
+    """Share M1–M4, keep the original layout for legacy consumers."""
+    if cleaner_mode == "legacy":
+        return OUT
+    check(cleaner_mode == "v2", "Unknown cleaner mode")
+    dest = OUT / "v2"
+    check(dest.resolve() == dest, "Redirected V2 output root")
+    return dest
+
+
 def downstream(source, digest, times, cleaner_mode=None):
+    cleaner_mode = cleaner_mode or configured_mode()
+    output = cleaner_root(cleaner_mode)
     key = source.name
     root = OUT / "m3" / key
-    m5, m6, m7 = (OUT / stage / key for stage in ("m5", "m6", "m7"))
+    m5, m6, m7 = (output / stage / key for stage in ("m5", "m6", "m7"))
     with timed(times, "M3"):
         archive = publish(source, root.parent, digest)
     with timed(times, "M4"):
         normalized = write_document(root)
     with timed(times, "M5"):
-        options = ["--cleaner-mode", cleaner_mode] if cleaner_mode else []
-        process("text_cleaner", normalized, m5, *options)
+        process("text_cleaner", normalized, m5, "--cleaner-mode", cleaner_mode)
     with timed(times, "M6"):
         process("structure_builder", m5 / "cleaned.json", m6)
     with timed(times, "M7"):
@@ -239,6 +251,8 @@ def downstream(source, digest, times, cleaner_mode=None):
 
 
 def run(mode, cleaner_mode=None):
+    cleaner_mode = cleaner_mode or configured_mode()
+    cleaner_root(cleaner_mode)
     times = {}
     with timed(times, "M1"):
         stats = scan()
@@ -270,7 +284,13 @@ def run(mode, cleaner_mode=None):
         results[key]["m2_action"] = next(
             (k for k in elapsed if k.startswith("M2")), "existing"
         )
-    return {"mode": mode, "seconds": times, "stats": stats, "documents": results}
+    return {
+        "mode": mode,
+        "cleaner_mode": cleaner_mode,
+        "seconds": times,
+        "stats": stats,
+        "documents": results,
+    }
 
 
 if __name__ == "__main__":
@@ -284,9 +304,10 @@ if __name__ == "__main__":
     lock = OUT / "run.lock"
     lock.touch(exist_ok=False)
     try:
-        summary = OUT / f"{mode}.json"
+        cleaner_mode = args.cleaner_mode or configured_mode()
+        summary = cleaner_root(cleaner_mode) / f"{mode}.json"
         summary.unlink(missing_ok=True)
-        result = run(mode, args.cleaner_mode)
+        result = run(mode, cleaner_mode)
         save(summary, result)
         print(summary)
     finally:

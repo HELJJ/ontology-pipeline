@@ -141,5 +141,8 @@ class StructureTest(unittest.TestCase):
 
 
 class CleanedStructureTest(StructureTest):
-    source = Path(os.environ.get("M6_CLEANED_INPUT", ROOT / "data/acceptance/m5"))
+    default = ROOT / "data/acceptance/m5"
+    if not default.exists():
+        default = ROOT / "data/acceptance/v2/m5"
+    source = Path(os.environ.get("M6_CLEANED_INPUT", default))
     filename = "cleaned.json"

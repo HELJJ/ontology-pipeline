@@ -4,12 +4,13 @@ import hashlib
 import itertools
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from src.common.schemas import Document
 
 from .cleaner_roles import roles
+from .quality_checker import check_quality
 from .structure_builder import FORWARD, LABEL, RESUME, analyze, ref
 
 READABLE = {"body", "term", "clause", "table", "abstract", "normative_reference"}
@@ -558,6 +559,19 @@ def read_units(directory: Path, quality_report: Path, purpose: str) -> list[dict
         != (doc.document_sha256, doc.result_sha256)
     ):
         raise ValueError("M7 evidence mismatch or failure")
+    # The same MinerU ZIP can produce different warnings under different cleaners.
+    # Reproduce local findings; the verified M7 report supplies the archive check.
+    findings = [
+        issue
+        for issue in check_quality(doc)["issues"]
+        if issue["code"] != "source_unchecked"
+    ]
+    if (
+        qc["issues"] != findings
+        or qc["counts"] != dict(Counter(i["severity"] for i in findings))
+        or qc["status"] != ("WARNING" if findings else "PASS")
+    ):
+        raise ValueError("M7 findings do not match structured document")
     data = build_semantic_units(doc)
     if json.loads((directory / "semantic_units.json").read_bytes()) != data:
         raise ValueError("stale or inconsistent semantic units")
