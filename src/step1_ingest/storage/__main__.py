@@ -159,14 +159,21 @@ def document_links(raw):
     ]
     for mp, sp in zip(middle["pages"], structured["pages"], strict=True):
         for m, s in zip(mp.get("blocks", []), sp["blocks"], strict=True):
-            if m["type"] != "text" or s["type"] != "text":
+            if (
+                m["type"] not in {"text", "ref_text", "page_footnote"}
+                or s["type"] != m["type"]
+            ):
                 continue
             for part in m["content"]:
                 if part["type"] != "hyperlink":
                     continue
                 url = part["url"]
                 require(
-                    re.fullmatch(r"https?://[a-zA-Z0-9.-]+/[a-zA-Z0-9._/-]*", url),
+                    re.fullmatch(r"https?://[a-zA-Z0-9.-]+/[a-zA-Z0-9._/()-]*", url)
+                    or (
+                        m["type"] == "page_footnote"
+                        and re.fullmatch(r"mailto:[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+", url)
+                    ),
                     "Invalid document hyperlink",
                 )
                 label = "".join(item["content"] for item in part["content"])
@@ -174,6 +181,9 @@ def document_links(raw):
                     label and "[" not in label and "]" not in label,
                     "Invalid hyperlink label",
                 )
+                if url.startswith("mailto:"):
+                    require(url == "mailto:" + label, "Email label mismatch")
+                url = url.replace("(", "%28").replace(")", "%29")
                 token = f"[{label}]({url})"
                 require(token in s["content"], "Hyperlink mismatch")
                 yield token
@@ -186,7 +196,7 @@ def verify_content(raw, pages, files):
         text = (raw / name).read_text("utf8")
         require(text.strip(), f"Empty {name}")
         if name == "markdown.md":
-            if re.search(r"\]\(https?://", text):
+            if re.search(r"\]\((?:https?://|mailto:)", text):
                 for token in document_links(raw):
                     text, count = re.subn(
                         r"(?<!!)" + re.escape(token), "", text, count=1

@@ -93,6 +93,8 @@ def _check_text(path, fragments, rendered):
     comparable = re.sub(r"</?sup>", "", rendered).replace(r"\~", "~")
     if any(f.type.startswith("equation") for f in fragments):
         comparable = comparable.replace("$", "")
+    if plain != comparable and all(f.type == "text" for f in fragments):
+        comparable = comparable.replace(r"\*", "*")
     _equal(path, plain, comparable)
 
 
@@ -157,7 +159,8 @@ def _block(m, s, ev: Evidence, root, archive):
             value = item["content"]
             if item["type"] == "hyperlink":
                 label = "".join(v["content"] for v in value)
-                value = f"[{label}]({item['url']})"
+                url = item["url"].replace("(", "%28").replace(")", "%29")
+                value = f"[{label}]({url})"
             for style in item.get("styles", []):
                 left, right = {"bold": ("**", "**"), "underline": ("<u>", "</u>")}[
                     style
