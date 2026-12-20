@@ -11,6 +11,7 @@ function open(id: string) {
       url: root + "/" + id + "/pdf",
       cMapUrl: import.meta.env.BASE_URL + "cmaps/",
       cMapPacked: true,
+      standardFontDataUrl: import.meta.env.BASE_URL + "standard_fonts/",
     }),
     view: reactive({ zoom: 100, rotation: 0, source: "mineru", boxes: true }),
     users: 0,

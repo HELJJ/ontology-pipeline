@@ -1,19 +1,10 @@
 import { globSync } from "node:fs";
 import { viteStaticCopy } from "vite-plugin-static-copy";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import Components from "unplugin-vue-components/vite";
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 export default defineConfig({
-  resolve: {
-    alias: [
-      {
-        find: /^pdfjs-dist$/,
-        replacement: fileURLToPath(new URL("./src/pdf.ts", import.meta.url)),
-      },
-    ],
-  },
   // Pre-bundle resolver imports so entering a lazy route does not reload the app.
   optimizeDeps: {
     include: [
@@ -30,6 +21,11 @@ export default defineConfig({
         {
           src: "node_modules/pdfjs-dist/cmaps/*",
           dest: "cmaps",
+          rename: { stripBase: true },
+        },
+        {
+          src: "node_modules/pdfjs-dist/standard_fonts/*",
+          dest: "standard_fonts",
           rename: { stripBase: true },
         },
       ],

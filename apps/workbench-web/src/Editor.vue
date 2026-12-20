@@ -80,7 +80,6 @@ function rebase(d: Draft) {
   if (changes(merged).length) drafts.value.set(b.id, merged);
   else drafts.value.delete(b.id);
 }
-// Workspace may remount the panel on reload after a conflict.
 async function copyDrafts() {
   const snapshot = {
     document_id: props.doc.id,
@@ -142,7 +141,7 @@ async function reveal() {
     ?.querySelector(".entry.chosen")
     ?.scrollIntoView({ block: "start" });
 }
-watch(() => [props.selected, props.page.physical_page], reveal, {
+watch([() => props.selected, () => props.page.physical_page], reveal, {
   immediate: true,
   flush: "post",
 });
@@ -424,8 +423,8 @@ function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
           <span
             v-for="(name, key) in purposes"
             :key="key"
-            :class="doc.gate[key].decision"
-            >{{ name }} {{ gates[doc.gate[key].decision] }}　</span
+            :class="stale ? 'review' : doc.gate[key].decision"
+            >{{ name }} {{ stale ? "待重算" : gates[doc.gate[key].decision] }}　</span
           >
         </p>
         <p>人工通过不改变 M7 用途决策。</p>

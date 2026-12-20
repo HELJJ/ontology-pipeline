@@ -1,6 +1,9 @@
 """Local smoke against the paired samples. Requires Playwright and Chrome."""
 
+import os
 from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from subprocess import Popen
 from threading import Thread
 from time import sleep
@@ -25,7 +28,36 @@ def start(stack, args, cwd, url):
     raise TimeoutError(url)
 
 
+def conflict(page):
+    other = page.context.new_page()
+    other.goto(page.url)
+    for tab, note in ((page, "甲"), (other, "乙")):
+        tab.locator(".entry").nth(4).click()
+        field = tab.locator(".detail textarea")
+        field.fill(field.input_value() + note)
+        tab.get_by_text("修订与审核", exact=True).click()
+        tab.get_by_placeholder("填写姓名").fill("浏览器回归")
+        tab.get_by_placeholder("填写修订、审核或重算理由").fill("并发修订")
+    page.get_by_text("保存草稿", exact=False).click()
+    page.get_by_text("修订已保存").wait_for()
+    other.get_by_text("保存草稿", exact=False).click()
+    other.get_by_text("版本冲突", exact=False).wait_for()
+    other.get_by_text("重新读取", exact=True).click()
+    other.get_by_text("当前值 v1", exact=False).wait_for()
+    assert other.locator(".after").inner_text().endswith("乙")
+    assert "未保存" in other.locator(".summary").inner_text()
+    other.get_by_text("以草稿覆盖", exact=False).click()
+    other.get_by_text("保存草稿", exact=False).click()
+    other.get_by_text("修订已保存").wait_for()
+    other.close()
+    page.reload()
+    page.locator(".entry").nth(4).click()
+    assert page.locator(".detail textarea").input_value().endswith("乙")
+
+
 with ExitStack() as stack:
+    directory = stack.enter_context(TemporaryDirectory())
+    os.environ["WB_DB"] = str(Path(directory) / "smoke.sqlite3")
     url = "http://127.0.0.1:5178"
     server = uvicorn.Server(uvicorn.Config("main:app", port=8030, log_level="error"))
     thread = Thread(target=server.run, daemon=True)
@@ -45,13 +77,13 @@ with ExitStack() as stack:
     )
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
-        page = browser.new_page()
+        page = browser.new_context().new_page()
         page.set_default_timeout(15000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
-        page.get_by_text("查看", exact=True).nth(5).wait_for()
-        page.get_by_text("查看", exact=True).first.click()
+        page.get_by_role("link", name="进入审核").nth(5).wait_for()
+        page.get_by_role("link", name="进入审核").first.click()
         page.wait_for_function("()=>document.querySelector('canvas')?.width>500")
         page.wait_for_function(
             "()=>document.querySelector('canvas').toDataURL().length>100000"
@@ -61,6 +93,8 @@ with ExitStack() as stack:
         page.locator(".sheet button").first.click()
         page.locator(".entry").first.evaluate("(b)=>b.scrollIntoView()")
         assert "chosen" in page.locator(".entry").first.get_attribute("class")
+        if os.getenv("VITE_WB_WRITABLE") == "1":
+            conflict(page)
         page.locator(".btn-next").click()
         page.get_by_text("PDF 原文 · 第 2 页").wait_for()
         page.get_by_text("返回队列", exact=False).click()

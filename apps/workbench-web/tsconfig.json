@@ -4,7 +4,6 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
-    "paths": { "pdfjs-dist": ["./src/pdf.ts"] },
     "skipLibCheck": true,
     "types": ["vite/client"]
   },

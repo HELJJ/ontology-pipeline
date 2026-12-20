@@ -52,13 +52,15 @@ async function load(target: Focus) {
     latest.result_sha256 !== summary.result_sha256
   )
     throw Error();
+  // Same-page refresh must preserve local drafts, including on a 409.
+  // Editor reconciles saved fields and emits dirty when they match.
+  if (page.value?.physical_page !== p.physical_page) dirty.value = false;
   doc.value = summary;
   page.value = p;
   selected.value = p.blocks.some((b) => b.id === target.blockId)
     ? target.blockId
     : null;
   issues.value = all;
-  dirty.value = false;
   needsReload.value = false;
 }
 async function reload(
@@ -67,7 +69,8 @@ async function reload(
     blockId: selected.value,
   },
 ) {
-  if (job.value || !canLeave()) return;
+  if (job.value || busy.value) return;
+  if (target.page !== page.value?.physical_page && !canLeave()) return;
   busy.value = true;
   message.value = error.value = "";
   try {
@@ -99,7 +102,12 @@ async function track(initial: API["Job"]) {
   const status = job.value.status;
   job.value = undefined;
   await load({ page: page.value!.physical_page, blockId: selected.value });
-  if (status === "succeeded") message.value = "重算完成";
+  if (
+    status === "succeeded" &&
+    doc.value?.version === initial.version &&
+    fresh(doc.value)
+  )
+    message.value = "重算完成";
   else
     error.value =
       status === "failed"
@@ -146,7 +154,7 @@ async function submit(
       error.value =
         "版本冲突，服务端已更新至 v" +
         conflict.current_version +
-        "。请复制草稿，重新读取后手动合并。";
+        "。重新读取将保留本页草稿，请核对差异并手动合并。";
       needsReload.value = true;
     } else if (response.status === 501) {
       locked.value = true;
@@ -157,14 +165,20 @@ async function submit(
       await poll(await response.json());
     } else {
       needsReload.value = true;
+      const revision: API["Revision"] = await response.json();
+      if (revision.version !== body.base_version + 1) throw Error();
       await load({ page: page.value!.physical_page, blockId: selected.value });
+      if (doc.value.version !== revision.version) {
+        error.value = "提交后版本已再次更新，请核对最新内容和本地差异。";
+        return;
+      }
       message.value =
         action === "patches" ? "修订已保存" : "人工审核状态已更新";
     }
   } catch {
     error.value = needsReload.value
-      ? "提交成功，但刷新失败。请重新读取。"
-      : "提交结果未知，请复制草稿并重新读取核对。";
+      ? "未能核实提交后的版本，请重新读取。"
+      : "提交结果未知。请重新读取核对，本页草稿会保留。";
     needsReload.value = true;
   } finally {
     busy.value = false;
@@ -217,7 +231,7 @@ async function submit(
           @select="select"
         />
         <Editor
-          :key="page.physical_page + '-' + doc.version"
+          :key="page.physical_page"
           :doc="doc"
           :page="page"
           :issues="issues"
