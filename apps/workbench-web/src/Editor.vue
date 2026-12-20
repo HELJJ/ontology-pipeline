@@ -1,48 +1,621 @@
 <script setup lang="ts">
-import { watch, ref } from "vue";
-import { type EditorProps, type EditorEvents } from "./contract";
+import { computed, nextTick, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import {
+  gates,
+  reviews,
+  type API,
+  type EditorProps,
+  type EditorEvents,
+} from "./contract";
+import {
+  changes,
+  display,
+  labels,
+  merge,
+  type Block,
+  type Draft,
+} from "./editor/draft";
+import TablePreview from "./editor/TablePreview.vue";
+
 const props = defineProps<EditorProps>();
 const emit = defineEmits<EditorEvents>();
+const tab = ref<"blocks" | "issues" | "review">("blocks");
 const list = ref<HTMLElement>();
-watch(
-  () => props.selected,
-  () =>
-    list.value?.querySelector(".chosen")?.scrollIntoView({ block: "nearest" }),
-  { flush: "post" },
+const actor = ref("");
+const reason = ref("");
+const drafts = ref(new Map<string, Draft>());
+const pending = computed(() =>
+  Array.from(drafts.value.values()).filter((d) => changes(d).length),
 );
+const dirty = computed(() => pending.value.length > 0);
+watch(dirty, (value) => emit("dirty", value), { flush: "sync" });
+
+const blocks = computed(() => new Map(props.page.blocks.map((b) => [b.id, b])));
+const selectedBlock = computed(() => blocks.value.get(props.selected ?? ""));
+const stale = computed(() => props.doc.gate_version !== props.doc.version);
+const inconsistent = computed(() => props.page.version !== props.doc.version);
+const locked = computed(() => props.readonly || inconsistent.value);
+const conflicted = computed(() =>
+  pending.value.some(
+    (d) => d.version !== props.page.version || !blocks.value.has(d.base.id),
+  ),
+);
+const types = [
+  "text",
+  "paragraph_title",
+  "doc_title",
+  "table",
+  "image",
+  "chart",
+  "equation",
+  "header",
+  "footer",
+  "page_number",
+  "page_footnote",
+  "ref_text",
+  "index",
+  "aside_text",
+];
+const purposes = { terms: "术语", rag: "RAG", cq: "CQ" };
+
+function local(b: Block) {
+  return drafts.value.get(b.id)?.value ?? b;
+}
+function edit(b: Block, fields: Partial<Pick<Block, keyof typeof labels>>) {
+  if (locked.value || b.source !== "mineru") return;
+  const draft = drafts.value.get(b.id) ?? {
+    base: { ...b },
+    version: props.page.version,
+    value: { ...b },
+  };
+  Object.assign(draft.value, fields);
+  if (changes(draft).length) drafts.value.set(b.id, draft);
+  else drafts.value.delete(b.id);
+}
+function rebase(d: Draft) {
+  const b = blocks.value.get(d.base.id);
+  if (!b || locked.value) return;
+  const merged = merge(d, b, props.page.version);
+  if (changes(merged).length) drafts.value.set(b.id, merged);
+  else drafts.value.delete(b.id);
+}
+// Workspace may remount the panel on reload after a conflict.
+async function copyDrafts() {
+  const snapshot = {
+    document_id: props.doc.id,
+    result_sha256: props.doc.result_sha256,
+    actor: actor.value,
+    reason: reason.value,
+    blocks: pending.value.map((d) => ({
+      block_id: d.base.id,
+      base_version: d.version,
+      changes: changes(d).map(({ field, value }) => ({
+        field,
+        before: d.base[field] ?? null,
+        value,
+      })),
+    })),
+  };
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2));
+    ElMessage.info("已复制本地差异，尚未提交");
+  } catch {
+    ElMessage.warning("剪贴板不可用，请在修订与审核中手动复制差异");
+  }
+}
+// A command event is only an intent. Reconcile against a refreshed page,
+// never discard on submit, on readonly changes, or on a failed request.
+watch(
+  () => [props.doc.id, props.doc.result_sha256],
+  (_, old) => {
+    if (
+      old &&
+      (old[0] !== props.doc.id || old[1] !== props.doc.result_sha256)
+    ) {
+      drafts.value.clear();
+      reason.value = "";
+      tab.value = "blocks";
+    }
+  },
+);
+watch(
+  () => [props.page, props.doc.version, props.page.version],
+  () => {
+    if (inconsistent.value) return;
+    for (const d of pending.value) {
+      const b = blocks.value.get(d.base.id);
+      if (
+        b &&
+        props.page.version > d.version &&
+        !changes(merge(d, b, props.page.version)).length
+      )
+        drafts.value.delete(b.id);
+    }
+  },
+);
+async function reveal() {
+  if (!props.selected) return;
+  tab.value = "blocks";
+  await nextTick();
+  list.value
+    ?.querySelector(".entry.chosen")
+    ?.scrollIntoView({ block: "start" });
+}
+watch(() => [props.selected, props.page.physical_page], reveal, {
+  immediate: true,
+  flush: "post",
+});
+function select(page: number, blockId: string | null) {
+  emit("select", { page, blockId });
+  if (page === props.page.physical_page && blockId === props.selected) reveal();
+}
+const related = computed(() => {
+  const byBlock = new Map<string, API["Issue"][]>();
+  for (const issue of props.issues) {
+    for (const id of new Set(issue.locations.map((l) => l.block_id))) {
+      if (!id) continue;
+      const items = byBlock.get(id) ?? [];
+      items.push(issue);
+      byBlock.set(id, items);
+    }
+  }
+  return byBlock;
+});
+const failuresOnly = ref(false);
+const visibleIssues = computed(() =>
+  props.issues.filter((i) => !failuresOnly.value || i.severity === "FAILED"),
+);
+const invalid = computed(() =>
+  pending.value.some(
+    (d) =>
+      !d.value.type.trim() ||
+      d.value.type.length > 256 ||
+      (d.value.level != null && !Number.isSafeInteger(d.value.level)),
+  ),
+);
+const disabled = computed(
+  () =>
+    locked.value ||
+    conflicted.value ||
+    invalid.value ||
+    !actor.value.trim() ||
+    !reason.value.trim(),
+);
+function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
+  if (disabled.value) return;
+  const command = {
+    base_version: props.page.version,
+    actor: actor.value.trim(),
+    reason: reason.value.trim(),
+  };
+  if (action === "save") {
+    if (dirty.value)
+      emit("save", { ...command, edits: pending.value.flatMap(changes) });
+  } else if (!dirty.value) {
+    if (action === "recompute") emit("recompute", command);
+    else if (action !== "approved" || !stale.value)
+      emit("review", { ...command, review: action });
+  }
+}
 </script>
 <template>
-  <section ref="list">
-    <h3>质检问题 · {{ issues.length }}</h3>
-    <el-collapse
-      ><el-collapse-item title="查看全篇问题与证据"
-        ><div v-for="i in issues" :key="i.id">
-          {{ i.message }}
-          <template v-for="(l, k) in i.locations" :key="k"
-            ><el-button
-              v-if="l.page_idx != null"
-              link
-              type="primary"
-              @click="
-                emit('select', { page: l.page_idx + 1, blockId: l.block_id })
-              "
-              >第 {{ l.page_idx + 1 }} 页</el-button
-            ></template
+  <section class="editor">
+    <div class="toolbar">
+      <button
+        v-for="(title, key) in {
+          blocks: '解析块 · ' + page.blocks.length,
+          issues: 'M7 问题 · ' + issues.length,
+          review: '修订与审核',
+        }"
+        :key="key"
+        :aria-pressed="tab === key"
+        @click="tab = key"
+      >
+        {{ title }}
+      </button>
+    </div>
+    <div class="status">
+      <span>{{ reviews[doc.review] }} · v{{ doc.version }}</span>
+      <span v-if="readonly">只读 · 暂不可提交</span>
+      <span v-if="stale" class="review">M7 v{{ doc.gate_version }} 已过期</span>
+    </div>
+    <div v-if="inconsistent || conflicted" role="alert" class="block">
+      版本不一致，已暂停提交。请核对最新页面与本地差异后合并。
+    </div>
+
+    <div v-show="tab === 'blocks'" ref="list" class="scroll">
+      <p v-if="!page.blocks.length">本页没有解析块</p>
+      <p v-if="selected && !selectedBlock">本页未找到对应证据块</p>
+      <div v-for="(b, index) in page.blocks" :key="b.id" class="row">
+        <button
+          class="entry"
+          :class="{ chosen: b.id === selected }"
+          @click="select(page.physical_page, b.id)"
+        >
+          <small>
+            {{ index + 1 }} ·
+            {{ b.source === "mineru" ? "MinerU" : "Docling · 只读" }}　{{
+              local(b).type
+            }}
+            <span v-if="local(b).excluded" class="block">已剔除</span>
+            <span v-if="drafts.has(b.id)" class="review">未保存</span>
+            <span v-if="related.has(b.id)" class="review"
+              >M7 × {{ related.get(b.id)?.length }}</span
+            >
+          </small>
+          <span v-if="selected !== b.id" class="excerpt">{{
+            local(b).content || "（无文本）"
+          }}</span>
+        </button>
+        <div v-if="selected === b.id" class="detail">
+          <small
+            >{{ b.path }}
+            <template v-if="b.middle_path"
+              >· 原始证据 {{ b.middle_path }}</template
+            ></small
           >
-        </div></el-collapse-item
-      ></el-collapse
-    >
-    <h3>解析块 · {{ page.blocks.length }}</h3>
-    <button
-      v-for="b in page.blocks"
-      :key="b.id"
-      class="entry"
-      :class="{ chosen: b.id === selected }"
-      @click="emit('select', { page: page.physical_page, blockId: b.id })"
-    >
-      <small
-        >{{ b.source === "mineru" ? "MinerU" : "Docling" }}　{{ b.type }}</small
-      >{{ b.content || "（无文本）" }}
-    </button>
+          <div
+            v-for="issue in related.get(b.id)"
+            :key="issue.id"
+            :class="issue.severity === 'FAILED' ? 'block' : 'review'"
+          >
+            {{ issue.code }} · {{ issue.message }}
+          </div>
+          <template v-if="b.source === 'mineru'">
+            <div class="line">
+              <el-select
+                aria-label="块类型"
+                filterable
+                allow-create
+                default-first-option
+                :model-value="local(b).type"
+                :disabled="locked"
+                @update:model-value="edit(b, { type: $event.trim() })"
+              >
+                <el-option v-for="kind in types" :key="kind" :value="kind" />
+              </el-select>
+              <label
+                >层级
+                <input
+                  type="number"
+                  :value="local(b).level"
+                  :disabled="locked"
+                  @input="
+                    edit(b, {
+                      level:
+                        ($event.target as HTMLInputElement).value === ''
+                          ? null
+                          : ($event.target as HTMLInputElement).valueAsNumber,
+                    })
+                  "
+              /></label>
+              <el-button
+                :disabled="locked"
+                :type="local(b).excluded ? 'primary' : 'danger'"
+                plain
+                @click="edit(b, { excluded: !local(b).excluded })"
+                >{{ local(b).excluded ? "恢复" : "剔除" }}</el-button
+              >
+            </div>
+            <label
+              >{{ local(b).type === "table" ? "表格源码" : "正文 · Markdown" }}
+              <textarea
+                :value="local(b).content"
+                :readonly="locked"
+                spellcheck="false"
+                @input="
+                  edit(b, {
+                    content: ($event.target as HTMLTextAreaElement).value,
+                  })
+                "
+              />
+            </label>
+            <TablePreview
+              v-if="local(b).type === 'table'"
+              :content="local(b).content"
+            />
+          </template>
+          <pre v-else>{{ b.content || "（无文本）" }}</pre>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="tab === 'issues'" class="scroll">
+      <el-checkbox v-model="failuresOnly" label="仅看失败" />
+      <p v-if="!visibleIssues.length">没有符合条件的问题</p>
+      <div v-for="issue in visibleIssues" :key="issue.id" class="card">
+        <strong :class="issue.severity === 'FAILED' ? 'block' : 'review'"
+          >{{
+            issue.severity === "FAILED"
+              ? "失败"
+              : issue.severity === "WARNING"
+                ? "警告"
+                : issue.severity
+          }}
+          · {{ issue.code }}</strong
+        >
+        <p>{{ issue.message }}</p>
+        <small v-if="!issue.locations.length">无定位信息</small>
+        <div v-for="(l, k) in issue.locations" :key="k">
+          <button
+            v-if="l.page_idx != null"
+            class="link"
+            @click="select(l.page_idx + 1, l.block_id)"
+          >
+            第 {{ l.page_idx + 1 }} 页 · {{ l.block_id ?? "整页" }}
+            {{ l.subpath }}
+          </button>
+          <small v-else>无页码 · {{ l.block_id }} {{ l.subpath }}</small>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="tab === 'review'" class="scroll">
+      <div v-for="d in pending" :key="d.base.id" class="card">
+        <div class="line">
+          <button class="link" @click="select(page.physical_page, d.base.id)">
+            {{ d.base.id }}
+          </button>
+          <el-popconfirm
+            title="放弃该块的全部改动？"
+            @confirm="drafts.delete(d.base.id)"
+          >
+            <template #reference
+              ><el-button link type="danger" :disabled="readonly"
+                >放弃该块</el-button
+              ></template
+            >
+          </el-popconfirm>
+        </div>
+        <div v-for="e in changes(d)" :key="e.field">
+          <strong>{{ labels[e.field] }}</strong>
+          <small> · 原值 v{{ d.version }}</small>
+          <pre class="before">{{ display(d.base[e.field]) }}</pre>
+          <template v-if="d.version !== page.version && blocks.has(e.block_id)">
+            <small>当前值 v{{ page.version }}</small>
+            <pre>{{ display(blocks.get(e.block_id)?.[e.field]) }}</pre>
+          </template>
+          <small>本地草稿</small>
+          <pre class="after">{{ display(e.value) }}</pre>
+        </div>
+        <el-button
+          v-if="d.version !== page.version"
+          :disabled="locked || !blocks.has(d.base.id)"
+          @click="rebase(d)"
+          >以草稿覆盖上述字段，保留其他新值</el-button
+        >
+      </div>
+      <p v-if="invalid" class="block">
+        类型须为 1 至 256 个字符，层级须为整数或留空。
+      </p>
+      <label
+        >操作人<el-input
+          v-model="actor"
+          maxlength="256"
+          :disabled="locked"
+          placeholder="填写姓名"
+      /></label>
+      <label
+        >操作原因<el-input
+          v-model="reason"
+          type="textarea"
+          maxlength="256"
+          show-word-limit
+          :disabled="locked"
+          placeholder="填写修订、审核或重算理由"
+      /></label>
+      <p v-if="dirty">保存后需重新计算 M5～M7，方可通过审核。</p>
+      <el-button
+        type="primary"
+        :disabled="disabled || !dirty"
+        @click="submit('save')"
+        >保存草稿 · {{ pending.length }} 块</el-button
+      >
+      <el-button :disabled="disabled || dirty" @click="submit('recompute')"
+        >重算 M5～M7</el-button
+      >
+      <div class="card">
+        <strong
+          >M7 用途决策 · v{{ doc.gate_version
+          }}{{ stale ? "（已过期）" : "" }}</strong
+        >
+        <p>
+          <span
+            v-for="(name, key) in purposes"
+            :key="key"
+            :class="doc.gate[key].decision"
+            >{{ name }} {{ gates[doc.gate[key].decision] }}　</span
+          >
+        </p>
+        <p>人工通过不改变 M7 用途决策。</p>
+        <template v-if="doc.review === 'in_review'">
+          <el-popconfirm
+            title="确认通过人工审核？"
+            @confirm="submit('approved')"
+            ><template #reference
+              ><el-button type="primary" :disabled="disabled || dirty || stale"
+                >审核通过</el-button
+              ></template
+            ></el-popconfirm
+          >
+          <el-button
+            type="danger"
+            plain
+            :disabled="disabled || dirty"
+            @click="submit('changes_requested')"
+            >退回修订</el-button
+          >
+        </template>
+        <el-button
+          v-else
+          :disabled="disabled || dirty"
+          @click="submit('in_review')"
+          >{{ doc.review === "approved" ? "重新打开" : "开始审核" }}</el-button
+        >
+      </div>
+    </div>
+    <div v-if="dirty" class="foot">
+      <span class="review">本页 {{ pending.length }} 块未保存</span>
+      <el-button size="small" @click="copyDrafts">复制草稿</el-button>
+      <el-button
+        v-if="tab !== 'review'"
+        type="primary"
+        size="small"
+        @click="tab = 'review'"
+        >对比与保存</el-button
+      >
+    </div>
   </section>
 </template>
+<style scoped>
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.toolbar,
+.line,
+.status,
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.toolbar {
+  border-bottom: 1px solid #dae3ef;
+  gap: 0;
+}
+.toolbar button,
+.link {
+  color: #496181;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+.toolbar button[aria-pressed="true"] {
+  color: #215bea;
+  box-shadow: inset 0 -3px #2864ff;
+  font-weight: bold;
+}
+.status {
+  font-size: 13px;
+  color: #566b86;
+}
+.scroll {
+  flex: 1;
+  min-height: 130px;
+  overflow: auto;
+  padding: 3px;
+  scroll-padding-top: 3px;
+}
+.row {
+  margin-bottom: 6px;
+}
+button.entry {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: 4px;
+  background: white;
+  border: 1px solid #dfe7f2;
+  padding: 9px 11px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.entry:hover,
+.entry.chosen {
+  background: #edf4ff;
+  outline: 1px solid #2864ff;
+}
+.entry small {
+  color: #2456b8;
+  display: block;
+}
+.entry small span {
+  margin-left: 8px;
+}
+.excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.detail,
+.card {
+  border: 1px solid #dae3ef;
+  border-radius: 4px;
+  padding: 10px;
+  margin: 6px 0 12px;
+}
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.line .el-select {
+  flex: 1;
+  min-width: 115px;
+}
+input,
+textarea {
+  padding: 6px;
+  color: inherit;
+  border: 1px solid #becce0;
+  border-radius: 4px;
+  font: inherit;
+}
+input {
+  width: 58px;
+}
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 155px;
+  resize: vertical;
+  margin-top: 4px;
+}
+textarea:read-only {
+  background: #f6f8fc;
+}
+.scroll > label {
+  display: block;
+  margin: 8px 0;
+}
+.link {
+  color: #205ce5;
+  padding: 3px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.link:hover {
+  text-decoration: underline;
+}
+pre {
+  margin: 3px 0 8px;
+  background: #f5f8fe;
+  white-space: pre-wrap;
+  font: inherit;
+  padding: 6px;
+  max-height: 290px;
+  overflow: auto;
+}
+.before {
+  background: #fff1ef;
+}
+.after {
+  background: #e8faf2;
+}
+.foot {
+  justify-content: space-between;
+  border-top: 1px solid #dae3ef;
+  padding-top: 9px;
+}
+</style>
