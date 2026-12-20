@@ -55,6 +55,58 @@ STANDARD = "c4d032c80fa6060e7587fc75ba0e0cc333dc8c6b7d92f7ecd575ce613e49df33"
 REPORT = "7b181bb83664b2ca2617b1965267092e725b087881022718d5fa90f881370ec9"
 
 
+def _dedupe_chunks_by_id(chunks: Sequence[RagChunk]) -> list[RagChunk]:
+    """Deduplicate RagChunks stably by chunk_id without hashing nested Evidence."""
+    seen: dict[str, RagChunk] = {}
+    for chunk in chunks:
+        seen.setdefault(chunk.chunk_id, chunk)
+    return list(seen.values())
+
+
+def _prepare_live_sample(
+    base: Path,
+) -> tuple[
+    RagChunk,
+    list[RagChunk],
+    tuple[list[RagChunk], list[RagChunk], list[RagChunk]],
+    dict[str, str],
+]:
+    """Prepare the real 3-doc V2 pass sample shared by offline regression and R5_LIVE=1."""
+    packer = SectionChunker()
+    std_chunks = ReleaseGuard.load_verified_document(
+        base / "m6" / STANDARD,
+        base / "m7" / STANDARD / "quality_report.json",
+        chunker=packer,
+    )
+    tunnel_chunks = ReleaseGuard.load_verified_document(
+        base / "m6" / TUNNEL,
+        base / "m7" / TUNNEL / "quality_report.json",
+        chunker=packer,
+    )
+    report_chunks = ReleaseGuard.load_verified_document(
+        base / "m6" / REPORT,
+        base / "m7" / REPORT / "quality_report.json",
+        chunker=packer,
+    )
+
+    gb3766 = next(c for c in std_chunks if "GB/T 3766—2001" in c.text)
+    overlap_pair = [c for c in std_chunks if "GB 3836.7" in c.text]
+    selected_std = _dedupe_chunks_by_id([gb3766, *overlap_pair])
+    selected_tunnel = [tunnel_chunks[0]]
+    selected_report = [report_chunks[0]]
+    allowed_reports = {
+        STANDARD: std_chunks[0].report_digest,
+        TUNNEL: tunnel_chunks[0].report_digest,
+        REPORT: report_chunks[0].report_digest,
+    }
+    return (
+        gb3766,
+        overlap_pair,
+        (selected_std, selected_tunnel, selected_report),
+        allowed_reports,
+    )
+
+
 class _OfflineFeatureEmbedder:
     """Deterministic 1024-dim unit-norm encoder for offline testing on real V2 chunks.
 
@@ -762,6 +814,72 @@ class RealRetrieverAcceptance(unittest.TestCase):
                 filters=build_filter(document_sha256=REPORT),
             )
 
+    def test_08_live_sample_preparation_and_assertions_offline(self):
+        gb3766, overlap_pair, doc_groups, allowed_reports = _prepare_live_sample(BASE)
+        selected_std, selected_tunnel, selected_report = doc_groups
+
+        self.assertEqual(len(overlap_pair), 2)
+        self.assertEqual(
+            [len(selected_std), len(selected_tunnel), len(selected_report)], [2, 1, 1]
+        )
+        self.assertEqual(
+            [c.chunk_id for c in selected_std],
+            [c.chunk_id for c in overlap_pair],
+        )
+        # Confirm order-preserving dedupe by chunk_id on reversed duplicates
+        reversed_deduped = _dedupe_chunks_by_id(
+            [overlap_pair[1], gb3766, overlap_pair[0], overlap_pair[1]]
+        )
+        self.assertEqual(
+            [c.chunk_id for c in reversed_deduped],
+            [overlap_pair[1].chunk_id, overlap_pair[0].chunk_id],
+        )
+
+        # Replay the exact 4-chunk live sample assertions offline against real V2 archives
+        live_embedder = _OfflineFeatureEmbedder()
+        live_index = _OfflineDualBranchIndex()
+        for doc_chunks in doc_groups:
+            live_index.upsert(
+                doc_chunks, live_embedder.embed([c.text for c in doc_chunks])
+            )
+        live_retriever = create_retriever(
+            index=live_index,
+            embedder=live_embedder,
+            m3_root=M3_ROOT,
+            allowed_reports=allowed_reports,
+        )
+
+        resp_std = live_retriever.search("ＧＢ／Ｔ　３７６６—２００１", limit=3)
+        self.assertTrue(resp_std.verified_release)
+        self.assertEqual(resp_std.hits[0].chunk.chunk_id, gb3766.chunk_id)
+        self.assertTrue(resp_std.hits[0].trace.exact_identifier_match)
+        self.assertTrue(resp_std.hits[0].citation.middle_json_verified)
+
+        resp_overlap = live_retriever.search(
+            "GB 3836.7 爆炸性气体环境用电气设备 充砂型",
+            limit=5,
+            dedupe_strategy="merge_overlap",
+        )
+        overlap_ids = {c.chunk_id for c in overlap_pair}
+        kept_overlap = [h for h in resp_overlap.hits if h.chunk.chunk_id in overlap_ids]
+        self.assertEqual(len(kept_overlap), 1)
+        self.assertTrue(kept_overlap[0].overlap.merged_chunk_ids)
+
+        resp_filtered = live_retriever.search(
+            "爆破事故",
+            limit=3,
+            filters=build_filter(document_sha256=REPORT, physical_page=1),
+        )
+        self.assertEqual(len(resp_filtered.hits), 1)
+        self.assertEqual(
+            resp_filtered.hits[0].chunk.chunk_id, selected_report[0].chunk_id
+        )
+
+        resp_dense = live_retriever.search("矿用炮孔钻机", limit=2, mode="dense")
+        resp_bm25 = live_retriever.search("矿用炮孔钻机", limit=2, mode="bm25")
+        self.assertEqual(resp_dense.hits[0].trace.matched_branches, ("dense",))
+        self.assertEqual(resp_bm25.hits[0].trace.matched_branches, ("bm25",))
+
 
 @unittest.skipUnless(
     os.getenv("R5_LIVE") == "1"
@@ -776,38 +894,14 @@ class Live230Integration(unittest.TestCase):
                 "Requires real V2 trial archives under E:/trial_ad209/recheck"
             )
 
-        packer = SectionChunker()
-        std_chunks = ReleaseGuard.load_verified_document(
-            BASE / "m6" / STANDARD,
-            BASE / "m7" / STANDARD / "quality_report.json",
-            chunker=packer,
-        )
-        tunnel_chunks = ReleaseGuard.load_verified_document(
-            BASE / "m6" / TUNNEL,
-            BASE / "m7" / TUNNEL / "quality_report.json",
-            chunker=packer,
-        )
-        report_chunks = ReleaseGuard.load_verified_document(
-            BASE / "m6" / REPORT,
-            BASE / "m7" / REPORT / "quality_report.json",
-            chunker=packer,
-        )
-
-        # Select real chunks including the exact GB/T 3766—2001 chunk and the real
-        # GB 3836.7 overlapping sibling pair (chunks 1 and 2) plus tunnel & report chunks.
-        gb3766 = next(c for c in std_chunks if "GB/T 3766—2001" in c.text)
-        overlap_pair = [c for c in std_chunks if "GB 3836.7" in c.text]
+        gb3766, overlap_pair, doc_groups, allowed_reports = _prepare_live_sample(BASE)
+        selected_std, selected_tunnel, selected_report = doc_groups
         self.assertEqual(len(overlap_pair), 2)
-        selected_std = list(dict.fromkeys([gb3766, *overlap_pair]))
-        selected_tunnel = [tunnel_chunks[0]]
-        selected_report = [report_chunks[0]]
+        self.assertEqual(
+            [len(selected_std), len(selected_tunnel), len(selected_report)], [2, 1, 1]
+        )
 
         collection = f"rag_r5_test_{uuid.uuid4().hex}"
-        allowed_reports = {
-            STANDARD: std_chunks[0].report_digest,
-            TUNNEL: tunnel_chunks[0].report_digest,
-            REPORT: report_chunks[0].report_digest,
-        }
 
         with tempfile.TemporaryDirectory() as tmp:
             retriever = HybridRetriever.on_230(
