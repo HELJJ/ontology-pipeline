@@ -231,7 +231,7 @@ async function submit(
           @select="select"
         />
         <Editor
-          :key="page.physical_page"
+          :busy="busy || !!job"
           :doc="doc"
           :page="page"
           :issues="issues"

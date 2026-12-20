@@ -8,6 +8,7 @@ export type PanelProps = {
 };
 export type ViewerEvents = { select: [focus: Focus] };
 export type EditorProps = PanelProps & {
+  busy: boolean;
   issues: API["Issue"][];
   readonly: boolean;
 };

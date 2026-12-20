@@ -205,3 +205,16 @@ def test_review_does_not_override_purpose_decisions(api):
     for purpose in ("rag", "cq"):
         assert approved["gate"][purpose]["decision"] == "review"
         assert not approved["gate"][purpose]["released"]
+
+
+def test_preview_separates_original_and_revisions(api, sample):
+    block = sample[2][0].blocks[4]
+    edits = [edit(block, "content", "修订"), edit(block, "excluded", True)]
+    api.post("patches", json=command(0, edits=edits)).raise_for_status()
+    data = api.get("preview").json()
+    entry = data["pages"][0][4]
+    assert data["version"] == 1
+    assert entry["original"]["content"] == block.content
+    assert not entry["original"]["excluded"]
+    assert entry["revised"]["content"] == "修订"
+    assert entry["revised"]["excluded"]

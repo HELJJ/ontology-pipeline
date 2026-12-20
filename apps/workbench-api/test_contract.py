@@ -83,3 +83,31 @@ def test_pair(client):
                 for l in issue.locations
                 if l.block_id
             )
+
+
+@real
+def test_verified_reading_and_pdf_fallback(client):
+    total = {"table": 0, "image": 0, "chart": 0, "equation": 0}
+    for s, _, pages, _ in docs.values():
+        path = root + "/" + s.id
+        data = client.get(path + "/preview").json()
+        assert data["version"] == 0
+        for page, blocks in zip(pages, data["pages"], strict=True):
+            mineru = [b for b in page.blocks if b.source == "mineru"]
+            for i, (b, entry) in enumerate(zip(mineru, blocks, strict=True)):
+                assert entry["original"] == b.model_dump(mode="json")
+                assert entry["revised"] is None
+                if b.type not in total:
+                    continue
+                total[b.type] += 1
+                assert entry["image"]
+                if b.type in ("image", "chart"):
+                    r = client.get(f"{path}/pages/{page.physical_page}/images/{i}")
+                    assert r.headers["content-type"] == "image/webp"
+                    assert r.content[:4] == b"RIFF" and r.content[8:12] == b"WEBP"
+        assert client.get(path + "/pages/1/images/-1").status_code == 404
+        assert client.get(path + "/pages/0/raster").status_code == 404
+        image = client.get(path + "/pages/1/raster")
+        assert image.headers["content-type"] == "image/png"
+        assert image.content.startswith(b"\x89PNG")
+    assert total == {"table": 36, "image": 14, "chart": 2, "equation": 7}

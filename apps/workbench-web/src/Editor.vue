@@ -16,11 +16,12 @@ import {
   type Block,
   type Draft,
 } from "./editor/draft";
+import Reader from "./editor/Reader.vue";
 import TablePreview from "./editor/TablePreview.vue";
 
 const props = defineProps<EditorProps>();
 const emit = defineEmits<EditorEvents>();
-const tab = ref<"blocks" | "issues" | "review">("blocks");
+const tab = ref<"preview" | "blocks" | "issues" | "review">("preview");
 const list = ref<HTMLElement>();
 const actor = ref("");
 const reason = ref("");
@@ -133,8 +134,18 @@ watch(
     }
   },
 );
+// Workspace confirms discarding drafts before it publishes a different page.
+watch(
+  () => props.page.physical_page,
+  () => {
+    drafts.value.clear();
+    if (tab.value === "review") tab.value = "preview";
+  },
+);
 async function reveal() {
   if (!props.selected) return;
+  if (tab.value === "preview" && selectedBlock.value?.source === "mineru")
+    return;
   tab.value = "blocks";
   await nextTick();
   list.value
@@ -203,13 +214,17 @@ function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
     <div class="toolbar">
       <button
         v-for="(title, key) in {
+          preview: '解析预览',
           blocks: '解析块 · ' + page.blocks.length,
           issues: 'M7 问题 · ' + issues.length,
           review: '修订与审核',
         }"
         :key="key"
         :aria-pressed="tab === key"
-        @click="tab = key"
+        @click="
+          tab = key;
+          if (key === 'blocks') reveal();
+        "
       >
         {{ title }}
       </button>
@@ -223,6 +238,16 @@ function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
       版本不一致，已暂停提交。请核对最新页面与本地差异后合并。
     </div>
 
+    <Reader
+      v-show="tab === 'preview'"
+      :active="tab === 'preview'"
+      :busy="busy"
+      :doc="doc"
+      :page="page.physical_page"
+      :selected="selected"
+      :drafts="drafts"
+      @select="emit('select', $event)"
+    />
     <div v-show="tab === 'blocks'" ref="list" class="scroll">
       <p v-if="!page.blocks.length">本页没有解析块</p>
       <p v-if="selected && !selectedBlock">本页未找到对应证据块</p>
@@ -424,7 +449,8 @@ function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
             v-for="(name, key) in purposes"
             :key="key"
             :class="stale ? 'review' : doc.gate[key].decision"
-            >{{ name }} {{ stale ? "待重算" : gates[doc.gate[key].decision] }}　</span
+            >{{ name }}
+            {{ stale ? "待重算" : gates[doc.gate[key].decision] }}　</span
           >
         </p>
         <p>人工通过不改变 M7 用途决策。</p>

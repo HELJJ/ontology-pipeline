@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { PDFPageProxy, RenderTask } from "pdfjs-dist";
-import type { PanelProps, ViewerEvents } from "./contract";
+import { root, type PanelProps, type ViewerEvents } from "./contract";
 import { acquire } from "./viewer/document";
 import { category, colors, intrinsicTurn, rectangle } from "./viewer/geometry";
 
@@ -12,14 +12,38 @@ const frame = ref<HTMLElement>();
 const surface = ref<HTMLElement>();
 const width = ref(0);
 const pixelRatio = ref(1);
-const failed = ref(false);
+const failed = ref("");
+const fallback = shallowRef<HTMLImageElement>();
+const warning = ref("");
+function detail(error: unknown) {
+  return (
+    error instanceof Error ? error.name + " · " + error.message : String(error)
+  ).slice(0, 280);
+}
+async function limited<T>(work: Promise<T>): Promise<T> {
+  let timer = 0;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(Error("等待超过 20 秒")), 20000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const retry = ref(0);
 const ready = ref(false);
 const session = shallowRef<ReturnType<typeof acquire>>();
 const view = computed(() => session.value!.view);
 const pdfPage = shallowRef<PDFPageProxy>();
 const intrinsic = computed(() =>
-  pdfPage.value ? intrinsicTurn(props.page, pdfPage.value) : null,
+  fallback.value
+    ? 0
+    : pdfPage.value
+      ? intrinsicTurn(props.page, pdfPage.value)
+      : null,
 );
 
 function measure() {
@@ -40,12 +64,39 @@ onUnmounted(() => {
 watch(
   [() => props.doc.id, retry],
   ([id], _, cleanup) => {
-    const current = acquire(id);
+    const current = acquire(id, retry.value > 0);
     session.value = current;
     cleanup(current.release);
   },
   { immediate: true },
 );
+
+async function useRaster(stage: string, error: unknown, active: () => boolean) {
+  warning.value = stage + "失败 · " + detail(error);
+  console.error("[原文对照]", stage, error);
+  try {
+    const url =
+      root + "/" + props.doc.id + "/pages/" + number.value + "/raster";
+    const response = await limited(fetch(url));
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw Error(
+        "HTTP " + response.status + " " + (body.detail || response.statusText),
+      );
+    }
+    const image = new Image();
+    const blobUrl = URL.createObjectURL(await limited(response.blob()));
+    try {
+      image.src = blobUrl;
+      await limited(image.decode());
+      if (active()) fallback.value = image;
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+  } catch (cause) {
+    if (active()) failed.value = "本机原页也未能载入 · " + detail(cause);
+  }
+}
 
 watch(
   [session, number],
@@ -55,15 +106,19 @@ watch(
       active = false;
     });
     pdfPage.value = undefined;
-    ready.value = failed.value = false;
+    fallback.value = undefined;
+    ready.value = false;
+    failed.value = warning.value = "";
     frame.value?.scrollTo(0, 0);
+    let stage = "PDF.js 加载原件";
     try {
-      const pdf = await current!.pdf;
+      const pdf = await limited(current!.pdf);
       if (!active) return;
-      const p = await pdf.getPage(n);
+      stage = "读取第 " + n + " 页";
+      const p = await limited(pdf.getPage(n));
       if (active) pdfPage.value = p;
-    } catch {
-      if (active) failed.value = true;
+    } catch (error) {
+      if (active) await useRaster(stage, error, () => active);
     }
   },
   { immediate: true },
@@ -72,15 +127,16 @@ watch(
 watch(
   [
     pdfPage,
+    fallback,
     width,
     pixelRatio,
     () => view.value.rotation,
     () => view.value.zoom,
   ],
-  async ([page, w, dpr, turn, zoom], _, cleanup) => {
+  async ([page, image, w, dpr, turn, zoom], _, cleanup) => {
     ready.value = false;
-    if (!page || w <= 24) return;
-    failed.value = false;
+    if ((!page && !image) || w <= 24) return;
+    failed.value = "";
     let task: RenderTask | undefined;
     let active = true;
     cleanup(() => {
@@ -88,34 +144,52 @@ watch(
       task?.cancel();
     });
     try {
-      const rotation = (page.rotate + turn) % 360;
-      const base = page.getViewport({ scale: 1, rotation });
+      const rotation = ((page?.rotate ?? 0) + turn) % 360;
+      const base = image
+        ? turn % 180
+          ? { width: image.naturalHeight, height: image.naturalWidth }
+          : { width: image.naturalWidth, height: image.naturalHeight }
+        : page!.getViewport({ scale: 1, rotation });
       const cssWidth = ((w - 24) * zoom) / 100;
       const cssHeight = (cssWidth * base.height) / base.width;
-      // Bound the backing store even on large scans and high-DPI screens.
       const ratio = Math.min(
         Math.max(1.5, dpr),
         Math.sqrt(16000000 / (cssWidth * cssHeight)),
         8192 / Math.max(cssWidth, cssHeight),
       );
-      const viewport = page.getViewport({
-        scale: (cssWidth * ratio) / base.width,
-        rotation,
-      });
       const canvas = document.createElement("canvas");
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
+      canvas.width = Math.ceil(cssWidth * ratio);
+      canvas.height = Math.ceil(cssHeight * ratio);
       canvas.style.height = cssHeight + "px";
       canvas.style.width = "100%";
       canvas.style.display = "block";
-      task = page.render({ canvas, viewport });
-      await task.promise;
+      if (image) {
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw Error("浏览器无法创建画布");
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((turn * Math.PI) / 180);
+        const [x, y] =
+          turn % 180
+            ? [canvas.height, canvas.width]
+            : [canvas.width, canvas.height];
+        ctx.drawImage(image, -x / 2, -y / 2, x, y);
+      } else {
+        const viewport = page!.getViewport({
+          scale: (cssWidth * ratio) / base.width,
+          rotation,
+        });
+        task = page!.render({ canvas, viewport });
+        await limited(task.promise);
+      }
       if (!active) return;
       surface.value!.style.width = cssWidth + "px";
       surface.value!.replaceChildren(canvas);
       ready.value = true;
-    } catch {
-      if (active) failed.value = true;
+    } catch (error) {
+      if (!active) return;
+      if (image) failed.value = "本机原页绘制失败 · " + detail(error);
+      else
+        await useRaster("绘制第 " + number.value + " 页", error, () => active);
     }
   },
 );
@@ -244,11 +318,13 @@ function select(page: number, blockId: string | null = null) {
       </template>
       <em v-if="notice">{{ notice }}</em>
     </div>
+    <div v-if="warning || failed" class="pdf-error" role="alert">
+      {{ warning }} ·
+      {{ failed || (fallback ? "已启用本机原页" : "正在加载本机原页…") }}
+      <button @click="retry++">重试</button>
+    </div>
     <div ref="frame" class="frame" :aria-busy="!ready && !failed">
-      <div v-if="failed" role="alert">
-        PDF 加载或渲染失败 <button @click="retry++">重试</button>
-      </div>
-      <div v-else-if="!ready" role="status">正在绘制原件…</div>
+      <div v-if="!ready && !failed" role="status">正在绘制原件…</div>
       <div class="sheet" v-show="ready" @click.self="select(number)">
         <div ref="surface" @click="select(number)"></div>
         <template v-if="ready && intrinsic !== null">
@@ -343,6 +419,14 @@ function select(page: number, blockId: string | null = null) {
 .legend em {
   color: #945400;
   font-style: normal;
+}
+.pdf-error {
+  font-size: 12px;
+  color: #945400;
+  overflow-wrap: anywhere;
+}
+.pdf-error button {
+  cursor: pointer;
 }
 .frame {
   flex: 1;

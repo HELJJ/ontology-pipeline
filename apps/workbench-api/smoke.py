@@ -31,6 +31,7 @@ def start(stack, args, cwd, url):
 def conflict(page):
     other = page.context.new_page()
     other.goto(page.url)
+    other.get_by_role("button", name="解析块").click()
     for tab, note in ((page, "甲"), (other, "乙")):
         tab.locator(".entry").nth(4).click()
         field = tab.locator(".detail textarea")
@@ -51,6 +52,7 @@ def conflict(page):
     other.get_by_text("修订已保存").wait_for()
     other.close()
     page.reload()
+    page.get_by_role("button", name="解析块").click()
     page.locator(".entry").nth(4).click()
     assert page.locator(".detail textarea").input_value().endswith("乙")
 
@@ -76,7 +78,12 @@ with ExitStack() as stack:
         url,
     )
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
+        executable = os.environ.get("WB_BROWSER_EXE")
+        browser = (
+            pw.chromium.launch(executable_path=executable)
+            if executable
+            else pw.chromium.launch(channel="chrome")
+        )
         page = browser.new_context().new_page()
         page.set_default_timeout(15000)
         errors = []
@@ -88,6 +95,22 @@ with ExitStack() as stack:
         page.wait_for_function(
             "()=>document.querySelector('canvas').toDataURL().length>100000"
         )
+        page.get_by_label("缩小").click()
+        page.get_by_label("缩小").click()
+        page.get_by_text("50%", exact=True).wait_for()
+        page.wait_for_function(
+            """() => {
+                const canvas = document.querySelector('.sheet canvas');
+                if (!canvas || !canvas.offsetWidth || canvas.offsetWidth > 0.6 * document.querySelector('.frame').clientWidth) return false;
+                const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                return pixels.some((v,i) => i % 4 === 0 && v < 140 && pixels[i+3] > 0);
+            }"""
+        )
+        assert not page.locator(".pdf-error").count(), "PDF.js 未完成原生渲染"
+        page.get_by_title("恢复适宽").click()
+        page.locator(".paper [data-block]").first.click()
+        page.locator(".sheet .chosen").wait_for()
+        page.get_by_role("button", name="解析块").click()
         page.locator(".entry").nth(4).click()
         page.locator(".sheet .chosen").wait_for()
         page.locator(".sheet button").first.click()

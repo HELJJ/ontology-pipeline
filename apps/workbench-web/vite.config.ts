@@ -18,6 +18,11 @@ export default defineConfig({
     vue(),
     viteStaticCopy({
       targets: [
+        ...["wasm", "iccs"].map((dest) => ({
+          src: `node_modules/pdfjs-dist/${dest}/*`,
+          dest,
+          rename: { stripBase: true },
+        })),
         {
           src: "node_modules/pdfjs-dist/cmaps/*",
           dest: "cmaps",

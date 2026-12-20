@@ -3,7 +3,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, FastAPI, Header, HTTPException, Query
+from fastapi import Response, APIRouter, BackgroundTasks, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
 from ledger import Ledger
@@ -22,6 +22,7 @@ from models import (
     Transition,
 )
 from samples import load
+from reading import Reading, illustration, raster, reading
 
 
 @asynccontextmanager
@@ -110,6 +111,24 @@ def page(document_id: str, physical_page: int) -> Page:
     if not 1 <= physical_page <= len(pages):
         raise HTTPException(404, "无此物理页")
     return app.state.ledger.state(sample).page(pages[physical_page - 1])
+
+
+@api.get(route + "/preview")
+def preview(document_id: str) -> Reading:
+    sample = get(document_id)
+    return reading(sample, app.state.ledger.state(sample))
+
+
+@api.get(route + "/pages/{physical_page}/images/{block_index}", response_class=Response,
+         responses={200: {"content": {"image/webp": {}}}})
+def image(document_id: str, physical_page: int, block_index: int):
+    return illustration(get(document_id), physical_page, block_index)
+
+
+@api.get(route + "/pages/{physical_page}/raster", response_class=Response,
+         responses={200: {"content": {"image/png": {}}}})
+def fallback(document_id: str, physical_page: int):
+    return raster(get(document_id), physical_page)
 
 
 @api.get(route + "/issues")
