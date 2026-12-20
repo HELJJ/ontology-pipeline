@@ -95,6 +95,8 @@ def _check_text(path, fragments, rendered):
         comparable = comparable.replace("$", "")
     if plain != comparable and all(f.type == "text" for f in fragments):
         comparable = comparable.replace(r"\*", "*")
+        if comparable.startswith(r"\- ") and plain.startswith("- "):
+            comparable = comparable[1:]
     _equal(path, plain, comparable)
 
 

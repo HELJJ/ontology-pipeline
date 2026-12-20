@@ -12,9 +12,18 @@ from src.step1_ingest.storage.__main__ import document_links, verify_content
 ROOT = Path(os.environ.get("M3_TRIAL_ROOT", "data/trial/m3"))
 TITLE = "cb8d1006c887bce1e47e45ab427972864d25c7314ac4d0319371a89834690267"
 LINKS = "8fdd3843b4fdc0c6445b2e87d44d1b0f07439f4160b2c2cfa38c1b9fe8f9b78a"
+SCAN = "4e0839483c2a9df230ddf4dfcad362e7ee9e85ce66575b6a38ee4a401ce1e62a"
 
 
 class TrialRendering(unittest.TestCase):
+    @unittest.skipUnless((ROOT / SCAN).is_dir(), "Set M3_TRIAL_ROOT for scan PDF")
+    def test_escaped_list_marker(self):
+        item = normalize(ROOT / SCAN).pages[21].blocks[8]
+        self.assertTrue(item.content.startswith(r"\- "))
+        self.assertEqual(item.fragments[0].content, item.content[1:])
+        with self.assertRaises(ValueError):
+            _check_text("content", item.fragments, item.content[2:])
+
     @unittest.skipUnless((ROOT / TITLE).is_dir(), "Set M3_TRIAL_ROOT for title PDF")
     def test_title_escape_preserves_both_views(self):
         title = normalize(ROOT / TITLE).pages[0].blocks[4]
