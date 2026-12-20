@@ -210,11 +210,22 @@ class TEIEmbedder:
 
     def count_tokens(self, text: str) -> int:
         """Return full length including special tokens, even when over budget."""
-        if not isinstance(text, str) or not text.strip():
+        return self.count_batch([text])[0]
+
+    def count_batch(self, texts: Sequence[str]) -> list[int]:
+        """Count complete inputs in order without requesting embeddings."""
+        if isinstance(texts, (str, bytes)) or not isinstance(texts, Sequence):
+            raise TypeError("Expected a sequence of strings")
+        if any(not isinstance(t, str) or not t.strip() for t in texts):
             raise ValueError("Empty or invalid tokenizer input")
+        if not texts:
+            return []
         with self._lock, self._client() as client:
-            self._info(client)
-            return self._counts(client, [text])[0]
+            size = min(self._batch, self._info(client)["max_client_batch_size"])
+            counts = []
+            for start in range(0, len(texts), size):
+                counts.extend(self._counts(client, list(texts[start : start + size])))
+            return counts
 
     def _fetch(self, pending: dict, vectors: dict, db: sqlite3.Connection) -> None:
         with self._client() as client:

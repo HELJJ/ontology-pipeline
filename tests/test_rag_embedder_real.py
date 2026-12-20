@@ -2,6 +2,7 @@
 
 import hashlib
 import inspect
+import json
 import math
 import os
 import sqlite3
@@ -90,6 +91,54 @@ class RealPass(unittest.TestCase):
             ).chunk(self.chunks[:1])
         print(f"R2 token_budget={budget}, packed_counts={counts}")
 
+    @unittest.skipUnless(
+        os.getenv("R2_TOKEN_LIVE") == "1", "Requires R2 and approved TEI"
+    )
+    def test_pass_chunk_tokens(self):
+        from src.step1_ingest.path_b_rag.chunker import SectionChunker
+
+        keys = json.loads((ROOT.parent / "plan.json").read_bytes())
+        if len(keys) == 12:
+            keys = [keys[i] for i in (0, 2, 6)]
+        self.assertEqual(len(keys), 3)
+        encoder = create_embedder(batch_size=16)
+        limit = encoder.token_budget()
+        self.assertEqual(limit, 8192)
+        long_tables = []
+        for key, expected in zip(
+            keys, [(35, 14, 44, 18), (114, 84, 252, 19), (7, 5, 8, 0)]
+        ):
+            doc = load_chunks(
+                ROOT / "m6" / key, ROOT / "m7" / key / "quality_report.json"
+            )
+            self.assertTrue(
+                all(c.cleaner_mode == "v2" and c.decision == "pass" for c in doc)
+            )
+            chunks = SectionChunker().chunk(doc)
+            counts = encoder.count_batch([c.text for c in chunks])
+            self.assertEqual(len(counts), len(chunks))
+            self.assertLessEqual(max(counts), limit)
+            by_text = dict(zip((c.text for c in chunks), counts))
+            stats = SectionChunker(
+                count_tokens=by_text.__getitem__, max_tokens=limit
+            ).audit(doc, chunks)
+            self.assertEqual(
+                (stats.covered_units, stats.chunks, stats.with_bbox, stats.formulas),
+                expected,
+            )
+            self.assertEqual(stats.sources, stats.with_bbox)
+            for c, n in zip(chunks, counts):
+                if len(c.text) > 800:
+                    self.assertEqual([u.role for u in c.units], ["table"])
+                    long_tables.append(
+                        (len(c.text), n, [s.physical_page for s in c.units[0].sources])
+                    )
+            print(
+                f"R2 units={len(doc)} chunks={len(chunks)} tokens={min(counts)}..{max(counts)} bbox={stats.with_bbox} formulas={stats.formulas}"
+            )
+        self.assertEqual([t[0] for t in long_tables], [1451, 1024])
+        print(f"R2 long_tables(chars,tokens,pages)={long_tables}")
+
     @unittest.skipUnless(os.getenv("R3_LIVE") == "1", "Requires approved internal TEI")
     def test_tei_and_reopened_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -121,10 +170,12 @@ class RealPass(unittest.TestCase):
                 (warm.cache_hits, warm.cache_misses, warm.requests), (3, 0, 0)
             )
             single = open_client(Path(tmp) / "single.db")
-            query = single.embed(self.texts[:1])[0]
-            self.assertGreater(
-                math.fsum(a * b for a, b in zip(query, vectors[0])), 0.999
-            )
+            cosines = []
+            for text, vector in zip(self.texts, vectors):
+                query = single.embed([text])[0]
+                cosines.append(math.fsum(a * b for a, b in zip(query, vector)))
+            self.assertGreater(min(cosines), 0.999)
+            print(f"R3 dimension={len(vectors[0])} single_vs_batch={cosines}")
             print(
                 f"R3 cold_requests={cold.requests}, hits={warm.cache_hits}, warm_requests={warm.requests}, single_requests={single.requests}"
             )
