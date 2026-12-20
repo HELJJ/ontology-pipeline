@@ -1,0 +1,184 @@
+:root {
+  font:
+    14px "Microsoft Yahei",
+    sans-serif;
+  color: #20304b;
+  background: #f3f6fb;
+  --el-color-primary: #2864ff;
+}
+* {
+  box-sizing: border-box;
+}
+a {
+  text-decoration: none;
+  color: #2864ff;
+}
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  background: #03172b;
+  width: 185px;
+  color: white;
+  padding: 16px;
+}
+aside strong {
+  font-size: 20px;
+  display: block;
+  margin-bottom: 40px;
+}
+aside span {
+  color: #27bcff;
+  font-size: 28px;
+}
+aside small {
+  color: #9bb0c6;
+}
+main {
+  margin-left: 185px;
+  min-width: 830px;
+}
+header,
+nav,
+section {
+  background: white;
+  border: 1px solid #e8edf6;
+}
+header,
+.bar,
+header a,
+.side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  height: 58px;
+  padding: 0 20px;
+}
+header a,
+.side {
+  border-radius: 4px;
+  padding: 10px 18px;
+  color: #263449;
+  font-weight: bold;
+}
+header small,
+.el-pagination {
+  margin-left: auto;
+}
+.side {
+  margin-top: 12px;
+}
+.on,
+.side {
+  color: white;
+  background: #2864ff;
+  box-shadow: 0 4px 10px #2864ff25;
+}
+nav {
+  padding: 10px 20px;
+}
+article {
+  padding: 16px;
+}
+section {
+  padding: 18px;
+  border-radius: 5px;
+  min-width: 0;
+}
+.metrics,
+.split {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.metrics section,
+small {
+  color: #647694;
+}
+.metrics .el-icon {
+  float: right;
+  color: white;
+  border-radius: 9px;
+  padding: 9px;
+  font-size: 20px;
+  box-sizing: content-box;
+}
+b {
+  display: block;
+  font: bold 26px Arial;
+  margin-top: 10px;
+  color: #192b44;
+}
+h3 {
+  font-size: 16px;
+  border-left: 4px solid #2864ff;
+  padding-left: 10px;
+  margin: 0 0 16px;
+}
+.bar {
+  margin-bottom: 16px;
+}
+.el-table {
+  --el-table-header-bg-color: #f5f7fb;
+  --el-table-header-text-color: #34415a;
+}
+.el-table .el-table__cell {
+  padding: 14px 0;
+}
+.pass {
+  color: #008763;
+}
+.block {
+  color: #cd3944;
+}
+.review {
+  color: #b56400;
+}
+.split {
+  grid-template-columns: 55fr 45fr;
+}
+.split section {
+  height: calc(100vh - 230px);
+  overflow: auto;
+}
+.sheet {
+  position: relative;
+}
+canvas {
+  display: block;
+  width: 100%;
+}
+button.entry {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  line-height: 1.7;
+  border: 1px solid #e7edf6;
+  background: white;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.entry small {
+  display: block;
+  color: #2864ff;
+}
+.sheet button {
+  position: absolute;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+button.chosen,
+.sheet button:hover,
+.entry:hover {
+  background: #2864ff20;
+  outline: 2px solid #2864ff;
+  z-index: 2;
+}
+.el-collapse {
+  margin-bottom: 20px;
+}
