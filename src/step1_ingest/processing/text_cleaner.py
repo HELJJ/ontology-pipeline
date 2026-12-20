@@ -6,6 +6,8 @@ import re
 import sys
 from pathlib import Path
 
+import yaml
+
 from src.common.schemas import Block, Document
 
 _INLINE = re.compile(r"\$([^$]+)\$")
@@ -111,15 +113,38 @@ def _process(doc: Document) -> tuple[Document, dict]:
     }
 
 
-def clean_document(doc: Document) -> Document:
+def clean_with_log(doc: Document, mode: str = "legacy") -> tuple[Document, dict]:
+    if mode == "legacy":
+        return _process(doc)
+    if mode == "v2":
+        from .cleaner_v2 import process_v2
+
+        return process_v2(doc)
+    raise ValueError(f"unknown cleaner mode: {mode}")
+
+
+def clean_document(doc: Document, mode: str = "legacy") -> Document:
     """Return an independent Document, with only text block content cleaned."""
-    return _process(doc)[0]
+    return clean_with_log(doc, mode)[0]
+
+
+def _configured_mode(path: Path | None) -> str:
+    if path is None:
+        path = Path(__file__).resolve().parents[3] / "configs/settings.yaml"
+        if not path.exists():
+            return "legacy"
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict) or not isinstance(config.get("cleaner", {}), dict):
+        raise TypeError("invalid cleaner settings")
+    return config.get("cleaner", {}).get("mode", "legacy")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("document", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--cleaner-mode", choices=("legacy", "v2"))
+    parser.add_argument("--config", type=Path)
     args = parser.parse_args()
     try:
         source = args.document.resolve()
@@ -128,7 +153,9 @@ def main() -> int:
         if any(p.is_symlink() or (p.exists() and p.samefile(source)) for p in paths):
             raise ValueError("unsafe output path or input overwrite")
         doc = Document.model_validate_json(source.read_bytes())
-        cleaned, log = _process(doc)
+        cleaned, log = clean_with_log(
+            doc, args.cleaner_mode or _configured_mode(args.config)
+        )
         payload = cleaned.model_dump_json(indent=2)
         if Document.model_validate_json(payload) != cleaned:
             raise ValueError("Document round-trip failed")
@@ -138,7 +165,7 @@ def main() -> int:
         )
         paths[0].write_text(payload, encoding="utf-8")
         print(doc.document_sha256, len(log["entries"]), "logged blocks", output)
-    except (OSError, ValueError) as exc:
+    except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         print(f"M5: {exc}", file=sys.stderr)
         return 1
     return 0

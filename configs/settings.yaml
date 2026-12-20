@@ -1,5 +1,8 @@
 # Ontology Pipeline 核心配置文件（占位模板，请勿提交真实密钥）
 
+cleaner:
+  mode: legacy  # legacy | v2，M5 命令行 --cleaner-mode 优先
+
 parser:
   backend: "mineru"  # 可选: mineru | docling
   mineru_url: "${PARSER_MINERU_URL}"

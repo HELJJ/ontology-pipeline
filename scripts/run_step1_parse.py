@@ -188,7 +188,7 @@ def process(module, source, out, *args):
     )
 
 
-def downstream(source, digest, times):
+def downstream(source, digest, times, cleaner_mode=None):
     key = source.name
     root = OUT / "m3" / key
     m5, m6, m7 = (OUT / stage / key for stage in ("m5", "m6", "m7"))
@@ -197,7 +197,8 @@ def downstream(source, digest, times):
     with timed(times, "M4"):
         normalized = write_document(root)
     with timed(times, "M5"):
-        process("text_cleaner", normalized, m5)
+        options = ["--cleaner-mode", cleaner_mode] if cleaner_mode else []
+        process("text_cleaner", normalized, m5, *options)
     with timed(times, "M6"):
         process("structure_builder", m5 / "cleaned.json", m6)
     with timed(times, "M7"):
@@ -235,7 +236,7 @@ def downstream(source, digest, times):
     }
 
 
-def run(mode):
+def run(mode, cleaner_mode=None):
     times = {}
     with timed(times, "M1"):
         stats = scan()
@@ -263,7 +264,7 @@ def run(mode):
             print("Rechecking existing M2", key, flush=True)
         with timed(elapsed, "verify"):
             digest = verified_digest(path, source, mode != "offline")
-        results[key] = downstream(source, digest, elapsed)
+        results[key] = downstream(source, digest, elapsed, cleaner_mode)
         results[key]["m2_action"] = next(
             (k for k in elapsed if k.startswith("M2")), "existing"
         )
@@ -273,7 +274,9 @@ def run(mode):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["live", "resume", "offline"])
-    mode = parser.parse_args().mode
+    parser.add_argument("--cleaner-mode", choices=["legacy", "v2"])
+    args = parser.parse_args()
+    mode = args.mode
     check(OUT.resolve() == OUT and M2.resolve() == M2, "Redirected output root")
     OUT.mkdir(parents=True, exist_ok=True)
     lock = OUT / "run.lock"
@@ -281,7 +284,7 @@ if __name__ == "__main__":
     try:
         summary = OUT / f"{mode}.json"
         summary.unlink(missing_ok=True)
-        result = run(mode)
+        result = run(mode, args.cleaner_mode)
         save(summary, result)
         print(summary)
     finally:
