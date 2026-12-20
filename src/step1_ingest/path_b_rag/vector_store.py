@@ -9,7 +9,7 @@ import sqlite3
 import unicodedata
 import uuid
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -147,8 +147,13 @@ class HybridIndex:
             )
         ):
             raise ValueError("Expected private Qdrant origin")
-        if not re.fullmatch(r"rag_v2_[a-zA-Z0-9_-]+", collection) or not model.strip():
-            raise ValueError("Dedicated rag_v2_* collection and fixed model required")
+        if (
+            not re.fullmatch(r"rag_(?:v2|r5_test)_[a-zA-Z0-9_-]+", collection)
+            or not model.strip()
+        ):
+            raise ValueError(
+                "Dedicated rag_v2_* or rag_r5_test_* collection and fixed model required"
+            )
         self.path = Path(path)
         self.endpoint = url.rstrip("/") + "/collections/" + collection
         self.model = model
@@ -302,6 +307,51 @@ class HybridIndex:
                 db.execute("INSERT OR IGNORE INTO dirty VALUES (?)", (doc,))
         self.recover()
 
+    def _load_allowed(
+        self,
+        db,
+        *,
+        document_sha256: str | None = None,
+        report_digest: str | None = None,
+        predicate: Callable[[RagChunk], bool] | None = None,
+    ) -> dict[str, RagChunk]:
+        allowed = {}
+        for key, doc, body in db.execute("SELECT id,doc,body FROM chunks"):
+            if document_sha256 is not None and doc != document_sha256:
+                continue
+            chunk = _validated(RagChunk.model_validate_json(body))
+            if chunk.chunk_id != key or doc != chunk.document_sha256:
+                raise ValueError("Corrupt chunk mapping")
+            if report_digest is not None and report_digest != chunk.report_digest:
+                continue
+            if predicate is not None and not predicate(chunk):
+                continue
+            allowed[_point(key)] = chunk
+        return allowed
+
+    def search_lexical(
+        self,
+        query: str,
+        *,
+        limit: int = 30,
+        document_sha256: str | None = None,
+        report_digest: str | None = None,
+        predicate: Callable[[RagChunk], bool] | None = None,
+    ) -> list[Hit]:
+        """Return lexical BM25 hits from the synchronized authorized snapshot."""
+        _check(query, limit)
+        with self._transaction() as db:
+            self._sync(db)
+            allowed = self._load_allowed(
+                db,
+                document_sha256=document_sha256,
+                report_digest=report_digest,
+                predicate=predicate,
+            )
+            if not allowed:
+                return []
+            return bm25(query, list(allowed.values()), limit=limit)
+
     def search_branches(
         self,
         query: str,
@@ -310,21 +360,19 @@ class HybridIndex:
         limit: int = 30,
         document_sha256: str | None = None,
         report_digest: str | None = None,
+        predicate: Callable[[RagChunk], bool] | None = None,
     ):
         """Return (dense, lexical) from the same snapshot for external RRF."""
         _check(query, limit)
         vector = _vector(vector)
         with self._transaction() as db:
             self._sync(db)
-            allowed = {}
-            for key, doc, body in db.execute("SELECT id,doc,body FROM chunks"):
-                if document_sha256 is not None and doc != document_sha256:
-                    continue
-                chunk = _validated(RagChunk.model_validate_json(body))
-                if chunk.chunk_id != key or doc != chunk.document_sha256:
-                    raise ValueError("Corrupt chunk mapping")
-                if report_digest is None or report_digest == chunk.report_digest:
-                    allowed[_point(key)] = chunk
+            allowed = self._load_allowed(
+                db,
+                document_sha256=document_sha256,
+                report_digest=report_digest,
+                predicate=predicate,
+            )
             if not allowed:
                 return [], []
             result = self._request(
@@ -363,6 +411,7 @@ class HybridIndex:
         limit: int,
         document_sha256: str | None = None,
         report_digest: str | None = None,
+        predicate: Callable[[RagChunk], bool] | None = None,
     ) -> list[Hit]:
         _check(query, limit)
         branches = self.search_branches(
@@ -371,6 +420,7 @@ class HybridIndex:
             limit=max(30, limit),
             document_sha256=document_sha256,
             report_digest=report_digest,
+            predicate=predicate,
         )
         scores = Counter()
         chunks = {}
