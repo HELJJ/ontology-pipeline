@@ -19,6 +19,7 @@ from src.common.schemas import Document
 from src.step1_ingest.parser_client import MinerUClient, ParseError, inspect
 from src.step1_ingest.parsers.pdf.normalizer import write_document
 from src.step1_ingest.parsers.pdf.preflight import preflight, write_report
+from src.step1_ingest.processing.semantic_units import read_units
 from src.step1_ingest.storage.__main__ import publish
 
 CORPUS = Path(r"E:\ontology\知识库文档")
@@ -220,6 +221,7 @@ def downstream(source, digest, times, cleaner_mode=None):
     )
     entries = load(m5 / "cleaning_log.json")["entries"]
     return {
+        "rag_units": len(read_units(m6, m7 / "quality_report.json", "rag")),
         "task": load(source / "record.json")["task_id"],
         "zip_sha256": digest,
         "archive": archive["status"],

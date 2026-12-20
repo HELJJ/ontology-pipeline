@@ -315,6 +315,8 @@ def build_structure(doc: Document) -> Document:
 
 
 def main():
+    from src.step1_ingest.processing.semantic_units import project
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("document", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
@@ -323,15 +325,24 @@ def main():
         out = args.output_dir
         structured = out / "structured.json"
         sidecar = out / "structure_review.json"
-        if args.document.resolve() in {structured.resolve(), sidecar.resolve()}:
+        semantic = out / "semantic_units.json"
+        if args.document.resolve() in {
+            structured.resolve(),
+            sidecar.resolve(),
+            semantic.resolve(),
+        }:
             parser.error("output would overwrite input")
         doc = Document.model_validate_json(args.document.read_bytes())
         result, review = analyze(doc)
+        units = project(result, review)
         payload = result.model_dump_json(indent=2)
         if Document.model_validate_json(payload) != result:
             raise ValueError("Document roundtrip failed")
         out.mkdir(parents=True, exist_ok=True)
         structured.write_text(payload, encoding="utf-8")
+        semantic.write_text(
+            json.dumps(units, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         sidecar.write_text(
             json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8"
         )
