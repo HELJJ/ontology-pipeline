@@ -1,6 +1,7 @@
 """Read-only Document 1.0 quality checks and offline evidence verification."""
 
 import argparse
+import hashlib
 import itertools
 import json
 import re
@@ -118,9 +119,21 @@ def _block(b, root, warn, fail):
     e = b.evidence
     fragments = list(_fragments(b.fragments, e, fail))
     by_path = {f.evidence.subpath: f for f in fragments}
-    if not fragments:
+    display = (
+        b.type == "equation"
+        and not fragments
+        and len(b.formulas) == 1
+        and b.formulas[0].kind == "display"
+        and b.formulas[0].evidence == e
+        and b.formulas[0].content == b.content
+        and b.content.strip()
+        and b.image_source
+    )
+    if not fragments and not display:
         fail("empty_fragments", "缺少原始片段", e)
     for formula in b.formulas:
+        if display:
+            continue
         f = by_path.get(formula.evidence.subpath)
         if not f or formula.evidence != f.evidence or f.content is None:
             fail("formula_evidence", "公式无法定位", e)
@@ -157,7 +170,7 @@ def _block(b, root, warn, fail):
         warn("decimal_spacing", "数字间点号后有空格，复核数值、型号或编号", e)
 
     paths = {f.image_path for f in fragments if f.image_path is not None}
-    if b.type in {"image", "table"}:
+    if b.type in {"image", "table", "chart"}:
         if not b.image_source:
             warn("missing_crop", "缺少裁片引用", e)
         if paths != ({b.image_source} if b.image_source is not None else set()):
@@ -204,10 +217,49 @@ def _block(b, root, warn, fail):
             warn("continued_table", "复核表号、重复表头和跨页行号", e)
 
 
-def _page(page, previous, warn, fail):
+def _blank_pages(doc, root):
+    """Require original bytes and a PDF content stream with no painting operators."""
+    candidates = [p.page_idx for p in doc.pages if not p.blocks]
+    if not candidates or root is None:
+        return set()
+    path = root / "original.pdf"
+    if not path.is_file() or path.is_symlink():
+        return set()
+    import pymupdf
+
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != doc.document_sha256:
+        raise ValueError("PDF digest mismatch")
+    blank = set()
+    with pymupdf.open(stream=raw, filetype="pdf") as pdf:
+        if pdf.page_count != doc.page_count or pdf.is_repaired:
+            raise ValueError("PDF page count or integrity mismatch")
+        for i in candidates:
+            page = pdf[i]
+            if (
+                re.fullmatch(
+                    rb"\s*(?:q(?:\s+-?\d+(?:\.\d+)?){6}\s+cm\s+Q\s*)?",
+                    page.read_contents(),
+                )
+                and not page.annot_xrefs()
+                and not page.get_images()
+                and not page.get_text()
+                and not page.get_drawings()
+            ):
+                blank.add(i)
+    return blank
+
+
+def _page(page, previous, warn, fail, blank):
     blocks = page.blocks
     if not blocks:
-        fail("empty_page", f"P{page.physical_page} 无块")
+        if page.page_idx in blank:
+            warn(
+                "verified_blank_page",
+                f"P{page.physical_page} 原件摘要一致，空白页无绘制指令或批注",
+            )
+        else:
+            fail("empty_page", f"P{page.physical_page} 无块")
         return []
     candidates = page.printed_candidates
     neighbors = [b.evidence for b in blocks if "possible_neighbor" in b.quality_flags]
@@ -356,10 +408,16 @@ def check_quality(doc: Document, doc_dir: Path | None = None) -> dict:
             *related,
         )
 
+    try:
+        blank = _blank_pages(doc, root) if verified else set()
+    except (ValueError, RuntimeError, OSError) as exc:
+        fail("blank_page_source", str(exc))
+        blank = set()
+        verified = False
     previous = None
     tail = None
     for page in doc.pages:
-        body = _page(page, previous, warn, fail)
+        body = _page(page, previous, warn, fail, blank)
         if tail and body:
             _boundary(tail, body[0], warn)
         for left, right in itertools.pairwise(body):

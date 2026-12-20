@@ -1,15 +1,18 @@
 """M7 gate regression against real archived PDFs and physical MinerU outputs."""
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from scripts.review_gate_samples import APPROVED, BATCH
 from scripts.review_semantic_samples import physical_samples
-from scripts.run_step1_parse import OUT, SAMPLES, load
+from scripts.run_step1_parse import CORPUS, OUT, SAMPLES, load, publish, verified_digest
 from src.common.schemas import Document
+from src.step1_ingest.parser_client import _validate
 from src.step1_ingest.processing.quality_checker import check_quality
 from src.step1_ingest.processing.quality_gate import LEVEL, check_gate, inspect_units
 from src.step1_ingest.processing.semantic_units import project, read_units
@@ -79,6 +82,15 @@ class QualityGate(unittest.TestCase):
                     if i["family"] == "boundary"
                 }
                 if key == PAPER:
+                    keywords = [
+                        u
+                        for u in data["units"]
+                        if u["text"].replace(" ", "").startswith("关键词")
+                    ]
+                    self.assertEqual(len(keywords), 1)
+                    self.assertIn("独头掘进", keywords[0]["text"])
+                    self.assertEqual(keywords[0]["role"], "metadata")
+                    self.assertFalse(g["purposes"]["terms"]["scope"])
                     self.assertEqual(
                         g["purposes"]["terms"]["reasons"], ["no_ready_units"]
                     )
@@ -172,7 +184,7 @@ class QualityGate(unittest.TestCase):
                 )
                 expected = {
                     "S02": (75 if mode == "legacy" else 76, 34),
-                    "S04": (17, 8),
+                    "S04": (15, 6),
                     "S05": (20, 10),
                     "S06": (13, 5),
                 }[name[:3]]
@@ -184,6 +196,26 @@ class QualityGate(unittest.TestCase):
                     )
                 )
                 self.assertGreater(gate["risk_counts"]["medium"], 0)
+                if name.startswith("S04"):
+                    cover = data["units"][:2]
+                    self.assertEqual(
+                        [u["text"] for u in cover], ["ICS 93.060 CCS P 21", "**DB61**"]
+                    )
+                    for u in cover:
+                        self.assertEqual(
+                            (u["role"], u["status"]), ("metadata", "excluded")
+                        )
+                        self.assertNotIn(u["id"], gate["purposes"]["rag"]["scope"])
+                    self.assertNotIn(
+                        "section_parent", gate["purposes"]["rag"]["reasons"]
+                    )
+                    self.assertEqual(
+                        sum(
+                            u["role"] == "term" and u["status"] == "ready"
+                            for u in data["units"]
+                        ),
+                        3,
+                    )
                 if name.startswith("S02"):
                     self.assertEqual(
                         sum(
@@ -194,4 +226,144 @@ class QualityGate(unittest.TestCase):
                     )
                     self.assertIn("unpaired_resume", gate["purposes"]["rag"]["reasons"])
                 counts.append(gate["group_count"])
-        self.assertEqual(counts, [34, 34, 8, 8, 10, 10, 5, 5])
+        self.assertEqual(counts, [34, 34, 6, 6, 10, 10, 5, 5])
+
+    @unittest.skipUnless(
+        (BATCH / "m3" / APPROVED["S04"][0] / "original.pdf").exists(),
+        "Archived local standard required",
+    )
+    def test_empty_page_needs_original_and_cli_review(self):
+        key = APPROVED["S04"][0]
+        root = BATCH / "m3" / key
+        digest = load(BATCH / f"{key}.receipt.json")["output"]["sha256sum"]
+        with tempfile.TemporaryDirectory() as tmp:
+            publish(BATCH / "m2" / key, Path(tmp), digest)
+            for out in (BATCH, BATCH / "v2"):
+                m6 = out / "m6" / key
+                doc = Document.model_validate_json(
+                    (m6 / "structured.json").read_bytes()
+                )
+                data = load(m6 / "semantic_units.json")
+                denied = check_gate(doc, Path(tmp) / key, data)
+                self.assertTrue(denied["source_verified"])
+                self.assertEqual(denied["status"], "FAILED")
+                self.assertIn(
+                    "empty_page", denied["gate"]["purposes"]["terms"]["reasons"]
+                )
+                for purpose, expected in (("terms", 0), ("rag", 2), ("cq", 2)):
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            "-m",
+                            "src.step1_ingest.processing.quality_checker",
+                            m6 / "structured.json",
+                            "--doc-dir",
+                            root,
+                            "--purpose",
+                            purpose,
+                            "--output-dir",
+                            tmp,
+                        ],
+                        check=False,
+                        capture_output=True,
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    path = Path(tmp) / "quality_report.json"
+                    gate = load(path)["gate"]
+                    self.assertEqual(gate["risk_counts"], {"low": 3, "medium": 2})
+                    self.assertEqual(gate["purposes"]["rag"]["reasons"], ["boundary"])
+                    released = read_units(m6, path, purpose)
+                    if purpose == "terms":
+                        self.assertEqual(
+                            [u["term"]["names"][0].split()[0] for u in released],
+                            ["二次衬砌", "带模注浆", "无骨架台车"],
+                        )
+                        self.assertIn("初凝之前", released[1]["term"]["definition"])
+                    else:
+                        self.assertEqual(released, [])
+
+    @unittest.skipUnless(
+        (BATCH / "summary.json").exists(), "Real serial expansion required"
+    )
+    def test_expansion_replay(self):
+        summary = load(BATCH / "summary.json")
+        for name, (key, pages) in APPROVED.items():
+            m2 = BATCH / "m2" / key
+            root = BATCH / "m3" / key
+            receipt = load(BATCH / f"{key}.receipt.json")
+            original = CORPUS / receipt["task"]["files"][0]["file_name"]
+            digest = verified_digest(original, m2, False, receipt_root=BATCH)
+            self.assertEqual(publish(m2, BATCH / "m3", digest)["status"], "unchanged")
+            with tempfile.TemporaryDirectory() as tmp:
+                shutil.copyfile(m2 / "result.zip", Path(tmp) / "result.zip")
+                _validate(Path(tmp), pages)
+                for file in (
+                    "middle_json.json",
+                    "structured_content.json",
+                    "markdown.md",
+                ):
+                    self.assertEqual(
+                        (Path(tmp) / file).read_bytes(), (m2 / file).read_bytes()
+                    )
+            for out, item in zip((BATCH, BATCH / "v2"), summary[name], strict=True):
+                m6 = out / "m6" / key
+                report = load(out / "m7" / key / "quality_report.json")
+                doc = Document.model_validate_json(
+                    (m6 / "structured.json").read_bytes()
+                )
+                artifact = load(m6 / "semantic_units.json")
+                self.assertEqual(doc.result_sha256, digest)
+                self.assertTrue(report["source_verified"])
+                self.assertEqual(report, check_gate(doc, root, artifact))
+                gate = report["gate"]
+                counts, decisions = {
+                    "S02": (
+                        (68 if out == BATCH else 69, 27),
+                        ("block", "block", "block"),
+                    ),
+                    "S04": ((14, 5), ("pass", "review", "review")),
+                    "S05": ((18, 8), ("block", "block", "block")),
+                    "S06": ((12, 4), ("block", "review", "review")),
+                }[name]
+                self.audit(gate, counts)
+                self.assertEqual(
+                    tuple(
+                        gate["purposes"][p]["decision"] for p in ("terms", "rag", "cq")
+                    ),
+                    decisions,
+                )
+                self.assertEqual(item["rag_exit"], 2 if decisions[1] == "review" else 1)
+                if name == "S02":
+                    equations = [
+                        b for p in doc.pages for b in p.blocks if b.type == "equation"
+                    ]
+                    self.assertEqual(len(equations), 6)
+                    self.assertTrue(
+                        all(
+                            b.formulas[0].evidence == b.evidence
+                            and b.formulas[0].content == b.content
+                            for b in equations
+                        )
+                    )
+                    failures = [
+                        i for i in report["issues"] if i["severity"] == "FAILED"
+                    ]
+                    self.assertEqual(len(failures), 6)
+                    for i in failures:
+                        (e,) = i["evidence"]
+                        self.assertEqual(
+                            doc.pages[e["page_idx"]].blocks[e["block_idx"]].type,
+                            "footer",
+                        )
+                if name == "S05":
+                    self.assertEqual(
+                        [p.physical_page for p in doc.pages if not p.blocks], [2, 4, 15]
+                    )
+                    self.assertIn("empty_page", gate["purposes"]["rag"]["reasons"])
+                if name == "S06":
+                    self.assertEqual(
+                        sum(b.type == "chart" for p in doc.pages for b in p.blocks), 2
+                    )
+                    self.assertIn(
+                        "missing_section_parent", gate["purposes"]["cq"]["reasons"]
+                    )

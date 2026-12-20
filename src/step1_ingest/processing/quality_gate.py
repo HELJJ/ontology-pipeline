@@ -26,6 +26,7 @@ BOUNDARY = {
     "split_constraint",
 }
 HINTS = {
+    "verified_blank_page",
     "preflight",
     "printed_jump",
     "interleaved_page_number",

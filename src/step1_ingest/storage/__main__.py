@@ -151,6 +151,34 @@ def references(node):
             yield from references(value)
 
 
+def document_links(raw):
+    """Only permit text links attested by both JSON views. Never follow URLs."""
+    middle, structured = [
+        json.loads((raw / name).read_bytes())
+        for name in ("middle_json.json", "structured_content.json")
+    ]
+    for mp, sp in zip(middle["pages"], structured["pages"], strict=True):
+        for m, s in zip(mp.get("blocks", []), sp["blocks"], strict=True):
+            if m["type"] != "text" or s["type"] != "text":
+                continue
+            for part in m["content"]:
+                if part["type"] != "hyperlink":
+                    continue
+                url = part["url"]
+                require(
+                    re.fullmatch(r"https?://[a-zA-Z0-9.-]+/[a-zA-Z0-9._/-]*", url),
+                    "Invalid document hyperlink",
+                )
+                label = "".join(item["content"] for item in part["content"])
+                require(
+                    label and "[" not in label and "]" not in label,
+                    "Invalid hyperlink label",
+                )
+                token = f"[{label}]({url})"
+                require(token in s["content"], "Hyperlink mismatch")
+                yield token
+
+
 def verify_content(raw, pages, files):
     images = {key[4:] for key in files if key.startswith("raw/images/")}
     links = {}
@@ -158,6 +186,12 @@ def verify_content(raw, pages, files):
         text = (raw / name).read_text("utf8")
         require(text.strip(), f"Empty {name}")
         if name == "markdown.md":
+            if re.search(r"\]\(https?://", text):
+                for token in document_links(raw):
+                    text, count = re.subn(
+                        r"(?<!!)" + re.escape(token), "", text, count=1
+                    )
+                    require(count == 1, "Unmatched Markdown text link")
             targets = re.findall(r"\]\(([^)\n]*)\)", text)
             require(
                 len(targets) == text.count("](") and set(targets) <= images,

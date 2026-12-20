@@ -65,6 +65,7 @@ def _validate(folder, count):
             or sum(i.file_size for i in archive.infolist()) > 4 * _MAX
         ):
             raise ParseError("Invalid or oversized ZIP")
+        counts = None
         for name in ("markdown.md", "middle_json.json", "structured_content.json"):
             if name not in names or archive.getinfo(name).file_size > _MAX:
                 raise ParseError(f"Missing or oversized {name}")
@@ -75,18 +76,29 @@ def _validate(folder, count):
                     raise ParseError("Empty Markdown")
             else:
                 pages = json.loads(text)["pages"]
-                if (
-                    not isinstance(pages, list)
-                    or len(pages) != count
-                    or any(
-                        type(page["page_idx"]) is not int
-                        or page["page_idx"] != i
-                        or not isinstance(page["blocks"], list)
-                        for i, page in enumerate(pages)
-                    )
-                    or not any(page["blocks"] for page in pages)
-                ):
+                # MinerU omits blocks in middle only on empty pages. Require
+                # an explicit matching empty array in the structured view.
+                if not isinstance(pages, list) or len(pages) != count:
                     raise ParseError(f"Page mismatch in {name}")
+                lengths = []
+                for i, page in enumerate(pages):
+                    if (
+                        not isinstance(page, dict)
+                        or type(page.get("page_idx")) is not int
+                        or page["page_idx"] != i
+                    ):
+                        raise ParseError(f"Page mismatch in {name}")
+                    if name == "middle_json.json" and set(page) == {"page_idx"}:
+                        lengths.append(0)
+                    elif isinstance(page.get("blocks"), list):
+                        lengths.append(len(page["blocks"]))
+                    else:
+                        raise ParseError(f"Invalid blocks in {name}")
+                if not any(lengths):
+                    raise ParseError(f"No blocks in {name}")
+                if counts is not None and counts != lengths:
+                    raise ParseError("Block counts differ between views")
+                counts = lengths
             (folder / name).write_bytes(raw)
 
 
@@ -249,6 +261,7 @@ class MinerUClient:
         *,
         resume_only: bool = False,
         expected_sha256: str | None = None,
+        output_root: Path | None = None,
     ):
         with self.slots:
             doc = inspect(path)
@@ -260,7 +273,7 @@ class MinerUClient:
                 )
             if doc["size_bytes"] > _MAX:
                 raise ParseError("PDF exceeds 256 MiB")
-            root = _ROOT / "data/parsed/mineru"
+            root = output_root or _ROOT / "data/parsed/mineru"
             if root.resolve() != root:
                 raise ParseError("Refusing redirected output directory")
             root.mkdir(parents=True, exist_ok=True)

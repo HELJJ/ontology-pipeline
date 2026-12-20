@@ -84,6 +84,17 @@ def _classify(blocks, review):
     else:
         front_matter.clear()
     standard = any("规范性引用文件" in blocks[k].content for k in sections)
+    # Only recognize complete catalogue codes before the first cover title.
+    cover_codes = set()
+    if standard:
+        for k, b in blocks.items():
+            if b.evidence.page_idx or b.type in {"doc_title", "paragraph_title"}:
+                break
+            if b.type == "text" and re.fullmatch(
+                r"(?:ICS\s*\d{2,3}(?:\.\d+)+(?:\s+CCS\s*[A-Z]\s*\d{2})?|CCS\s*[A-Z]\s*\d{2}|DB\s*\d{2,4})",
+                b.content.strip().removeprefix("**").removesuffix("**"),
+            ):
+                cover_codes.add(k)
     for k, b in blocks.items():
         text = b.content.strip()
         member = review["membership"].get(k, {})
@@ -121,7 +132,8 @@ def _classify(blocks, review):
         elif abstract.match(text):
             role = "abstract"
         elif (
-            k in front_matter
+            k in cover_codes
+            or k in front_matter
             or re.match(
                 r"文章编号|DOI\s*[:：]|中图[法]?分类号|文献标[志识]码|关\s*键\s*词",
                 text,

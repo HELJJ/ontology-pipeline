@@ -124,7 +124,7 @@ def probe():
     print(health)
 
 
-def verified_digest(path, source, online):
+def verified_digest(path, source, online, *, receipt_root=None):
     record = load(source / "record.json")
     current = inspect(path)
     check(
@@ -137,7 +137,7 @@ def verified_digest(path, source, online):
         all(re.fullmatch(r"[a-zA-Z0-9_-]{1,160}", x) for x in (job, file)),
         "Unexpected ID",
     )
-    receipt = OUT / f"{source.name}.receipt.json"
+    receipt = (receipt_root or OUT) / f"{source.name}.receipt.json"
     if online:
         data = {
             "record": record,

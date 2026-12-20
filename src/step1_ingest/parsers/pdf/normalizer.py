@@ -97,17 +97,32 @@ def _check_text(path, fragments, rendered):
 
 
 def _block(m, s, ev: Evidence, root, archive):
-    for key in ("type", "bbox", "level", "continues_prev"):
+    for key in ("type", "bbox", "level", "continues_prev", "sub_type"):
         _equal(key, m.get(key), s.get(key))
     formulas = []
-    fragments = _fragments(m["content"], ev, formulas)
+    display = m["type"] == "equation" and isinstance(m["content"], str)
+    if display:
+        _equal("display formula", m["content"], s["content"])
+        _equal("formula crop", m["image_path"], s["image_source"])
+        name = m["image_path"]
+        if not re.fullmatch(r"images/[A-Za-z0-9_-]+\.webp", name):
+            raise ValueError("invalid equation crop path")
+        _verified_read(root, archive, name)
+        formulas.append(Formula(kind="display", content=m["content"], evidence=ev))
+        fragments = []
+    else:
+        fragments = _fragments(m["content"], ev, formulas)
     block = Block(
         evidence=ev,
         fragments=fragments,
         formulas=formulas,
-        **{k: v for k, v in s.items() if k != "bbox"},
+        **{k: v for k, v in s.items() if k not in {"bbox", "sub_type"}},
     )
-    if block.type in {"table", "image"}:
+    if "sub_type" in s:
+        block.quality_flags.append("sub_type:" + s["sub_type"])
+    if display:
+        return block
+    if block.type in {"table", "image", "chart"}:
         bodies = [f for f in fragments if f.type == block.type + "_body"]
         _equal("body count", len(bodies), 1)
         name = bodies[0].image_path
@@ -127,6 +142,29 @@ def _block(m, s, ev: Evidence, root, archive):
             for part, annotation in zip(parts, annotations):
                 _equal(role + " bbox", part.evidence.bbox, annotation.bbox)
                 _check_text(role, part.children, annotation.content)
+    elif block.type == "index":
+        lines = []
+        for item in m["content"]:
+            line = "".join(part["content"] for part in item["content"]).rstrip()
+            lines.append("- " + line)
+        _equal("index", "\n".join(lines), block.content)
+    elif any(
+        f.type == "hyperlink" or "bold" in f.styles or "underline" in f.styles
+        for f in fragments
+    ):
+        parts = []
+        for item in m["content"]:
+            value = item["content"]
+            if item["type"] == "hyperlink":
+                label = "".join(v["content"] for v in value)
+                value = f"[{label}]({item['url']})"
+            for style in item.get("styles", []):
+                left, right = {"bold": ("**", "**"), "underline": ("<u>", "</u>")}[
+                    style
+                ]
+                value = left + value + right
+            parts.append(value)
+        _equal("styled text", "".join(parts), block.content.replace(r"\~", "~"))
     else:
         _check_text("content", fragments, block.content)
     return block
@@ -188,6 +226,10 @@ def _pages(middle, structured, record, digest, root, archive):
         path = f"pages/{i}"
         for source in (mp, sp, size):
             _equal(f"{path}/page_idx", source["page_idx"], i)
+        if set(mp) == {"page_idx"} and sp["blocks"] == []:
+            # Keep the physical page. M7 still blocks an empty page.
+            pages.append(Page(physical_page=i + 1, blocks=[], **size))
+            continue
         _equal(f"{path}/blocks length", len(mp["blocks"]), len(sp["blocks"]))
         page = Page(physical_page=i + 1, blocks=[], **size)
         for j, (m, s) in enumerate(zip(mp["blocks"], sp["blocks"])):
