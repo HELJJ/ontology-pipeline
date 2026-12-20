@@ -378,6 +378,13 @@ def main():
     parser.add_argument("document", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--doc-dir", type=Path)
+    parser.add_argument("--cleaner-mode", choices=("legacy", "v2"))
+    parser.add_argument("--semantic-units", type=Path)
+    parser.add_argument(
+        "--purpose",
+        choices=("terms", "rag", "cq"),
+        help="Exit 0 for pass, 1 for block, 2 for review",
+    )
     args = parser.parse_args()
     root = args.doc_dir
     if not root and args.document.parent.name == "normalized":
@@ -397,7 +404,22 @@ def main():
             ],
         )
     else:
-        report = check_quality(doc, root)
+        if (
+            args.purpose
+            or args.semantic_units
+            or args.cleaner_mode
+            or args.document.name == "structured.json"
+        ):
+            from src.step1_ingest.processing.quality_gate import check_gate
+
+            path = args.semantic_units or args.document.with_name("semantic_units.json")
+            try:
+                artifact = json.loads(path.read_bytes())
+            except (ValueError, OSError):
+                artifact = None
+            report = check_gate(doc, root, artifact, args.cleaner_mode)
+        else:
+            report = check_quality(doc, root)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     path = args.output_dir / "quality_report.json"
     with NamedTemporaryFile(
@@ -406,6 +428,19 @@ def main():
         json.dump(report, f, ensure_ascii=False, indent=2)
     Path(f.name).replace(path)
     print(report["status"], report["counts"], path)
+    if "gate" in report:
+        gate = report["gate"]
+        print(
+            gate["raw_count"],
+            gate["group_count"],
+            {p: v["decision"] for p, v in gate["purposes"].items()},
+        )
+        if args.purpose:
+            return {"pass": 0, "block": 1, "review": 2}[
+                gate["purposes"][args.purpose]["decision"]
+            ]
+        if any(g["risk"] == "high" for g in gate["groups"]):
+            return 1
     return int(report["status"] == "FAILED")
 
 

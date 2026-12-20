@@ -320,6 +320,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("document", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--cleaner-mode", choices=("legacy", "v2"))
     args = parser.parse_args()
     try:
         out = args.output_dir
@@ -335,6 +336,8 @@ def main():
         doc = Document.model_validate_json(args.document.read_bytes())
         result, review = analyze(doc)
         units = project(result, review)
+        if args.cleaner_mode:
+            units["cleaner_mode"] = args.cleaner_mode
         payload = result.model_dump_json(indent=2)
         if Document.model_validate_json(payload) != result:
             raise ValueError("Document roundtrip failed")

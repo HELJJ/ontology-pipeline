@@ -108,7 +108,10 @@ class IntegrationChecks(unittest.TestCase):
                         (m6 / "structured.json").read_bytes()
                     )
                     result = load(path)
-                    self.assertEqual(result, check_quality(doc, OUT / "m3" / key))
+                    self.assertEqual(
+                        {k: v for k, v in result.items() if k != "gate"},
+                        check_quality(doc, OUT / "m3" / key),
+                    )
                     self.assertTrue(result["source_verified"])
                     self.assertEqual(result["pages"], pages)
                     self.assertEqual(result["counts"], {"WARNING": warnings})

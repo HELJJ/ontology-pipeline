@@ -60,7 +60,7 @@ class SemanticReading(unittest.TestCase):
             qc = check_quality(build_structure(clean_document(raw, "legacy")), root)
             report.write_text(json.dumps(qc), encoding="utf8")
             with self.assertRaisesRegex(ValueError, "findings"):
-                read_units(folder, report, "rag")
+                read_units(folder, report, "rag", doc_dir=root)
 
     def test_cli_both_modes(self):
         for root, verify in zip(DOCS, (self.paper, self.standard), strict=True):
@@ -113,7 +113,7 @@ class SemanticReading(unittest.TestCase):
                     report = folder / "quality_report.json"
                     report.write_text(json.dumps(qc), encoding="utf8")
                     views = {
-                        name: read_units(folder, report, name)
+                        name: read_units(folder, report, name, doc_dir=root)
                         for name in ("rag", "cq", "terms")
                     }
                     for view in views.values():
@@ -133,7 +133,7 @@ class SemanticReading(unittest.TestCase):
                     )
                     report.write_text(json.dumps(wrong), encoding="utf8")
                     with self.assertRaises(ValueError):
-                        read_units(folder, report, "rag")
+                        read_units(folder, report, "rag", doc_dir=root)
 
     def evidence(self, raw, units):
         sources = [s for u in units for s in u["sources"]]

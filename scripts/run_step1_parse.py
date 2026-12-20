@@ -213,9 +213,19 @@ def downstream(source, digest, times, cleaner_mode=None):
     with timed(times, "M5"):
         process("text_cleaner", normalized, m5, "--cleaner-mode", cleaner_mode)
     with timed(times, "M6"):
-        process("structure_builder", m5 / "cleaned.json", m6)
+        process(
+            "structure_builder", m5 / "cleaned.json", m6, "--cleaner-mode", cleaner_mode
+        )
     with timed(times, "M7"):
-        process("quality_checker", m6 / "structured.json", m7, "--doc-dir", root)
+        process(
+            "quality_checker",
+            m6 / "structured.json",
+            m7,
+            "--doc-dir",
+            root,
+            "--cleaner-mode",
+            cleaner_mode,
+        )
     qc = load(m7 / "quality_report.json")
     check(
         qc["source_verified"] and qc["result_sha256"] == digest, "Unverified evidence"
@@ -233,6 +243,10 @@ def downstream(source, digest, times, cleaner_mode=None):
     )
     entries = load(m5 / "cleaning_log.json")["entries"]
     return {
+        "gate": {
+            k: qc["gate"][k]
+            for k in ("raw_count", "group_count", "risk_counts", "purposes")
+        },
         "rag_units": len(read_units(m6, m7 / "quality_report.json", "rag")),
         "task": load(source / "record.json")["task_id"],
         "zip_sha256": digest,
