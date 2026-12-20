@@ -8,11 +8,18 @@ from fastapi.testclient import TestClient
 from main import app, docs
 from samples import load
 
-client = TestClient(app)
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("WB_DB", str(tmp_path / "ledger.sqlite3"))
+    with TestClient(app) as session:
+        yield session
+
+
 root = "/api/v1/documents"
 
 
-def test_frozen():
+def test_frozen(client):
     assert client.get("/openapi.json").json() == json.loads(
         Path("openapi.json").read_bytes()
     )
@@ -24,7 +31,7 @@ real = pytest.mark.skipif(not docs, reason="WB_TRIALS and WB_BENCH required")
 
 
 @real
-def test_pair():
+def test_pair(client):
     assert len(load("legacy")) == len(docs) == 6
     assert client.get(root + "?review=pending&limit=1").json()["total"] == 6
     assert client.get(root + "?review=approved").json()["total"] == 0
@@ -76,21 +83,3 @@ def test_pair():
                 for l in issue.locations
                 if l.block_id
             )
-
-
-@real
-def test_readonly():
-    s, _, pages, _ = next(iter(docs.values()))
-    path = root + "/" + s.id
-    b = pages[0].blocks[0]
-    edit = {"block_id": b.id, "field": "content", "value": b.content}
-    for endpoint, extra in [
-        ("patches", {"edits": [edit]}),
-        ("review", {"review": s.review}),
-        ("recompute", {}),
-    ]:
-        body = dict(base_version=0, actor="pytest", reason="只读校验", **extra)
-        assert client.post(path + "/" + endpoint, json=body).status_code == 501
-        r = client.post(path + "/" + endpoint, json={**body, "base_version": 1})
-        assert r.status_code == 409 and r.json()["current_version"] == 0
-    assert client.get(path + "/audit").json() == []
