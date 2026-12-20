@@ -3,6 +3,7 @@
 import ipaddress
 import json
 import math
+import os
 import re
 import sqlite3
 import unicodedata
@@ -18,6 +19,7 @@ import httpx
 from .contracts import Hit, RagChunk
 
 _NAMESPACE = uuid.UUID("d022d987-d13b-42b9-b3d4-88fa77df1711")
+QDRANT_230 = "http://10.13.14.230:6333"
 _STANDARD = re.compile(
     r"(?<![A-Z0-9])((?:GB|DL|NB|JB|AQ|MT|SL|HG|JG|NY|SY|DB\d{2}|YY|JT|"
     r"ISO|IEC|EN|IEEE|GBZ|GBJ|JC|CJ|SH|Q)(?:\s*/\s*(?:T|Z|IEC))?)"
@@ -112,6 +114,16 @@ def _validated(chunk):
 class HybridIndex:
     """Synchronous small-corpus implementation. Single writer per database."""
 
+    @classmethod
+    def on_230(cls, path: Path, *, collection: str, model: str):
+        """Bind the deployment credential only to its approved origin."""
+        key = os.environ.get("QDRANT_API_KEY")
+        if not key or not key.isascii() or not key.isprintable() or key.strip() != key:
+            raise ValueError("Missing or invalid QDRANT_API_KEY")
+        return cls(
+            path, url=QDRANT_230, collection=collection, model=model, api_key=key
+        )
+
     def __init__(
         self,
         path: Path,
@@ -168,7 +180,9 @@ class HybridIndex:
             yield db
 
     def _request(self, method, route="", body=None):
-        with httpx.Client(trust_env=False, headers=self._headers, timeout=30) as client:
+        with httpx.Client(
+            trust_env=False, follow_redirects=False, headers=self._headers, timeout=30
+        ) as client:
             response = client.request(method, self.endpoint + route, json=body)
             response.raise_for_status()
             result = response.json()
