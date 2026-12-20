@@ -1,9 +1,6 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
-import ElementPlus from "element-plus";
-import zhCn from "element-plus/es/locale/lang/zh-cn";
-import "element-plus/dist/index.css";
 import "./style.css";
 import App from "./App.vue";
 const routes = [
@@ -18,5 +15,4 @@ const routes = [
 createApp(App)
   .use(createPinia())
   .use(createRouter({ history: createWebHistory(), routes }))
-  .use(ElementPlus, { locale: zhCn })
   .mount("#app");

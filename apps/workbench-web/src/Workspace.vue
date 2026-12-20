@@ -1,71 +1,235 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
-import { useRoute } from "vue-router";
-import { read, type API, type Focus } from "./contract";
+import { onBeforeUnmount, ref, shallowRef } from "vue";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
+import { read, root, reviews, gates, type API, type Focus } from "./contract";
+import { fresh, purposes, writable } from "./workbench";
 import Viewer from "./Viewer.vue";
 import Editor from "./Editor.vue";
 const path = "/" + useRoute().params.id;
-const doc = ref<API["Summary"]>(),
-  page = ref<API["Page"]>(),
-  issues = ref<API["Issue"][]>([]);
-const focus = ref<Focus>({ page: 1, blockId: null });
-const error = ref(false);
-function select(f: Focus) {
-  focus.value = f;
+const doc = shallowRef<API["Summary"]>();
+const page = shallowRef<API["Page"]>();
+const issues = shallowRef<API["Issue"][]>([]);
+const selected = ref<string | null>(null);
+const busy = ref(false),
+  dirty = ref(false),
+  locked = ref(!writable);
+const message = ref(""),
+  error = ref(""),
+  needsReload = ref(false);
+const job = ref<API["Job"]>();
+let stopped = false;
+function canLeave() {
+  return (
+    !busy.value &&
+    (!dirty.value || window.confirm("有未保存的修订，确定放弃草稿并离开？"))
+  );
 }
-watch(
-  () => focus.value.page,
-  async (n, _, cleanup) => {
-    let active = true;
-    cleanup(() => (active = false));
-    error.value = false;
-    page.value = undefined;
-    try {
-      const [d, p, i] = await Promise.all([
-        doc.value ?? read<API["Summary"]>(path),
-        read<API["Page"]>(path + "/pages/" + n),
-        doc.value ? issues.value : read<API["Issue"][]>(path + "/issues"),
-      ]);
-      if (active) {
-        doc.value = d;
-        page.value = p;
-        issues.value = i;
-      }
-    } catch {
-      if (active) error.value = true;
-    }
+onBeforeRouteLeave(canLeave);
+onBeforeRouteUpdate((to, from) => to.path === from.path || canLeave());
+function beforeUnload(event: BeforeUnloadEvent) {
+  if (dirty.value || busy.value) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+}
+window.addEventListener("beforeunload", beforeUnload);
+onBeforeUnmount(() => {
+  stopped = true;
+  window.removeEventListener("beforeunload", beforeUnload);
+});
+
+async function load(target: Focus) {
+  const [summary, p, all] = await Promise.all([
+    read<API["Summary"]>(path),
+    read<API["Page"]>(path + "/pages/" + target.page),
+    read<API["Issue"][]>(path + "/issues"),
+  ]);
+  const latest = await read<API["Summary"]>(path);
+  if (
+    p.version !== summary.version ||
+    latest.version !== summary.version ||
+    latest.gate_version !== summary.gate_version ||
+    latest.result_sha256 !== summary.result_sha256
+  )
+    throw Error();
+  doc.value = summary;
+  page.value = p;
+  selected.value = p.blocks.some((b) => b.id === target.blockId)
+    ? target.blockId
+    : null;
+  issues.value = all;
+  dirty.value = false;
+  needsReload.value = false;
+}
+async function reload(
+  target: Focus = {
+    page: page.value?.physical_page ?? 1,
+    blockId: selected.value,
   },
-  { immediate: true },
-);
+) {
+  if (job.value || !canLeave()) return;
+  busy.value = true;
+  message.value = error.value = "";
+  try {
+    await load(target);
+  } catch {
+    error.value = "文档读取失败或版本发生变化，请重试。";
+  } finally {
+    busy.value = false;
+  }
+}
+function select(f: Focus) {
+  if (busy.value || job.value) return;
+  if (page.value?.physical_page === f.page) selected.value = f.blockId;
+  else void reload(f);
+}
+void reload();
+
+async function track(initial: API["Job"]) {
+  job.value = initial;
+  const deadline = Date.now() + 120000;
+  while (job.value.status === "queued" || job.value.status === "running") {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (stopped) return;
+    if (Date.now() > deadline) throw Error("poll timeout");
+    job.value = await read<API["Job"]>(
+      path + "/jobs/" + encodeURIComponent(initial.id),
+    );
+  }
+  const status = job.value.status;
+  job.value = undefined;
+  await load({ page: page.value!.physical_page, blockId: selected.value });
+  if (status === "succeeded") message.value = "重算完成";
+  else
+    error.value =
+      status === "failed"
+        ? "重算失败，保留原报告。"
+        : "重算版本已过期，请核对最新文档。";
+}
+async function poll(initial: API["Job"]) {
+  busy.value = true;
+  error.value = "";
+  try {
+    await track(initial);
+  } catch {
+    error.value = job.value
+      ? "任务状态查询失败，请重试。"
+      : "重算结束，请重新读取文档。";
+    needsReload.value = true;
+  } finally {
+    busy.value = false;
+  }
+}
+async function submit(
+  action: "patches" | "review" | "recompute",
+  body: API["Command"],
+) {
+  if (busy.value || locked.value || needsReload.value || !doc.value) return;
+  message.value = error.value = "";
+  if (action !== "patches" && dirty.value) {
+    error.value = "请先保存或撤销草稿。";
+    return;
+  }
+  if (doc.value.version !== body.base_version) {
+    error.value = "草稿版本不一致，请核对并手动合并。";
+    return;
+  }
+  busy.value = true;
+  try {
+    const response = await fetch(root + path + "/" + action, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 409) {
+      const conflict: API["Conflict"] = await response.json();
+      error.value =
+        "版本冲突，服务端已更新至 v" +
+        conflict.current_version +
+        "。请复制草稿，重新读取后手动合并。";
+      needsReload.value = true;
+    } else if (response.status === 501) {
+      locked.value = true;
+      error.value = "当前服务仅支持读取，未提交更改。";
+    } else if (!response.ok) {
+      error.value = "提交失败（" + response.status + "），请检查操作及输入。";
+    } else if (action === "recompute") {
+      await poll(await response.json());
+    } else {
+      needsReload.value = true;
+      await load({ page: page.value!.physical_page, blockId: selected.value });
+      message.value =
+        action === "patches" ? "修订已保存" : "人工审核状态已更新";
+    }
+  } catch {
+    error.value = needsReload.value
+      ? "提交成功，但刷新失败。请重新读取。"
+      : "提交结果未知，请复制草稿并重新读取核对。";
+    needsReload.value = true;
+  } finally {
+    busy.value = false;
+  }
+}
 </script>
 <template>
-  <el-alert v-if="error" type="error" title="文档加载失败，请返回队列重试" />
-  <template v-if="doc"
-    ><section class="bar">
-      <router-link to="/review">‹ 返回队列</router-link
-      ><strong>{{ doc.name }}</strong>
-      <el-pagination
-        layout="prev, pager, next"
-        :page-size="1"
-        :total="doc.pages"
-        :current-page="focus.page"
-        @current-change="select({ page: $event, blockId: null })"
-      />
-    </section>
-    <div class="split" v-if="page">
-      <Viewer
-        :doc="doc"
-        :page="page"
-        :selected="focus.blockId"
-        @select="select"
-      /><Editor
-        :doc="doc"
-        :page="page"
-        :issues="issues"
-        :selected="focus.blockId"
-        readonly
-        @select="select"
-      />
+  <div class="audit-workspace">
+    <div v-if="error" class="bar" role="alert">
+      <span class="block">{{ error }}</span>
+      <el-button v-if="job" @click="poll(job)">重新查询任务</el-button>
+      <el-button v-else @click="reload()">重新读取</el-button>
     </div>
-  </template>
+    <div v-if="busy || message" role="status">
+      {{ job ? "正在重算…" : busy ? "正在处理…" : message }}
+    </div>
+    <template v-if="doc && page">
+      <section class="panel bar">
+        <router-link to="/review">‹ 返回队列</router-link>
+        <strong :title="doc.name">{{ doc.name }}</strong>
+        <el-pagination
+          layout="prev, pager, next"
+          :disabled="busy || !!job"
+          :page-size="1"
+          :total="doc.pages"
+          :current-page="page.physical_page"
+          @current-change="select({ page: $event, blockId: null })"
+        />
+      </section>
+      <div class="bar summary">
+        <span>人工审核 · {{ reviews[doc.review] }}　v{{ doc.version }}</span>
+        <span>机器质检 · M7 v{{ doc.gate_version }}</span>
+        <template v-if="fresh(doc)"
+          ><span
+            v-for="(name, key) in purposes"
+            :key="key"
+            :class="doc.gate[key].decision"
+            >{{ name }} {{ gates[doc.gate[key].decision] }}</span
+          ></template
+        >
+        <strong v-else class="block">问题与门禁已过期，重算前禁止放行</strong>
+        <span v-if="dirty">未保存</span>
+      </div>
+      <div class="split">
+        <Viewer
+          :key="page.physical_page"
+          :doc="doc"
+          :page="page"
+          :selected="selected"
+          @select="select"
+        />
+        <Editor
+          :key="page.physical_page + '-' + doc.version"
+          :doc="doc"
+          :page="page"
+          :issues="issues"
+          :selected="selected"
+          :readonly="locked || busy || needsReload"
+          @select="select"
+          @dirty="dirty = $event"
+          @save="submit('patches', $event)"
+          @review="submit('review', $event)"
+          @recompute="submit('recompute', $event)"
+        />
+      </div>
+    </template>
+  </div>
 </template>
