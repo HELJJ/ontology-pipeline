@@ -31,3 +31,12 @@ export const reviews = {
   approved: "已审核",
 };
 export const gates = { block: "阻断", pass: "放行", review: "待复核" };
+
+export const apiRoot = "/api/v1";
+export type { paths } from "./schema";
+
+export function pdfBatch(files: readonly File[]): FormData {
+  const form = new FormData();
+  for (const file of files) form.append("files", file);
+  return form;
+}

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
   Files,
+  FolderOpened,
+  List,
   Collection,
   Share,
   Grid,
@@ -15,6 +17,8 @@ import zhCn from "element-plus/es/locale/lang/zh-cn";
 import { writable } from "./workbench";
 const route = useRoute();
 const links = [
+  ["/library", "文档库", "文档库", FolderOpened],
+  ["/tasks", "解析任务", "解析任务", List],
   ["/review", "解析审核", "质检总览", Files],
   ["/rag", "RAG 检索", "检索管理", Collection],
   ["/ontology", "本体构建", "本体管理", Share],
@@ -22,12 +26,15 @@ const links = [
 const active = computed(
   () => links.find((l) => route.path.startsWith(l[0])) ?? links[0],
 );
-const folded = ref(false);
-watchEffect(
-  () =>
-    (document.title =
-      (route.params.id ? "原文对照" : active.value[2]) + " · 知识工程"),
+const title = computed(() =>
+  route.name === "versions"
+    ? "结果版本"
+    : route.params.id
+      ? "原文对照"
+      : active.value[2],
 );
+const folded = ref(false);
+watchEffect(() => (document.title = title.value + " · 知识工程"));
 </script>
 <template>
   <el-config-provider :locale="zhCn">
@@ -65,7 +72,7 @@ watchEffect(
         </header>
         <nav class="tabs">
           <router-link :to="active[0]">首页</router-link
-          ><span>●　{{ route.params.id ? "原文对照" : active[2] }}</span>
+          ><span>●　{{ title }}</span>
         </nav>
         <article><router-view :key="route.path" /></article>
       </main>

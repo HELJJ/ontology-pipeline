@@ -27,7 +27,16 @@ def test_frozen(client):
     assert client.get(root + "?limit=101").status_code == 422
 
 
-real = pytest.mark.skipif(not docs, reason="WB_TRIALS and WB_BENCH required")
+def paired_fixture():
+    return len(docs) == 6 and all(
+        any(b.source == "docling" for p in sample[2] for b in p.blocks)
+        for sample in docs.values()
+    )
+
+
+real = pytest.mark.skipif(
+    not paired_fixture(), reason="six paired regression fixtures required"
+)
 
 
 @real

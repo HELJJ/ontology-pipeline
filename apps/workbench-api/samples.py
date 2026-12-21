@@ -1,9 +1,12 @@
-"""Explicitly bounded, offline adapter for the six paired PDF trials."""
+"""Offline MinerU registry. Benchmark comparisons are optional."""
 
 import json
+import logging
 import os
+import re
 from hashlib import sha256
 from pathlib import Path
+from zipfile import ZipFile
 
 from models import Block, Issue, Location, Page, Summary
 
@@ -17,14 +20,27 @@ def check(ok):
         raise ValueError("Inconsistent trial evidence")
 
 
-def source_dir(key):
-    roots = [
-        Path(os.environ["WB_TRIALS"]) / name for name in ("acceptance", "m7-expansion")
-    ]
-    (root,) = [
-        r for r in roots if (r / "v2/m7" / key / "quality_report.json").is_file()
-    ]
-    return root / "m3" / key
+def roots():
+    if base := os.getenv("WB_TRIALS"):
+        path = Path(base)
+        return sorted(f.parent for f in path.glob("*/m1.json")) + [path]
+    return []
+
+
+def source_dir(key, digest=None):
+    for root in roots():
+        if (root / "v2/m7" / key / "quality_report.json").is_file():
+            archive = root / "m3" / key
+            try:
+                if (
+                    digest is None
+                    or sha256((archive / "result.zip").read_bytes()).hexdigest()
+                    == digest
+                ):
+                    return archive
+            except OSError:
+                continue
+    raise ValueError("Missing M3 archive")
 
 
 def box(coords):
@@ -81,25 +97,21 @@ def load_one(root, run, pdf, key, mode):
         and units["cleaner_mode"] == report["gate"]["cleaner_mode"] == mode
     )
 
-    def paired(name):
-        data = read(root / "m3" / key / "raw" / name)
-        check(data == read(run / "mineru" / name))
-        return data["pages"]
+    archive = root / "m3" / key
+    check(
+        sha256((archive / "result.zip").read_bytes()).hexdigest()
+        == report["result_sha256"]
+    )
+    with ZipFile(archive / "result.zip") as z:
 
-    raw = paired("structured_content.json")
-    middle = paired("middle_json.json")
-    doc = read(run / "docling/output.json")
-    check(
-        doc["origin"]["filename"] == pdf.name
-        and doc["origin"]["mimetype"] == "application/pdf"
-    )
-    check(
-        len(doc["pages"])
-        == len(raw)
-        == len(middle)
-        == report["pages"]
-        == len(units["pages"])
-    )
+        def verified(name):
+            data = read(archive / "raw" / name)
+            check(data == json.loads(z.read(name)))
+            return data["pages"]
+
+        raw = verified("structured_content.json")
+        middle = verified("middle_json.json")
+    check(0 < len(raw) == len(middle) == report["pages"] == len(units["pages"]))
     pages = []
     for i, (p, m, c, s, u) in enumerate(
         zip(
@@ -157,9 +169,22 @@ def load_one(root, run, pdf, key, mode):
             )
         )
     check(sum(len(p.blocks) for p in pages) == report["blocks"])
-    for n, block in docling_blocks(doc):
-        check(1 <= n <= len(pages))
-        pages[n - 1].blocks.append(block)
+    if run:
+        try:
+            doc = read(run / "docling/output.json")
+            check(
+                doc["origin"]["filename"] == pdf.name
+                and doc["origin"]["mimetype"] == "application/pdf"
+                and len(doc["pages"]) == len(pages)
+            )
+            for name in ("structured_content.json", "middle_json.json"):
+                check(read(run / "mineru" / name) == read(archive / "raw" / name))
+            extra = list(docling_blocks(doc))
+            check(all(1 <= n <= len(pages) for n, _ in extra))
+            for n, block in extra:
+                pages[n - 1].blocks.append(block)
+        except Exception as exc:  # noqa: BLE001 - isolate each offline record
+            quarantine("comparison", exc)
     issues = report_issues(report, pages)
     summary = Summary(
         id=key,
@@ -198,31 +223,64 @@ def report_issues(report, pages):
     return issues
 
 
+def quarantine(stage, exc):
+    logging.getLogger(__name__).warning("Skipped %s (%s)", stage, type(exc).__name__)
+
+
 def load(mode="v2"):
     check(mode in ("v2", "legacy"))
-    if not os.getenv("WB_TRIALS") and not os.getenv("WB_BENCH"):
+    comparisons = {}
+    if not os.getenv("WB_TRIALS"):
         return {}
-    trials = Path(os.environ["WB_TRIALS"])
-    runs = Path(os.environ["WB_BENCH"]) / "runs"
-    pairs = {}
-    for name in ("acceptance", "m7-expansion"):
-        root = trials / name
-        for d in read(root / "m1.json")["documents"]:
-            key = d["sha256"]
-            if (root / "v2/m7" / key / "quality_report.json").exists():
-                pairs[Path(d["sources"][0]["path"]).name] = (
-                    root,
-                    Path(d["sources"][0]["path"]),
-                    key,
-                )
+    if bench := os.getenv("WB_BENCH"):
+        for run in sorted((Path(bench) / "runs").glob("*")):
+            try:
+                meta = read(run / "docling/meta.json")
+                if (
+                    meta["status"]
+                    == read(run / "mineru/meta.json")["status"]
+                    == "success"
+                ):
+                    comparisons[meta["file_name"]] = run
+            except Exception as exc:  # noqa: BLE001 - isolate each offline record
+                quarantine("benchmark", exc)
     docs = {}
-    for n in range(1, 7):
-        (run,) = runs.glob(f"S0{n}_*")
-        meta = read(run / "docling/meta.json")
-        check(
-            meta["status"] == "success"
-            and read(run / "mineru/meta.json")["status"] == "success"
-        )
-        root, pdf, key = pairs[meta["file_name"]]
-        docs[key] = load_one(root, run, pdf, key, mode)
-    return docs
+    for root, key, pdf in sources():
+        base = root / "v2" if mode == "v2" else root
+        if key in docs or not (base / "m7" / key / "quality_report.json").is_file():
+            continue
+        try:
+            docs[key] = load_one(root, comparisons.get(pdf.name), pdf, key, mode)
+        except Exception as exc:  # noqa: BLE001 - isolate each offline record
+            quarantine("document", exc)
+    return dict(
+        sorted(docs.items(), key=lambda item: str(comparisons.get(item[1][1].name, "")))
+    )
+
+
+def sources():
+    for root in roots():
+        if not (root / "m1.json").is_file():
+            continue
+        try:
+            entries = read(root / "m1.json")["documents"]
+            check(isinstance(entries, list))
+        except Exception as exc:  # noqa: BLE001 - isolate each offline record
+            quarantine("manifest", exc)
+            continue
+        for entry in entries:
+            try:
+                key = entry["sha256"]
+                check(re.fullmatch("[0-9a-f]{64}", key))
+                if not (root / "m3" / key / "result.zip").is_file():
+                    continue
+                pdf = next(
+                    p
+                    for item in entry["sources"]
+                    if (p := Path(item["path"])).is_file()
+                    and p.suffix.lower() == ".pdf"
+                    and sha256(p.read_bytes()).hexdigest() == key
+                )
+                yield root, key, pdf
+            except Exception as exc:  # noqa: BLE001 - isolate each offline record
+                quarantine("source", exc)

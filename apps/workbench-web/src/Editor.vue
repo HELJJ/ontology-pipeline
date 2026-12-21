@@ -195,6 +195,7 @@ const disabled = computed(
 function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
   if (disabled.value) return;
   const command = {
+    result_sha256: props.doc.result_sha256,
     base_version: props.page.version,
     actor: actor.value.trim(),
     reason: reason.value.trim(),

@@ -2,6 +2,7 @@
   "name": "workbench-web",
   "version": "1.0.0",
   "scripts": {
+    "test": "node --test contract.test.mjs",
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "types": "openapi-typescript ../workbench-api/openapi.json -o src/schema.ts"

@@ -11,8 +11,9 @@ from ledger import Ledger
 from main import app, docs
 from models import Command
 from samples import source_dir
+from test_contract import real
 
-pytestmark = pytest.mark.skipif(not docs, reason="WB_TRIALS and WB_BENCH required")
+pytestmark = real
 
 
 @pytest.fixture
@@ -29,7 +30,8 @@ def api(tmp_path, monkeypatch, sample):
         yield client
 
 
-def command(version, **fields):
+def command(version, summary=None, **fields):
+    fields["result_sha256"] = (summary or next(iter(docs.values()))[0]).result_sha256
     return dict(base_version=version, actor="pytest", reason="复核", **fields)
 
 
@@ -197,7 +199,9 @@ def test_review_does_not_override_purpose_decisions(api):
     summary = list(docs.values())[3][0]
     url = "http://testserver/api/v1/documents/" + summary.id
     for n, review in enumerate(("in_review", "approved")):
-        api.post(url + "/review", json=command(n, review=review)).raise_for_status()
+        api.post(
+            url + "/review", json=command(n, summary, review=review)
+        ).raise_for_status()
     approved = api.get(url).json()
     assert approved["review"] == "approved"
     assert approved["gate"] == summary.gate.model_dump()

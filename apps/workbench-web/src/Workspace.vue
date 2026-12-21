@@ -138,7 +138,10 @@ async function submit(
     error.value = "请先保存或撤销草稿。";
     return;
   }
-  if (doc.value.version !== body.base_version) {
+  if (
+    doc.value.version !== body.base_version ||
+    doc.value.result_sha256 !== body.result_sha256
+  ) {
     error.value = "草稿版本不一致，请核对并手动合并。";
     return;
   }
@@ -168,7 +171,10 @@ async function submit(
       const revision: API["Revision"] = await response.json();
       if (revision.version !== body.base_version + 1) throw Error();
       await load({ page: page.value!.physical_page, blockId: selected.value });
-      if (doc.value.version !== revision.version) {
+      if (
+        doc.value.version !== revision.version ||
+        doc.value.result_sha256 !== body.result_sha256
+      ) {
         error.value = "提交后版本已再次更新，请核对最新内容和本地差异。";
         return;
       }

@@ -29,7 +29,7 @@ class Reading(Model):
 def archive(sample):
     summary = sample[0]
     try:
-        data = (source_dir(summary.id) / "result.zip").read_bytes()
+        data = (source_dir(summary.id, summary.result_sha256) / "result.zip").read_bytes()
         if sha256(data).hexdigest() != summary.result_sha256:
             raise ValueError()
         return ZipFile(BytesIO(data))

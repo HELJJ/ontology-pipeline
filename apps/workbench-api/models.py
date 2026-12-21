@@ -85,7 +85,11 @@ class Issue(Model):
     locations: list[Location]
 
 
+Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class Command(Model):
+    result_sha256: Digest
     base_version: Version
     actor: Text
     reason: Text

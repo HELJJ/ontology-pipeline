@@ -4,14 +4,15 @@ import json
 import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel
 
 from models import Event, Gate, Issue, Job, Patch, Revision, Summary, Transition
-from rebuild import rebuild
-from samples import report_issues
+from rebuild import normalize, rebuild
+from samples import quarantine, report_issues, sources
 
 
 class State(BaseModel):
@@ -59,16 +60,76 @@ class Ledger:
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.transaction() as db:
-            db.executescript("""
-            CREATE TABLE IF NOT EXISTS heads(batch TEXT PRIMARY KEY, state TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, batch TEXT NOT NULL, event TEXT NOT NULL);
-            CREATE INDEX IF NOT EXISTS history ON events(batch,seq);
-            CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, batch TEXT NOT NULL, job TEXT NOT NULL, artifacts BLOB);
-            """)
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version > 1:
+                raise RuntimeError("Unsupported workbench database version")
+            if not version:
+                sql = (
+                    Path(__file__).with_name("migration.sql").read_text(encoding="utf8")
+                )
+                statement = ""
+                for line in sql.splitlines(True):
+                    statement += line
+                    if sqlite3.complete_statement(statement):
+                        db.execute(statement)
+                        statement = ""
+                if statement.strip():
+                    raise RuntimeError("Incomplete migration")
+
+    def register(self, samples):
+        # Normalization is independent of M5–M7 and runs outside the writer lock.
+        reviews = {}
+        for root, key, pdf in sources():
+            archive = root / "m3" / key
+            try:
+                result = normalize(archive)
+                size = pdf.stat().st_size
+            except Exception as exc:  # noqa: BLE001 - skip only this archive
+                quarantine("registration", exc)
+                continue
+            args = key, result.result_sha256
+            with self.transaction() as db:
+                db.execute(
+                    "INSERT OR IGNORE INTO assets(document_id,name,pdf_path,byte_size,pages,origin) VALUES(?,?,?,?,?,'trial')",
+                    (key, pdf.name, str(pdf), size, result.page_count),
+                )
+                self.add_candidate(db, key, result.result_sha256, archive)
+                if (
+                    key in samples
+                    and samples[key][0].result_sha256 == result.result_sha256
+                ):
+                    db.execute("INSERT OR IGNORE INTO active_results VALUES(?,?)", args)
+                    if self.active(db, samples[key]):
+                        reviews[key] = samples[key]
+        return {key: reviews[key] for key in samples if key in reviews}
+
+    @staticmethod
+    def add_candidate(db, document_id, result_sha256, archive, task_id=None):
+        """Append a verified, already materialized M3 directory in the caller's transaction."""
+        args = document_id, result_sha256
+        if db.execute(
+            "SELECT 1 FROM candidates WHERE document_id=? AND result_sha256=?",
+            args,
+        ).fetchone():
+            return False
+        db.execute(
+            "INSERT INTO candidates(document_id,result_sha256,archive_path,task_id) VALUES(?,?,?,?)",
+            (*args, str(archive), task_id),
+        )
+        return True
+
+    @staticmethod
+    def active(db, sample):
+        row = db.execute(
+            "SELECT result_sha256 FROM active_results WHERE document_id=?",
+            (sample[0].id,),
+        ).fetchone()
+        return row is not None and row[0] == sample[0].result_sha256
 
     @contextmanager
     def transaction(self):
         with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
+            db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
             yield db
 
@@ -103,7 +164,11 @@ class Ledger:
         with self.transaction() as db:
             state = self.state(sample, db)
             s = state.summary
-            if command.base_version != s.version:
+            if (
+                command.base_version != s.version
+                or command.result_sha256 != s.result_sha256
+                or not self.active(db, sample)
+            ):
                 raise HTTPException(409, s.version)
             before = []
             job = None
@@ -209,7 +274,10 @@ class Ledger:
         with self.transaction() as db:
             if self.job(sample, job_id, db).status != "running":
                 return
-            if self.state(sample, db).summary.version != job.version:
+            if (
+                not self.active(db, sample)
+                or self.state(sample, db).summary.version != job.version
+            ):
                 job.status = "superseded"
                 job.error = None
                 blob = None

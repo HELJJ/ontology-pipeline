@@ -7,6 +7,7 @@ from fastapi import Response, APIRouter, BackgroundTasks, FastAPI, Header, HTTPE
 from fastapi.responses import FileResponse, JSONResponse
 
 from ledger import Ledger
+from upload import router as upload_router
 from models import (
     Command,
     Conflict,
@@ -27,18 +28,18 @@ from reading import Reading, illustration, raster, reading
 
 @asynccontextmanager
 async def lifespan(app):
-    app.state.ledger = Ledger(
-        Path(
-            os.getenv(
-                "WB_DB", Path(__file__).resolve().parents[2] / "data/workbench.sqlite3"
-            )
-        )
-    )
+    home = Path(os.getenv("WB_HOME", Path(__file__).resolve().parents[2] / "data/workbench"))
+    path = Path(os.getenv("WB_DB", home / "ledger.sqlite3"))
+    if not path.is_absolute() or not home.is_absolute():
+        raise ValueError("WB_HOME and WB_DB must be absolute")
+    app.state.storage = home if os.getenv("WB_HOME") else path.with_suffix(".files")
+    app.state.ledger = Ledger(path)
+    app.state.reviews = app.state.ledger.register(docs)
     app.state.ledger.recover()
     yield
 
 
-app = FastAPI(title="解析审核工作台", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="解析审核工作台", version="2.0.0", lifespan=lifespan)
 docs = load()
 api = APIRouter(
     prefix="/api/v1", responses={404: {"description": "文档、页或任务不存在"}}
@@ -56,9 +57,10 @@ route = "/documents/{document_id}"
 
 
 def get(document_id: str):
-    if document_id not in docs:
+    sample = app.state.reviews.get(document_id)
+    if sample is None:
         raise HTTPException(404, "文档不存在")
-    return docs[document_id]
+    return sample
 
 
 @api.get("/documents")
@@ -70,7 +72,7 @@ def queue(
 ) -> Queue:
     items = [
         s
-        for s in map(detail, docs)
+        for s in map(detail, app.state.reviews.copy())
         if q.casefold() in s.name.casefold() and review in (None, s.review)
     ]
     return Queue(total=len(items), items=items[offset : offset + limit])
@@ -184,6 +186,7 @@ def job(document_id: str, job_id: str):
 
 
 app.include_router(api)
+app.include_router(upload_router)
 
 if __name__ == "__main__":
     Path("openapi.json").write_text(
