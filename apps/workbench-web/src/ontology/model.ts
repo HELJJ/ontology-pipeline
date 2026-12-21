@@ -33,6 +33,7 @@ export type Row = {
   sha256: string;
 };
 export type Report = {
+  projected?: boolean;
   outputs: {
     stage: Stage;
     items: Row[];
@@ -103,14 +104,16 @@ export const stages = Object.keys(names) as Stage[];
 export function pipeline(target: Stage): Stage[] {
   return target === "cq" ? ["cq"] : stages.slice(0, stages.indexOf(target) + 1);
 }
-export function hasWaiver(d: Pick<Doc, "version" | "gate_version" | "result_sha256" | "waiver">) {
+export function hasWaiver(
+  d: Pick<Doc, "version" | "gate_version" | "result_sha256" | "waiver">,
+) {
   const w = d.waiver;
   return Boolean(
     w &&
-      d.version === d.gate_version &&
-      w.version === d.version &&
-      w.gate_version === d.gate_version &&
-      w.result_sha256 === d.result_sha256,
+    d.version === d.gate_version &&
+    w.version === d.version &&
+    w.gate_version === d.gate_version &&
+    w.result_sha256 === d.result_sha256,
   );
 }
 export function effectiveReleased(
@@ -154,11 +157,13 @@ export async function api<T>(
   url: string,
   body?: unknown,
   authorized = false,
+  signal?: AbortSignal,
 ): Promise<T> {
   const res = await fetch(
     url,
     body
       ? {
+          signal,
           method: "POST",
           redirect: "error",
           headers: {
@@ -171,7 +176,7 @@ export async function api<T>(
           },
           body: JSON.stringify(body),
         }
-      : {},
+      : { signal },
   );
   if (!res.ok) {
     const data = await res.json().catch(() => null);
@@ -181,7 +186,53 @@ export async function api<T>(
   }
   return res.json();
 }
-export const citeKey = (c: Cite) => c.release.document_sha256 + "/" + c.unit_id;
+export type Revision = API["OntologyRevision"];
+export const revisionKey = (r: Revision) =>
+  [r.document_sha256, r.result_sha256, r.version].join(":");
+export const citeKey = (c: Cite) => revisionKey(c.release) + "/" + c.unit_id;
+export const revision = (d: Doc): Revision => ({
+  document_sha256: d.id,
+  result_sha256: d.result_sha256,
+  version: d.version,
+});
+
+export function matchingBuilds(builds: Build[], revisions: Revision[]) {
+  if (!revisions.length) return [];
+  const wanted = new Set(revisions.map(revisionKey));
+  if (wanted.size !== revisions.length) return [];
+  const exact: Build[] = [],
+    partial: Build[] = [];
+  for (const build of builds) {
+    const docs = build.request.documents;
+    const available = new Set(docs.map(revisionKey));
+    if (
+      available.size !== docs.length ||
+      !revisions.every((r) => available.has(revisionKey(r)))
+    )
+      continue;
+    if (docs.length === wanted.size) exact.push(build);
+    else if (wanted.size === 1) partial.push(build);
+  }
+  return [...exact, ...partial];
+}
+export function scopedReport(
+  report: Report,
+  scope: Revision[],
+  projected: boolean,
+) {
+  if (!!report.projected !== projected) return false;
+  const wanted = new Set(scope.map(revisionKey));
+  if (!report.materials.every((m) => wanted.has(revisionKey(m.release))))
+    return false;
+  const sources = new Set(report.materials.map(citeKey));
+  return report.outputs.every(
+    (o) =>
+      (!projected || !["validation", "export"].includes(o.stage)) &&
+      (o.evidence ?? []).every((c) => sources.has(citeKey(c))) &&
+      o.items.every((r) => r.evidence.every((c) => sources.has(citeKey(c)))),
+  );
+}
+
 export function concepts(rows: Row[]) {
   const classes = rows.filter(
     (r) => r.predicate === "rdf:type" && r.object === "owl:Class",
@@ -209,3 +260,15 @@ export function concepts(rows: Row[]) {
   classes.forEach((r) => visit(r, 0));
   return tree;
 }
+
+export const tabs = {
+  search: "双放行检索",
+  terms: "术语表",
+  cq: "能力问题",
+  tree: "概念树",
+  tbox: "结构图",
+  abox: "实例图",
+  validation: "验证报告",
+  export: "导出下载",
+};
+export type ResultTab = keyof typeof tabs;

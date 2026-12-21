@@ -2785,7 +2785,9 @@ export interface operations {
     };
     report_api_v1_ontology_builds__key__report_get: {
         parameters: {
-            query?: never;
+            query?: {
+                revision?: string[];
+            };
             header?: never;
             path: {
                 key: string;
@@ -2816,7 +2818,9 @@ export interface operations {
     };
     search_api_v1_ontology_builds__key__search_post: {
         parameters: {
-            query?: never;
+            query?: {
+                revision?: string[];
+            };
             header?: never;
             path: {
                 key: string;

@@ -136,3 +136,37 @@ test("waiver gates allow approved waived FAILED docs while blocking unwaived or 
   assert.equal(hasWaiver(switched), false);
   assert.equal(blocked(switched), "质检失败");
 });
+
+test("history requires revisions and never falls back to the latest unrelated build", async () => {
+  const { matchingBuilds } = await import("./model.ts");
+  const a = { document_sha256: "a", result_sha256: "x", version: 2 };
+  const b = { ...a, document_sha256: "b" };
+  const make = (...documents) => ({ request: { documents } });
+  const joint = make(b, a);
+  const single = make(a);
+  const history = [make(b), joint, single];
+  assert.deepEqual(matchingBuilds(history, []), []);
+  assert.deepEqual(matchingBuilds(history, [a]), [single, joint]);
+  assert.deepEqual(matchingBuilds(history, [a, b]), [joint]);
+  for (const change of [{ version: 1 }, { document_sha256: "c" }, { result_sha256: "y" }]) {
+    assert.deepEqual(matchingBuilds(history, [{ ...a, ...change }]), []);
+  }
+});
+
+test("report evidence must resolve in the chosen release and projected views cannot export", async () => {
+  const { scopedReport } = await import("./model.ts");
+  const rev = { document_sha256: "a", result_sha256: "x", version: 2 };
+  const material = { release: rev, unit_id: "u" };
+  const report = {
+    projected: true,
+    materials: [material],
+    outputs: [{ stage: "terms", items: [{ evidence: [material] }] }],
+  };
+  assert.ok(scopedReport(report, [rev], true));
+  assert.ok(!scopedReport(report, [rev], false));
+  report.outputs[0].stage = "export";
+  assert.ok(!scopedReport(report, [rev], true));
+  report.outputs[0].stage = "terms";
+  report.outputs[0].items[0].evidence = [{ ...material, release: { ...rev, version: 3 } }];
+  assert.ok(!scopedReport(report, [rev], true));
+});

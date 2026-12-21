@@ -1,17 +1,28 @@
 <script setup lang="ts">
 import GraphStudio from "./GraphStudio.vue";
-import { computed, ref, shallowRef } from "vue";
+import { computed, ref, shallowRef, onBeforeUnmount, watch } from "vue";
 import {
   api,
   base,
   names,
+  tabs,
+  revisionKey,
+  scopedReport,
+  type Revision,
+  type ResultTab,
   citeKey,
   type Build,
   type Report,
   type Cite,
   type Stage,
 } from "./model";
-const props = defineProps<{ build: Build; rag: boolean; retrieval: boolean }>();
+const props = defineProps<{
+  build: Build;
+  tab: ResultTab;
+  scope: Revision[];
+  projected: boolean;
+  retrieval: boolean;
+}>();
 const url = base + "/" + props.build.build_id;
 const counts: Record<string, string> = {
   terms: "术语",
@@ -19,21 +30,11 @@ const counts: Record<string, string> = {
   tbox: "TBox",
   abox: "ABox",
 };
-const tabs = {
-  search: "双放行检索",
-  terms: "术语表",
-  cq: "能力问题",
-  tree: "概念树",
-  tbox: "结构图",
-  abox: "实例图",
-  validation: "验证报告",
-  export: "导出下载",
-};
-const tab = ref<keyof typeof tabs>(
-  props.rag || !props.build.completed.length
-    ? "search"
-    : props.build.completed.at(-1)!,
-);
+const tab = computed(() => props.tab);
+const lifetime = new AbortController();
+onBeforeUnmount(() => lifetime.abort());
+const params = new URLSearchParams();
+for (const rev of props.scope) params.append("revision", revisionKey(rev));
 const error = ref(""),
   query = ref(""),
   loading = ref(false),
@@ -46,6 +47,11 @@ const focus = ref<Cite[]>([]),
   caption = ref(""),
   visible = ref(false),
   filter = ref("");
+watch(tab, () => {
+  filter.value = "";
+  visible.value = false;
+  focus.value = [];
+});
 const sources = computed(() => {
   const keys = new Set(focus.value.map(citeKey));
   return report.value?.materials.filter((m) => keys.has(citeKey(m))) ?? [];
@@ -57,18 +63,41 @@ function show(title: string, evidence: Cite[]) {
 }
 async function load() {
   try {
-    report.value = await api<Report>(url + "/report");
+    const result = await api<Report>(
+      url + "/report?" + params,
+      undefined,
+      false,
+      lifetime.signal,
+    );
+    if (!scopedReport(result, props.scope, props.projected))
+      throw Error("证据与所选文档版本不一致，已隐藏结果。请刷新版本。");
+    report.value = result;
   } catch (e) {
     error.value = (e as Error).message;
   }
 }
 void load();
 async function search() {
+  if (loading.value) return;
   loading.value = true;
   error.value = "";
   hits.value = undefined;
   try {
-    hits.value = await api(url + "/search", { query: query.value.trim() });
+    const result = await api<NonNullable<(typeof hits)["value"]>>(
+      url + "/search?" + params,
+      { query: query.value.trim() },
+      false,
+      lifetime.signal,
+    );
+    const allowed = new Set(report.value?.materials.map(citeKey));
+    if (
+      !result.hits.every(
+        (h) =>
+          h.evidence.length && h.evidence.every((c) => allowed.has(citeKey(c))),
+      )
+    )
+      throw Error("检索证据与当前文档不一致");
+    hits.value = result;
   } catch (e) {
     error.value = (e as Error).message;
     report.value = undefined;
@@ -183,36 +212,44 @@ function answers(message: string): string[] {
   }
 }
 async function download(name: string) {
-  const res = await fetch(url + "/files/" + encodeURIComponent(name));
-  if (!res.ok) {
-    error.value =
-      (await res.json().catch(() => null))?.detail || "下载复验未通过";
-    report.value = undefined;
-    return;
+  if (props.projected || report.value?.reports.blocked) return;
+  try {
+    const res = await fetch(url + "/files/" + encodeURIComponent(name), {
+      signal: lifetime.signal,
+    });
+    if (!res.ok) {
+      error.value =
+        (await res.json().catch(() => null))?.detail || "下载复验未通过";
+      report.value = undefined;
+      return;
+    }
+    const a = document.createElement("a");
+    const blob = await res.blob();
+    if (lifetime.signal.aborted) return;
+    a.href = URL.createObjectURL(blob);
+    a.download = props.build.build_id.slice(0, 12) + "-" + name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) {
+    if (!lifetime.signal.aborted) error.value = (e as Error).message;
   }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(await res.blob());
-  a.download = props.build.build_id.slice(0, 12) + "-" + name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 </script>
 <template>
   <section>
     <p v-if="error" role="alert" class="block">{{ error }}</p>
-    <el-tabs v-model="tab" @tab-change="filter = ''"
-      ><el-tab-pane
-        v-for="(title, k) in tabs"
-        :key="k"
-        :name="k"
-        :label="title"
-    /></el-tabs>
+    <p v-if="!error && !report">正在核验当前版本及证据…</p>
     <template v-if="report">
       <section
         v-if="report.reports.queries"
         style="padding: 12px 16px; background: #eef7f7; border-radius: 8px"
       >
-        <strong>矿用炮孔钻机 · 原构建 V6</strong>　
+        <strong
+          >{{
+            projected ? "单篇证据" : scope.length > 1 ? "联合构建" : "当前文档"
+          }}
+          · 查询汇总</strong
+        >　
         <span v-for="o in report.outputs.slice(0, 4)" :key="o.stage"
           >{{ o.items.length }} {{ counts[o.stage] }}　</span
         >
@@ -235,14 +272,23 @@ async function download(name: string) {
               JSON.stringify([q.query, q.answers], null, 2)
             }}</pre>
             <el-button
-              @click="show(q.question, report.outputs[1].items[i].evidence)"
+              @click="
+                show(
+                  q.question,
+                  output('cq')?.items.find((row) => row.id === q.query.cq_id)
+                    ?.evidence ?? [],
+                )
+              "
               >查看原文证据</el-button
             >
           </details>
         </details>
       </section>
       <p
-        v-if="tab === 'validation' || tab === 'export' || tab === 'cq'"
+        v-if="
+          !projected &&
+          (tab === 'validation' || tab === 'export' || tab === 'cq')
+        "
         :class="report.reports.validation === 'passed' ? 'pass' : 'block'"
       >
         {{
@@ -254,8 +300,16 @@ async function download(name: string) {
         }}
         · 实际查询 {{ report.reports.queries_executed }} 条
       </p>
+      <p v-if="projected && (tab === 'validation' || tab === 'export')">
+        验证和导出属于整项联合构建，无法拆分。请切换至完整联合范围查看。
+      </p>
+      <p v-else-if="projected && tab !== 'search' && !active?.items.length">
+        当前文档暂无可独立归属的{{ tabs[tab] }}结果。
+      </p>
       <GraphStudio
-        v-if="active && (tab === 'tree' || tab === 'tbox' || tab === 'abox')"
+        v-else-if="
+          active && (tab === 'tree' || tab === 'tbox' || tab === 'abox')
+        "
         :key="tab"
         :mode="tab"
         :report="report"
@@ -263,7 +317,17 @@ async function download(name: string) {
         @trace="show"
       />
       <template v-else-if="tab === 'search'">
-        <p v-if="!retrieval">本地检索处理器尚未安装。</p>
+        <p
+          v-if="
+            projected &&
+            !report.materials.some(
+              (m) => m.purposes.includes('cq') && m.purposes.includes('rag'),
+            )
+          "
+        >
+          当前文档没有 RAG 与 CQ 双放行单元。
+        </p>
+        <p v-else-if="!retrieval">本地检索处理器尚未安装。</p>
         <p v-else-if="build.request.target === 'terms'">
           独立术语任务不提供 CQ 检索。请发起能力问题构建。
         </p>

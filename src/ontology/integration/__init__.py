@@ -337,7 +337,7 @@ class Workbench:
             self.jobs.materials(key)
             self.schedule(key)
 
-    def search(self, key, query):
+    def search(self, key, query, revision=None):
         from ..terms.rag import CQIndex
 
         request = self.jobs.status(key).request
@@ -349,7 +349,7 @@ class Workbench:
             previous=(),
             materials=tuple(m for m in self.jobs.materials(key) if "cq" in m.purposes),
         )
-        index = CQIndex(self.jobs, ctx)
+        index = CQIndex(self.jobs, ctx, revision=revision)
         hits = [
             {"text": h.chunk.text, "score": h.score, "evidence": ctx.check_hit(h.chunk)}
             for h in index.retrieve(query)
