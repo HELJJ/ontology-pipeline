@@ -6,7 +6,10 @@ from pathlib import Path
 import pytest
 
 from src.step1_ingest.path_b_rag import SectionChunker, load_chunks
-from src.step1_ingest.path_b_rag.retriever import MiddleJsonArchiveCache, assemble_citation
+from src.step1_ingest.path_b_rag.retriever import (
+    MiddleJsonArchiveCache,
+    assemble_citation,
+)
 from src.step1_ingest.processing.quality_gate import read_verified
 
 KEY = "c4d032c80fa6060e7587fc75ba0e0cc333dc8c6b7d92f7ecd575ce613e49df33"

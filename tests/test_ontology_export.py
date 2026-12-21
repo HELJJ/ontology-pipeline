@@ -40,6 +40,10 @@ def test_rdf_codec(fmt):
 
 
 def test_wire_types():
+    from src.ontology.abox.compiler import XSD_RANGES
+    from src.ontology.export.graph import RANGES
+
+    assert RANGES == XSD_RANGES
     assert object_node("o4:sourceTerm", "owl:Class", {}, {}) == Literal("owl:Class")
     assert object_node("rdf:type", "owl:Class", {}, {}) == iri("owl:Class")
     assert object_node("owl:maxCardinality", "0", {}, {}) == Literal(

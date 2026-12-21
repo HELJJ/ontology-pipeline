@@ -81,3 +81,35 @@ python -B -m pytest -q -rs tests/test_llm_client.py tests/test_ontology_real.py 
 |O8|integration/|注入六个 Handler，衔接工作台当前版本、任务状态、按版本隔离的索引和发布前 results 复验|
 
 各阶段可先依照 Context 和 Output 开发。真实串联验收受审核和上游实际产物约束。本次未生成下游业务结果。
+
+## O8 接线与本轮验收（O2–O5、O7）
+
+依次合入 65f20ef、790d4c6、4c47e33、ea20fbc，兼容修订 1b3e111，随后合入 453e074。O7 依赖 pyoxigraph==0.5.14，已在项目依赖与 export/requirements.txt 固定。以下代码在 O8 独立 worker 内使用，输入为已核准的 Scope、私有目录、策略回调及 O0 客户端。构建库与审核库分离，CQ 暂存和导出暂存也要分开。
+
+~~~python
+from src.ontology import terms, cq, tbox, abox, export
+from src.ontology.terms.rag import CQIndex
+
+def handlers_for(jobs, scope, cq_root, export_root, client, authorize, record_call):
+    options = {"authorize": authorize, "record_call": record_call, "client": client}
+    return {
+        "terms": terms.handle,
+        "cq": cq.make_handler(jobs, scope=scope, directory=cq_root,
+                              retriever_factory=CQIndex, **options),
+        "tbox": tbox.make_handler(jobs.ledger, **options),
+        "abox": abox.make_handler(jobs.ledger, **options),
+        "export": export.make_handler(jobs, export_root),
+    }
+~~~
+
+- 传入真实 O0 client。无外发许可时 authorize 必须拒绝，不能单靠 client=None 禁用外发，O4、O5 可自行读取配置。authorize(context, prompt) 逐次检查完整内容，只有 True 放行。record_call(build_id, model) 在每次 generate 前同步核减预算并持久记次，预算不足或记账失败须抛异常。按阶段统计可由回调闭包绑定阶段。不要落盘提示或密钥。O3 主备分别授权计数，O4、O5 默认只用主模型，换模型须显式传 model 并更新配置摘要。O2 handle 纯本地，inventory 可选分类有独立 permit、Counter 和 max_calls，默认零外发。
+- 由 jobs.run(key, handlers) 注入当前 Context。CQIndex 在 CQ 执行时按构建创建，默认本地 BM25，双放行交集为空或授权片段未命中时拒绝。直接模式显式设 retriever_factory=None。模式、Scope、各处理器版本、模型、授权策略和索引配置均纳入 config_digest。不要跨模式复用构建或草稿。
+- O4 读取 Terms、Questions。O5 按序接收 Terms、Questions、TBox，核对来源术语、问题覆盖和结构引用。O4/O5/O7 共用七种 XSD 值域。O5 只从 cq 放行的原文提取实例。各阶段证据均按完整 Citation 从 jobs.materials(key) 获取。
+- 此处未注册 validation。O6 接入前，目标 export 在缺失处理器处 waiting，禁止生成或发布业务成果。O6 有 error 时 O1 停在 invalid。接入后仅对成功的完整构建调用 export.verify_export(jobs, export_root, key)，授权和验收通过后取已验字节，发布前再验 jobs.results(key)，不暴露文件 URI。
+- 本次设置 O1_QA_LEDGER 指向已关闭的 U7 QA 库、O3_QA_ROOT 指向已关闭的 Ontology-O3-QA/v1，RAG_TRIAL_ROOT 与 O4_PENDING_ROOT 指向 trial_ad209/recheck。断网回归命令为下方 PowerShell。原始归档与历史构建只读，变更限测试临时副本。
+
+~~~powershell
+python -B -m pytest -q -rs (Get-ChildItem tests/test_ontology*.py).FullName
+~~~
+
+48 通过，4 跳过。7b181bb8… v2 的 CQIndex 实测 5 块覆盖 7 条引用，O3 主题命中授权片段，授权拒绝时零记次。独立回读历史直接模式构建 7fb22275… 的草稿，重组 1 个问题与原库及 questions.json 一致，未触发授权或记次。标准样本 pending 拒绝提交。三格式只用标准词汇及类型字面量做内存回读。未调用 AISJ、TEI、Qdrant。跳过真实 terms、TBox、ABox 及 O6 通过后的导出。授权成功扣次、主备切换、混合检索及真实跨阶段证据仍待验证，业务导出与文件损坏检测留给 O9。
