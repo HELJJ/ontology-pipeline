@@ -4,7 +4,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 
-from src.ontology.contracts import Context, Material, Term, Terms
+from src.ontology.contracts import Context, Term, Terms, Unit
 from src.step1_ingest.processing.quality_gate import fingerprint
 
 _WIDTH = {c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)}
@@ -24,8 +24,7 @@ def names(raw: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in parts)
 
 
-def _extract(row: Material):
-    unit = row.unit
+def grounded_term(unit: Unit):
     entry = unit.term
     if unit.role != "term" or not entry or not entry.names:
         raise ValueError("missing M6 term")
@@ -52,7 +51,7 @@ def handle(context: Context, progress: Callable[[int], None]) -> Terms:
     for position, row in enumerate(rows, 1):
         if "terms" not in row.purposes or row.unit_id != row.unit.id:
             raise PermissionError("unreleased term")
-        labels, definition = _extract(row)
+        labels, definition = grounded_term(row.unit)
         # Preserve case in definitions (including physical units) and symbols.
         key = (normalize(labels[0]), normalize(definition))
         aliases, refs, _original = groups.setdefault(key, ({}, {}, definition))
