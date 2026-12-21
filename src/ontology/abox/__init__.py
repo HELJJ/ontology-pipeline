@@ -119,7 +119,9 @@ def make_handler(
     excerpts=(),
 ) -> Handler:
     """Use an explicitly selected fallback model under a new config_digest."""
-    if model not in MODELS:
+    if model not in MODELS and not (
+        model == "deepseek-v4-pro" and client is not None and client.model == model
+    ):
         raise ValueError("unsupported O5 model")
     cache = {}
 

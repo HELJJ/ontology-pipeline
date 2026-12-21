@@ -10,6 +10,8 @@ if (!(Test-Path "$repo/apps/workbench-web/dist/index.html")) { throw "Build the 
 New-Item -ItemType Directory "$Destination/apps/workbench-web","$Destination/apps/workbench-api" | Out-Null
 Copy-Item "$repo/apps/workbench-api/*.py","$repo/apps/workbench-api/*.sql" "$Destination/apps/workbench-api" -Exclude "test*"
 Copy-Item "$repo/apps/workbench-web/dist" "$Destination/apps/workbench-web" -Recurse
+New-Item -ItemType Directory "$Destination/scripts" | Out-Null
+Copy-Item "$repo/scripts/deepseek_ontology.py" "$Destination/scripts"
 Copy-Item "$repo/src","$repo/configs" $Destination -Recurse
 uv venv --python 3.14 "$Destination/env"
 if ($LASTEXITCODE) { throw "venv failed" }

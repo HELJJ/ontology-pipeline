@@ -65,7 +65,7 @@ const metrics = computed(() => [
     title: "工作台记录的调用",
     value: current.value?.calls.reduce((n, c) => n + c.count, 0) ?? 0,
     unit: "次",
-    hint: data.value?.external ? "按提示逐次核准" : "未配置外发许可",
+    hint: data.value?.external ? "按提示逐次核准" : "仅单次授权后外发",
     icon: Lock,
   },
 ]);
@@ -129,7 +129,12 @@ onBeforeUnmount(() => {
   clearTimeout(timer);
 });
 void refresh(true);
-async function run(retry = false) {
+const dialog = ref<HTMLDialogElement>();
+function authorize() {
+  dialog.value!.close();
+  void run(false, true);
+}
+async function run(retry = false, authorized = false) {
   busy.value = true;
   error.value = "";
   try {
@@ -137,14 +142,18 @@ async function run(retry = false) {
       ? await api<{ build_id: string }>(base + "/" + key.value + "/resume", {
           attempt: current.value?.attempt,
         })
-      : await api<{ build_id: string }>(base, {
-          target: target.value,
-          documents: selected.value.map((d) => ({
-            document_sha256: d.id,
-            result_sha256: d.result_sha256,
-            version: d.version,
-          })),
-        });
+      : await api<{ build_id: string }>(
+          authorized ? "/api/v1/ontology/deepseek" : base,
+          {
+            target: target.value,
+            documents: selected.value.map((d) => ({
+              document_sha256: d.id,
+              result_sha256: d.result_sha256,
+              version: d.version,
+            })),
+          },
+          authorized,
+        );
     key.value = state.build_id;
     await refresh(true);
     clearTimeout(timer);
@@ -158,8 +167,17 @@ async function run(retry = false) {
 const warning = computed(() => {
   const b = current.value;
   if (!b) return "";
+  if (
+    !b.compatible &&
+    b.calls.some((c) => c.model === "deepseek-v4-pro") &&
+    b.calls.every((c) => c.model === "deepseek-v4-pro")
+  ) {
+    if (b.status === "failed" || b.status === "invalid")
+      return "构建中止 · " + b.error + "。已保留完成阶段，重新构建需再次授权。";
+    return "DeepSeek 单次授权 · 不自动续发";
+  }
   if (!b.compatible && b.status === "succeeded")
-    return "历史版本 · 构建配置与当前配置不同，工作台计数不含导入前的调用。";
+    return "历史构建 · 已保留原调用记录，业务验收前禁止下载。";
   if (!b.compatible) return "配置已变化。如需继续，请按当前配置发起新构建。";
   if (b.status === "waiting")
     return !data.value?.external && ["cq", "tbox", "abox"].includes(b.stage)
@@ -292,11 +310,48 @@ const warning = computed(() => {
         <el-button
           type="primary"
           :loading="busy"
-          :disabled="!!stop"
-          @click="run()"
-          >发起构建</el-button
+          :disabled="!!stop || (target !== 'terms' && !data?.deepseek_ready)"
+          @click="target === 'terms' ? run() : dialog?.showModal()"
+          >{{
+            target === "terms" ? "本地提取" : "授权 DeepSeek 构建"
+          }}</el-button
         >
       </div>
+      <p
+        v-if="target !== 'terms' && data?.deepseek_ready === false"
+        role="alert"
+      >
+        服务端 DeepSeek 配置不可用，请检查工作台启动账户和加密配置。
+      </p>
+      <dialog
+        ref="dialog"
+        style="
+          max-width: min(490px, 88vw);
+          border: 0;
+          border-radius: 12px;
+          padding: 26px;
+          line-height: 1.65;
+          color: #233953;
+        "
+      >
+        <form @submit.prevent="authorize">
+          <h3>单次授权 · {{ names[target] }}</h3>
+          <p v-for="d in selected" :key="d.id">
+            {{ d.name }} · v{{ d.version }}
+          </p>
+          <p>
+            将向 api.deepseek.com 的 deepseek-v4-pro
+            发送已放行内容，可能产生费用。CQ 取最多 10
+            个双放行片段（优先术语），结构建模使用放行术语和问题，实例抽取使用所选单元原文。最多
+            12 次请求，无重试。
+          </p>
+          <p>新任务仅自动核验可唯一定位的定义题。未覆盖的问题会阻断导出。</p>
+          <el-button @click="dialog?.close()">取消</el-button
+          ><el-button native-type="submit" type="primary"
+            >同意外发并构建</el-button
+          >
+        </form>
+      </dialog>
       <p v-if="error" class="block" role="alert">{{ error }}</p>
     </section>
     <section class="panel history">
@@ -345,7 +400,8 @@ const warning = computed(() => {
             }}
             · v{{ r.version }}　</router-link
           ><small v-for="c in current.calls" :key="c.stage + c.model"
-            >{{ names[c.stage] }} · {{ c.model }} × {{ c.count }}　</small
+            >{{ names[c.stage] || "探测" }} · {{ c.model }} ×
+            {{ c.count }}　</small
           >
         </p>
         <div class="tools">

@@ -1,5 +1,6 @@
-"""Private local O8 endpoints. No external permission controls over HTTP."""
+"""Private local ontology endpoints."""
 
+from deepseek_config import configured, credential
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -65,6 +66,7 @@ def checked(fn, *args):
 def builds(request: Request):
     service: Workbench = request.app.state.ontology
     return {
+        "deepseek_ready": configured(),
         "handlers": list(service.handlers),
         "external": service.policy is not None,
         "retrieval": service.modules["terms"] is not None,
@@ -92,7 +94,25 @@ def retry_build(request: Request, key: Digest, body: Retry):
 
 @router.get("/builds/{key}/report")
 def report(request: Request, key: Digest):
-    return checked(request.app.state.ontology.report, key)
+    service = request.app.state.ontology
+    result = checked(service.report, key)
+    path = service.root / "exports" / key / "queries.json"
+    if path.is_file():
+        import json
+
+        from pyoxigraph import RdfFormat, parse
+
+        blobs = checked(
+            service.modules["export"].verify_export,
+            service.jobs,
+            service.root / "exports",
+            key,
+        )
+        result["reports"]["triples"] = len(
+            set(parse(blobs["ontology.ttl"], format=RdfFormat.TURTLE))
+        )
+        result["reports"]["queries"] = json.loads(path.read_bytes())
+    return result
 
 
 @router.post("/builds/{key}/search")
@@ -113,3 +133,23 @@ def download(request: Request, key: Digest, name: str):
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.post("/deepseek", status_code=202)
+def deepseek(request: Request, body: BuildInput):
+    from deepseek_build import submit
+
+    host = request.headers.get("host")
+    if (
+        host not in ("127.0.0.1:8546", "localhost:8546")
+        or request.headers.get("origin") != "http://" + host
+        or request.headers.get("x-authorize") != "deepseek-v4-pro-once"
+        or request.headers.get("content-type") != "application/json"
+    ):
+        raise HTTPException(403, "请从本机工作台单次授权")
+    if request.query_params or "x-deepseek-key" in request.headers:
+        raise HTTPException(400, "请刷新工作台，使用服务端配置")
+    key = credential()
+    if key is None:
+        raise HTTPException(503, "服务端 DeepSeek 配置不可用，请检查启动账户和加密配置")
+    return checked(submit, request.app.state.ontology, body.documents, body.target, key)

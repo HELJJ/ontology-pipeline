@@ -288,3 +288,51 @@ def test_offline_cq_report(tmp_path, ledger_path):
             service.report(key)
     finally:
         service.close()
+
+
+def test_deepseek_server_only(monkeypatch):
+    from unittest.mock import Mock
+
+    import deepseek_build
+    import ontology_api
+    from main import app
+    from pydantic import SecretStr
+
+    origin = "http://127.0.0.1:8546"
+    client = TestClient(app, base_url=origin)
+    monkeypatch.setattr(app.state, "ontology", object(), raising=False)
+    submit = Mock(return_value={"build_id": "offline"})
+    monkeypatch.setattr(deepseek_build, "submit", submit)
+    monkeypatch.setattr(ontology_api, "credential", lambda: None)
+    url = "/api/v1/ontology/deepseek"
+    headers = {"Origin": origin, "X-Authorize": "deepseek-v4-pro-once"}
+    assert client.post(url, json=BODY).status_code == 403
+    assert client.post(url, json=BODY, headers=headers).status_code == 503
+    marker = "offline-invalid-input"
+    for field in ("api_key", "base_url", "model"):
+        response = client.post(url, json={**BODY, field: marker}, headers=headers)
+        assert response.status_code == 422 and marker not in response.text
+    assert (
+        client.post(url + "?url=invalid", json=BODY, headers=headers).status_code == 400
+    )
+    stale = {**headers, "X-DeepSeek-Key": marker}
+    assert client.post(url, json=BODY, headers=stale).status_code == 400
+    submit.assert_not_called()
+    token = SecretStr(marker)
+    monkeypatch.setattr(ontology_api, "credential", lambda: token)
+    response = client.post(url, json=BODY, headers=headers)
+    assert response.status_code == 202 and marker not in response.text
+    submit.assert_called_once()
+    assert submit.call_args.args[-1] is token
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows DPAPI")
+def test_v6_unavailable(tmp_path, monkeypatch):
+    import deepseek_config
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert not deepseek_config.configured()
+    folder = tmp_path / "OntologyPipeline"
+    folder.mkdir()
+    (folder / "deepseek-v6-058822c5.dpapi").write_text("00", encoding="ascii")
+    assert not deepseek_config.configured()

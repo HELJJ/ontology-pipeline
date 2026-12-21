@@ -111,6 +111,9 @@ async def private_responses(request, call_next):
             response = await call_next(request)
     else:
         response = await call_next(request)
+    # Never echo rejected fields from stale clients in validation errors.
+    if response.status_code == 422 and request.url.path == "/api/v1/ontology/deepseek":
+        response = JSONResponse({"detail": "本体构建请求参数无效"}, 422)
     response.headers["Cache-Control"] = "private, no-store"
     return response
 

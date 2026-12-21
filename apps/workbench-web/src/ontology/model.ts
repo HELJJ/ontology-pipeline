@@ -43,6 +43,14 @@ export type Report = {
   reports: {
     validation: "unverified" | "failed" | "passed";
     queries_executed: number;
+    triples?: number;
+    queries?: {
+      question: string;
+      answer: string;
+      selection: string;
+      query: { cq_id: string };
+      answers: string[][];
+    }[];
     terms?: { items: { id: string; category: string; method: string }[] };
     cq?: Record<
       string,
@@ -67,6 +75,7 @@ export type Build = {
   calls: { stage: Stage; model: string; count: number }[];
 };
 export type Overview = {
+  deepseek_ready: boolean;
   handlers: Stage[];
   external: boolean;
   retrieval: boolean;
@@ -118,13 +127,25 @@ export function reason(docs: Doc[], stage: Stage) {
   return "";
 }
 export const base = "/api/v1/ontology/builds";
-export async function api<T>(url: string, body?: unknown): Promise<T> {
+export async function api<T>(
+  url: string,
+  body?: unknown,
+  authorized = false,
+): Promise<T> {
   const res = await fetch(
     url,
     body
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          redirect: "error",
+          headers: {
+            "Content-Type": "application/json",
+            ...(authorized
+              ? {
+                  "X-Authorize": "deepseek-v4-pro-once",
+                }
+              : {}),
+          },
           body: JSON.stringify(body),
         }
       : {},

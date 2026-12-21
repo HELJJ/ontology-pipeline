@@ -92,7 +92,9 @@ def make_handler(
     client: LLMClient | None = None,
 ) -> Handler:
     """authorize checks the exact prompt locally. record_call counts O0 attempts."""
-    if model not in MODELS:
+    if model not in MODELS and not (
+        model == "deepseek-v4-pro" and client is not None and client.model == model
+    ):
         raise ValueError("unsupported AISJ model")
     cache = {}
 

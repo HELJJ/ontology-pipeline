@@ -1825,6 +1825,45 @@
           }
         }
       }
+    },
+    "/api/v1/ontology/deepseek": {
+      "post": {
+        "tags": [
+          "本体构建"
+        ],
+        "summary": "Deepseek",
+        "operationId": "deepseek_api_v1_ontology_deepseek_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

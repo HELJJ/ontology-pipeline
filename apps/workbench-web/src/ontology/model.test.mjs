@@ -47,3 +47,28 @@ test(
     assert.ok(reason([pending, approved], "cq"));
   },
 );
+
+test("ontology consent uses server readiness without browser credentials", () => {
+  const studio = readFileSync(new URL("./Studio.vue", import.meta.url), "utf8");
+  const model = readFileSync(new URL("./model.ts", import.meta.url), "utf8");
+  assert.match(studio, /deepseek_ready/);
+  assert.match(studio, /同意外发并构建/);
+  assert.doesNotMatch(
+    studio + model,
+    /api[ _-]?key|x-deepseek-key|localStorage|sessionStorage|type=["']password/i,
+  );
+});
+
+test("single-use authorization only sends build fields and consent", async (t) => {
+  const { api } = await import("./model.ts");
+  const body = { target: "cq", documents: [] };
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  await api("/api/v1/ontology/deepseek", body, true);
+  const options = fetch.mock.calls[0].arguments[1];
+  assert.deepEqual(JSON.parse(options.body), body);
+  assert.deepEqual(options.headers, {
+    "Content-Type": "application/json",
+    "X-Authorize": "deepseek-v4-pro-once",
+  });
+  assert.equal(options.redirect, "error");
+});
