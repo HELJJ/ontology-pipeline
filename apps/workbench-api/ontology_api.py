@@ -1,11 +1,15 @@
 """Private local ontology endpoints."""
 
+from typing import Literal
+
+from deepseek_build import advance, compatible, needs_consent, start
 from deepseek_config import configured, credential
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.common.schemas import Digest
-from src.ontology.contracts import Revision, Stage
+from src.ontology.builds import Mode
+from src.ontology.contracts import STAGES, Revision, Stage
 from src.ontology.integration import Workbench
 
 router = APIRouter(prefix="/api/v1/ontology", tags=["本体构建"])
@@ -21,6 +25,13 @@ class OntologyRevision(Revision):
 
 class BuildInput(Input):
     target: Stage
+    documents: list[OntologyRevision] = Field(min_length=1, max_length=100)
+
+
+class PlanInput(Input):
+    mode: Mode
+    target: Literal["validation", "terms", "cq"]
+    operation: str = Field(pattern=r"^[0-9a-f]{32}$")
     documents: list[OntologyRevision] = Field(min_length=1, max_length=100)
 
 
@@ -56,6 +67,10 @@ def checked(fn, *args):
             "cq not released": "CQ 用途未放行",
             "no joint release": "无 RAG 与 CQ 同时放行的单元",
             "configuration changed": "处理器或许可已变更，请重新提交新版本",
+            "duplicate plan": "相同构建正在执行或等待确认，请在构建记录中查看。",
+            "unsupported plan": "完整和分阶段构建止于验证，独立模块仅支持术语提取或 CQ 提炼。",
+            "call budget exceeded": "本次构建已用完 12 次调用额度，不能继续外发。",
+            "release changed": "放行范围已改变，请刷新并重新核对文档。",
             "not resumable": "任务状态已变化，请刷新",
             "archive changed": "原件或结果归档校验失败",
         }.get(str(exc), "当前版本、放行或文件校验失败，请刷新并核查审核记录")
@@ -74,7 +89,7 @@ def builds(request: Request):
             dict(
                 **s.model_dump(mode="json"),
                 calls=service.calls(s.build_id),
-                compatible=s.request.config_digest == service.digest,
+                compatible=compatible(service, s),
             )
             for s in service.jobs.list_status()
         ],
@@ -139,17 +154,60 @@ def download(request: Request, key: Digest, name: str):
 def deepseek(request: Request, body: BuildInput):
     from deepseek_build import submit
 
+    local_request(request)
+    return checked(
+        submit,
+        request.app.state.ontology,
+        body.documents,
+        body.target,
+        consent(request),
+    )
+
+
+def local_request(request):
     host = request.headers.get("host")
     if (
         host not in ("127.0.0.1:8546", "localhost:8546")
         or request.headers.get("origin") != "http://" + host
-        or request.headers.get("x-authorize") != "deepseek-v4-pro-once"
         or request.headers.get("content-type") != "application/json"
     ):
         raise HTTPException(403, "请从本机工作台单次授权")
     if request.query_params or "x-deepseek-key" in request.headers:
         raise HTTPException(400, "请刷新工作台，使用服务端配置")
+
+
+def consent(request):
+    if request.headers.get("x-authorize") != "deepseek-v4-pro-once":
+        raise HTTPException(403, "请从本机工作台单次授权")
     key = credential()
     if key is None:
         raise HTTPException(503, "服务端 DeepSeek 配置不可用，请检查启动账户和加密配置")
-    return checked(submit, request.app.state.ontology, body.documents, body.target, key)
+    return key
+
+
+@router.post("/plans", status_code=202)
+def plan(request: Request, body: PlanInput):
+    local_request(request)
+    stages = (
+        STAGES[: STAGES.index("validation") + 1]
+        if body.target == "validation"
+        else (body.target,)
+    )
+    key = consent(request) if needs_consent(body.mode, stages) else None
+    return checked(
+        start,
+        request.app.state.ontology,
+        body.documents,
+        body.target,
+        body.mode,
+        body.operation,
+        key,
+    )
+
+
+@router.post("/plans/{key}/continue", status_code=202)
+def confirm(request: Request, key: Digest, body: Retry):
+    local_request(request)
+    return checked(
+        advance, request.app.state.ontology, key, body.attempt, lambda: consent(request)
+    )

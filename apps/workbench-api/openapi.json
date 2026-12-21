@@ -1864,6 +1864,96 @@
           }
         }
       }
+    },
+    "/api/v1/ontology/plans": {
+      "post": {
+        "tags": [
+          "本体构建"
+        ],
+        "summary": "Plan",
+        "operationId": "plan_api_v1_ontology_plans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ontology/plans/{key}/continue": {
+      "post": {
+        "tags": [
+          "本体构建"
+        ],
+        "summary": "Confirm",
+        "operationId": "confirm_api_v1_ontology_plans__key__continue_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Retry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3242,6 +3332,51 @@
           "edits"
         ],
         "title": "Patch"
+      },
+      "PlanInput": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "full",
+              "guided",
+              "module"
+            ],
+            "title": "Mode"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "validation",
+              "terms",
+              "cq"
+            ],
+            "title": "Target"
+          },
+          "operation": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Operation"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/OntologyRevision"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Documents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "target",
+          "operation",
+          "documents"
+        ],
+        "title": "PlanInput"
       },
       "Preparation": {
         "properties": {

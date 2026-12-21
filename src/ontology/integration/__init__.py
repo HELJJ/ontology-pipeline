@@ -178,6 +178,12 @@ class Workbench:
         for state in reversed(self.jobs.list_status()):
             if state.status == "running":
                 state = self.jobs.recover(state.build_id, state.attempt)
+            if state.mode and state.status == "queued":
+                # Restart never restores consent, even between automatic stages.
+                self.jobs.transition_plan(
+                    state.build_id, state.attempt, interrupted=True
+                )
+                continue
             if state.status == "queued" and state.request.config_digest == self.digest:
                 self.schedule(state.build_id)
 
@@ -321,7 +327,8 @@ class Workbench:
         with self.lock:
             state = self.jobs.status(key)
             require(
-                state.attempt == attempt
+                state.mode is None
+                and state.attempt == attempt
                 and state.status in ("waiting", "failed")
                 and key not in self.active,
                 "not resumable",

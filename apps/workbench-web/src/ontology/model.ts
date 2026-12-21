@@ -61,7 +61,9 @@ export type Report = {
     diagnostic?: Record<string, { status: string; source_count: number }>;
   };
 };
+export type Mode = "full" | "guided" | "module";
 export type Build = {
+  mode?: Mode | null;
   build_id: string;
   request: API["BuildInput"];
   percent: number;
@@ -83,7 +85,7 @@ export type Overview = {
 };
 export const names = {
   terms: "术语提取",
-  cq: "能力问题",
+  cq: "CQ 提炼",
   tbox: "结构建模",
   abox: "实例抽取",
   validation: "验证报告",

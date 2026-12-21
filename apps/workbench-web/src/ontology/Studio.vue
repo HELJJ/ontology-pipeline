@@ -19,6 +19,8 @@ import {
   joint,
   type Doc,
   type Stage,
+  type Mode,
+  type Build,
   type Overview,
 } from "./model";
 import Results from "./Results.vue";
@@ -28,7 +30,11 @@ const docs = shallowRef<Doc[]>([]),
   data = shallowRef<Overview>();
 const chosen = ref<string[]>([]),
   key = ref(""),
-  target = ref<Stage>(rag ? "cq" : "export"),
+  mode = ref<Mode>(rag ? "module" : "full"),
+  moduleTarget = ref<"terms" | "cq">(rag ? "cq" : "terms"),
+  target = computed<Stage>(() =>
+    mode.value === "module" ? moduleTarget.value : "validation",
+  ),
   busy = ref(false),
   error = ref(""),
   filter = ref("");
@@ -108,7 +114,20 @@ async function refresh(all = false) {
       epoch.value++;
     }
     data.value = await api<Overview>(base);
-    if (!current.value) key.value = data.value.builds[0]?.build_id ?? "";
+    if (!current.value) {
+      const latest = data.value.builds[0];
+      key.value = latest?.build_id ?? "";
+      if (
+        !rag &&
+        latest?.mode === "guided" &&
+        latest.status === "waiting" &&
+        (!route.query.doc ||
+          latest.request.documents.some(
+            (d) => d.document_sha256 === route.query.doc,
+          ))
+      )
+        mode.value = "guided";
+    }
   } catch (e) {
     error.value = (e as Error).message;
     if (all) {
@@ -130,36 +149,107 @@ onBeforeUnmount(() => {
 });
 void refresh(true);
 const dialog = ref<HTMLDialogElement>();
-function authorize() {
-  dialog.value!.close();
-  void run(false, true);
+const modes = {
+  full: ["完整构建", "一次授权，自动执行五个阶段至验证。"],
+  guided: ["分阶段构建", "每步暂停查看结果，确认后继续。"],
+  module: ["指定模块构建", "只运行选定模块，不补跑其他阶段。"],
+};
+const plans = "/api/v1/ontology/plans";
+const revisions = computed(() =>
+  selected.value.map((d) => ({
+    document_sha256: d.id,
+    result_sha256: d.result_sha256,
+    version: d.version,
+  })),
+);
+const pending = computed(() =>
+  data.value?.builds.find(
+    (b) =>
+      b.compatible &&
+      b.mode === mode.value &&
+      b.request.target === target.value &&
+      ["queued", "running", "waiting"].includes(b.status) &&
+      revisions.value.length === b.request.documents.length &&
+      revisions.value.every((r) =>
+        b.request.documents.some(
+          (x) =>
+            x.document_sha256 === r.document_sha256 &&
+            x.result_sha256 === r.result_sha256 &&
+            x.version === r.version,
+        ),
+      ),
+  ),
+);
+function scope(m: Mode, t: Stage, done = 0) {
+  const rest = pipeline(t).slice(done);
+  return m === "guided" ? rest.slice(0, 1) : rest;
 }
-async function run(retry = false, authorized = false) {
+function remote(steps: Stage[]) {
+  return steps.some((s) => ["cq", "tbox", "abox"].includes(s));
+}
+const startRemote = computed(() => remote(scope(mode.value, target.value)));
+function cannotResume(b: Build) {
+  if (!b.compatible) return true;
+  if (!b.mode) return !data.value?.handlers.includes(b.stage);
+  return (
+    remote(scope(b.mode, b.request.target, b.completed.length)) &&
+    (!data.value?.deepseek_ready ||
+      b.calls.reduce((n, c) => n + c.count, 0) >= 12)
+  );
+}
+function status(b: Build) {
+  return b.mode === "guided" && b.status === "waiting"
+    ? "待确认"
+    : states[b.status];
+}
+const submission = shallowRef<{
+  url: string;
+  body: unknown;
+  steps: Stage[];
+  documents: API["BuildInput"]["documents"];
+}>();
+let last = "",
+  operation = "";
+function begin(b?: Build) {
+  if (busy.value || dialog.value?.open) return;
+  const steps = b
+    ? b.mode
+      ? scope(b.mode, b.request.target, b.completed.length)
+      : []
+    : scope(mode.value, target.value);
+  const documents = b?.request.documents ?? revisions.value;
+  const payload = { documents, mode: mode.value, target: target.value };
+  if (!b && last !== JSON.stringify(payload)) {
+    last = JSON.stringify(payload);
+    operation = crypto.randomUUID().replaceAll("-", "");
+  }
+  submission.value = {
+    url: b
+      ? b.mode
+        ? plans + "/" + b.build_id + "/continue"
+        : base + "/" + b.build_id + "/resume"
+      : plans,
+    body: b ? { attempt: b.attempt } : { ...payload, operation },
+    steps,
+    documents,
+  };
+  if (remote(steps)) dialog.value?.showModal();
+  else void run();
+}
+async function run() {
+  if (busy.value || !submission.value) return;
+  const { url, body, steps } = submission.value;
+  dialog.value?.close();
   busy.value = true;
   error.value = "";
   try {
-    const state = retry
-      ? await api<{ build_id: string }>(base + "/" + key.value + "/resume", {
-          attempt: current.value?.attempt,
-        })
-      : await api<{ build_id: string }>(
-          authorized ? "/api/v1/ontology/deepseek" : base,
-          {
-            target: target.value,
-            documents: selected.value.map((d) => ({
-              document_sha256: d.id,
-              result_sha256: d.result_sha256,
-              version: d.version,
-            })),
-          },
-          authorized,
-        );
+    const state = await api<{ build_id: string }>(url, body, remote(steps));
     key.value = state.build_id;
     await refresh(true);
-    clearTimeout(timer);
-    timer = window.setTimeout(() => refresh(), 700);
+    if (current.value?.build_id === state.build_id) last = "";
   } catch (e) {
     error.value = (e as Error).message;
+    await refresh();
   } finally {
     busy.value = false;
   }
@@ -179,6 +269,24 @@ const warning = computed(() => {
   if (!b.compatible && b.status === "succeeded")
     return "历史构建 · 已保留原调用记录，业务验收前禁止下载。";
   if (!b.compatible) return "配置已变化。如需继续，请按当前配置发起新构建。";
+  if (
+    b.mode &&
+    ["waiting", "failed"].includes(b.status) &&
+    remote(scope(b.mode, b.request.target, b.completed.length))
+  ) {
+    if (b.calls.reduce((n, c) => n + c.count, 0) >= 12)
+      return "已用完 12 次调用额度，无法继续外发。";
+    if (!data.value?.deepseek_ready)
+      return "服务端加密配置不可用，无法继续外发。";
+  }
+  if (b.status === "waiting" && b.mode === "guided")
+    return (
+      "已保存" +
+      names[b.completed.at(-1)!] +
+      "结果。请在下方核对，确认后仅执行" +
+      names[b.stage] +
+      "。"
+    );
   if (b.status === "waiting")
     return !data.value?.external && ["cq", "tbox", "abox"].includes(b.stage)
       ? "未配置外发许可，模型生成已暂停。双放行材料可在下方本地检索。"
@@ -187,6 +295,11 @@ const warning = computed(() => {
     return b.error === "validation unverified"
       ? "实际查询尚未覆盖全部问题，禁止导出。请核对查询计划并重新构建。"
       : "验证存在错误，禁止导出。请查看验证报告。";
+  if (b.status === "failed" && b.mode && b.error === "ValueError")
+    return (
+      names[b.stage] +
+      "的输入或生成结果未通过校验，请核对上游结果与证据。重试将从此阶段开始。"
+    );
   if (b.status === "failed")
     return b.error === "interrupted"
       ? "上次执行中断，已保留已提交阶段。"
@@ -292,36 +405,73 @@ const warning = computed(() => {
           >查看文档库</router-link
         >
       </p>
+      <h3>构建模式</h3>
+      <div class="modes" role="group" aria-label="构建模式">
+        <button
+          v-for="(item, id) in modes"
+          :key="id"
+          :aria-pressed="mode === id"
+          :disabled="busy"
+          @click="mode = id"
+        >
+          <b>{{ item[0] }}{{ id === "full" ? "（推荐）" : "" }}</b>
+          <small>{{ item[1] }}</small>
+        </button>
+      </div>
+      <div v-if="mode === 'module'" class="tools">
+        <el-radio-group v-model="moduleTarget">
+          <el-radio-button value="terms">术语提取</el-radio-button>
+          <el-radio-button value="cq">CQ 提炼</el-radio-button>
+        </el-radio-group>
+        <small
+          >{{
+            target === "terms"
+              ? "仅本地处理，需术语放行。"
+              : "需 RAG 与 CQ 双放行及外发授权，无需术语结果。"
+          }}
+          建模、实例和验证依赖上游结果，请用分阶段构建。</small
+        >
+      </div>
+      <small v-else
+        >需审核通过、术语放行及 RAG 与 CQ 双放行。{{
+          mode === "guided"
+            ? "先本地提取术语，涉及外发时逐阶段授权。"
+            : "涉及外发，启动前需授权。"
+        }}
+        验证后不自动导出。</small
+      >
       <div class="tools action">
-        <b>构建至</b
-        ><el-select v-model="target" style="width: 174px" :disabled="rag"
-          ><el-option
-            v-for="(name, id) in names"
-            :value="id"
-            :key="id"
-            :label="name + (id === 'cq' ? '（独立）' : '')"
-        /></el-select>
-        <span class="grow" :class="{ warn: stop }">{{
-          stop ||
+        <b>执行范围 · {{ selected.length }} 份</b>
+        <span class="grow">{{
           pipeline(target)
             .map((s) => names[s])
             .join(" → ")
         }}</span>
+        <el-button v-if="pending" @click="key = pending.build_id"
+          >查看已有任务 · {{ status(pending) }}</el-button
+        >
         <el-button
+          v-else
           type="primary"
           :loading="busy"
-          :disabled="!!stop || (target !== 'terms' && !data?.deepseek_ready)"
-          @click="target === 'terms' ? run() : dialog?.showModal()"
-          >{{
-            target === "terms" ? "本地提取" : "授权 DeepSeek 构建"
-          }}</el-button
+          :disabled="!!stop || !data || (startRemote && !data.deepseek_ready)"
+          @click="begin()"
         >
+          {{
+            startRemote
+              ? "授权并启动"
+              : mode === "guided"
+                ? "启动第一阶段"
+                : "本地提取"
+          }}
+        </el-button>
       </div>
+      <p class="warn" v-if="stop">{{ stop }}</p>
       <p
         v-if="target !== 'terms' && data?.deepseek_ready === false"
         role="alert"
       >
-        服务端 DeepSeek 配置不可用，请检查工作台启动账户和加密配置。
+        服务端 DeepSeek 加密配置不可用，外发阶段无法执行。
       </p>
       <dialog
         ref="dialog"
@@ -334,16 +484,22 @@ const warning = computed(() => {
           color: #233953;
         "
       >
-        <form @submit.prevent="authorize">
-          <h3>单次授权 · {{ names[target] }}</h3>
-          <p v-for="d in selected" :key="d.id">
-            {{ d.name }} · v{{ d.version }}
+        <form @submit.prevent="run">
+          <h3>
+            单次授权 · {{ submission?.steps.map((s) => names[s]).join(" → ") }}
+          </h3>
+          <p v-for="d in submission?.documents" :key="d.document_sha256">
+            {{
+              docs.find((x) => x.id === d.document_sha256)?.name ||
+              d.document_sha256
+            }}
+            · v{{ d.version }}
           </p>
           <p>
             将向 api.deepseek.com 的 deepseek-v4-pro
             发送已放行内容，可能产生费用。CQ 取最多 10
-            个双放行片段（优先术语），结构建模使用放行术语和问题，实例抽取使用所选单元原文。最多
-            12 次请求，无重试。
+            个双放行片段（优先术语），结构建模使用放行术语和问题，实例抽取使用所选单元原文。仅执行标题所列阶段，整项构建累计最多
+            12 次请求，不自动重试。
           </p>
           <p>新任务仅自动核验可唯一定位的定义题。未覆盖的问题会阻断导出。</p>
           <el-button @click="dialog?.close()">取消</el-button
@@ -363,6 +519,7 @@ const warning = computed(() => {
             :key="b.build_id"
             :value="b.build_id"
             :label="
+              (b.mode ? modes[b.mode][0] + ' · ' + status(b) + ' · ' : '') +
               names[b.request.target] +
               ' · ' +
               b.build_id.slice(0, 10) +
@@ -374,17 +531,21 @@ const warning = computed(() => {
           ><el-tag>{{
             current.error === "validation unverified"
               ? "未验证"
-              : states[current.status]
+              : status(current)
           }}</el-tag
           ><span>阶段执行 {{ current.attempt }} 次</span
           ><span class="grow" /><el-button
             v-if="['failed', 'waiting'].includes(current.status)"
-            :disabled="
-              !current.compatible || !data?.handlers.includes(current.stage)
-            "
+            :disabled="cannotResume(current)"
             :loading="busy"
-            @click="run(true)"
-            >恢复构建</el-button
+            @click="begin(current)"
+            >{{
+              current.status === "failed"
+                ? "重试 · " + names[current.stage]
+                : current.mode
+                  ? "确认继续 · " + names[current.stage]
+                  : "恢复构建"
+            }}</el-button
           ></template
         >
       </div>
@@ -405,10 +566,21 @@ const warning = computed(() => {
           >
         </p>
         <div class="tools">
-          <b>{{ names[current.stage] }}</b><el-progress
-            class="grow"
-            :percentage="current.percent"
-          />
+          <small
+            v-for="s in pipeline(current.request.target)"
+            :key="s"
+            :class="{
+              pass: current.completed.includes(s),
+              warn: s === current.stage && !current.completed.includes(s),
+            }"
+            >{{
+              current.completed.includes(s)
+                ? "✓ "
+                : s === current.stage
+                  ? "▶ "
+                  : ""
+            }}{{ names[s] }}</small
+          ><el-progress class="grow" :percentage="current.percent" />
         </div>
         <p class="notice" v-if="warning">{{ warning }}</p>
         <Results
@@ -423,6 +595,31 @@ const warning = computed(() => {
   </div>
 </template>
 <style scoped>
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.modes button {
+  background: white;
+  border: 1px solid #d7e1ed;
+  border-radius: 9px;
+  text-align: left;
+  padding: 13px;
+  cursor: pointer;
+  font: inherit;
+  color: #233953;
+}
+.modes button[aria-pressed="true"] {
+  background: #eff6ff;
+  border-color: #2864ff;
+  color: #1650bf;
+}
+.modes small {
+  display: block;
+  margin-top: 5px;
+}
 .history {
   margin-top: 14px;
 }
@@ -499,7 +696,7 @@ small,
   color: #087962;
 }
 .action {
-  padding-top: 4px;
+  padding-top: 14px;
 }
 .history p {
   word-break: break-word;

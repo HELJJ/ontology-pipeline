@@ -157,6 +157,8 @@ def assemble(context: Context, parts: tuple[Excerpt, ...], response: Response):
 
 
 class CQHandler:
+    models = MODELS
+
     def __init__(
         self,
         client: LLMClient | None,
@@ -180,7 +182,9 @@ class CQHandler:
         parts = select(context, self.scope, self.retriever)
         progress(15)
         prompt = build_prompt(self.scope, parts)
-        digest = fingerprint([prompt, [p.citation.model_dump() for p in parts], MODELS])
+        digest = fingerprint(
+            [prompt, [p.citation.model_dump() for p in parts], self.models]
+        )
         path = self.directory / context.build_id / "cq.json"
         if path.exists():
             draft = Draft.model_validate_json(path.read_bytes())
@@ -189,7 +193,7 @@ class CQHandler:
                 or draft.sources != tuple(p.citation for p in parts)
                 or draft.topic != self.scope.topic
                 or not draft.calls
-                or draft.calls != MODELS[: len(draft.calls)]
+                or draft.calls != self.models[: len(draft.calls)]
                 or draft.model != draft.calls[-1]
             ):
                 raise ValueError("CQ scope changed for build")

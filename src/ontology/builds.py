@@ -26,6 +26,7 @@ from .contracts import (
 from .release import read_release, require
 
 OUTPUT = TypeAdapter(Output)
+Mode = Literal["full", "guided", "module"]
 
 
 class Status(Record):
@@ -39,6 +40,8 @@ class Status(Record):
     attempt: NonNegativeInt = 0
     error: str | None = None
     updated_at: datetime
+    mode: Mode | None = None
+    operation: str | None = None
 
 
 class Snapshot(Record):
@@ -115,7 +118,9 @@ class Builds:
                 for row in db.execute("SELECT snapshot FROM builds ORDER BY rowid DESC")
             )
 
-    def submit(self, request: Request) -> Status:
+    def submit(
+        self, request: Request, *, mode=None, operation=None, expected_id=None
+    ) -> Status:
         request = Request.model_validate_json(request.model_dump_json())
         request = request.model_copy(
             update={
@@ -125,6 +130,7 @@ class Builds:
             }
         )
         key = identity(request, read_release(self.ledger, request))
+        require(expected_id is None or key == expected_id, "release changed")
         state = Status(
             schema_version="1.0",
             build_id=key,
@@ -132,6 +138,8 @@ class Builds:
             status="queued",
             stage=request.stages[0],
             updated_at=now(),
+            mode=mode,
+            operation=operation,
         )
         with self._write() as db:
             db.execute(
@@ -179,12 +187,40 @@ class Builds:
             raise RuntimeError("attempt not running")
         return self._change(key, snap.owner, status="failed", error="interrupted")
 
+    def transition_plan(self, key, attempt, *, interrupted=False):
+        """Persist a user-confirmed transition before returning from the API."""
+        with self._write() as db:
+            snap = self._read(db, key)
+            state = snap.state
+            require(
+                state.mode
+                and not snap.owner
+                and state.attempt == attempt
+                and state.status
+                in (("queued",) if interrupted else ("waiting", "failed")),
+                "not resumable",
+            )
+            changed = state.model_copy(
+                update={
+                    "status": "failed" if interrupted else "queued",
+                    "error": "interrupted" if interrupted else None,
+                    "updated_at": now(),
+                }
+            )
+            db.execute(
+                "UPDATE builds SET snapshot=? WHERE id=?",
+                (Snapshot(state=changed, outputs=snap.outputs).model_dump_json(), key),
+            )
+            return changed
+
     def run(self, key: str, handlers: Mapping[Stage, Handler]) -> Status:
         while True:
             with closing(sqlite3.connect(self.path)) as db:
                 snap = self._read(db, key)
             state = snap.state
             if snap.owner or state.status in ("succeeded", "invalid"):
+                return state
+            if state.mode and state.status != "queued":
                 return state
             stages, index = state.request.stages, len(snap.outputs)
             stage = stages[index]
@@ -257,11 +293,18 @@ class Builds:
             )
             invalid = verdict in ("unverified", "failed")
             last = index + 1 == len(stages)
+            pause = state.mode == "guided" and not last and not invalid
             state = self._change(
                 key,
                 token,
                 output=output,
-                status="invalid" if invalid else "succeeded" if last else "queued",
+                status="invalid"
+                if invalid
+                else "succeeded"
+                if last
+                else "waiting"
+                if pause
+                else "queued",
                 stage=stage if last or invalid else stages[index + 1],
                 percent=(index + 1) * 100 // len(stages),
                 error="validation unverified"
@@ -270,5 +313,5 @@ class Builds:
                 if invalid
                 else None,
             )
-            if invalid or last:
+            if invalid or last or pause:
                 return state
