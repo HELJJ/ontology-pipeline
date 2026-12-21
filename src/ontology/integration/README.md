@@ -87,3 +87,13 @@ python -B -m pytest -q -rs (Get-ChildItem tests/test_ontology*.py).FullName test
 本体及 O0 离线协议 53 通过、7 个子测试通过、4 跳过。API 和契约 6 通过、2 跳过。前端 5 通过，构建有 PDF 分包大小提示。Chrome 使用随机回环端口，历史 CQ 7fb22275… 的两个来源框可见，页面标明实际查询 0 条、未验证。新建 CQ 等待配置，零调用。两项构建的三种文件均返回 409。7 个双放行单元命中 5 个块，回跳 v2 第 1 页块索引 8。待审样本不得构建，已批准 v2 没有术语放行。
 
 已检查三种 RDF 编解码和标准词汇图差异。尚缺真实 Terms、TBox、ABox 和通过 O6 的构建，另缺六份配对契约夹具。没有执行外发、代审或解析。待获得真实放行、模型授权及经确认的查询计划后，另验实际计费、图查询、无计划重验和错误阻断。可对已完成 O6 且等待导出的真实构建副本设置 O7_BUILD_ID、O7_BUILD_DB、O7_LEDGER 后运行 tests/test_ontology_export.py 的 test_committed_validation，检查无计划拦截、三格式回读、无验收拒绝与文件损坏。正式下载另需有效业务验收记录。
+
+## 单次、单文档抽取与逐题核查
+
+入口在 `integration/single.py`，只供受信任的本地宿主显式调用。没有 HTTP 授权入口、常驻轮询或自动续跑。本次只核对《矿用炮孔钻机》原件 c4d032c8…、结果 ed15c425…，当前工作台没有该版本的批准记录。M7 为 WARNING，术语 9、RAG 114、CQ 82 为机器质检计数。禁止从这些计数推定允许外发。
+
+1. 从当前工作台查询活动结果和人工批准版本，构造精确 Revision。用 `single.released(ledger, revision)` 重查原件、归档、审批链和各用途。ledger 只读指向当前权威账本，不能用未同步的旧副本判断撤回。复测待审与撤回只在隔离副本进行。
+2. 从放行原文选必要的 CQ Scope 和实例抽取单元 ID。只选本次允许的文字，不得包含图片、原件、文件路径或其他文档。主题须见于放行文字，片段同时核对 RAG、CQ、文本和原文。O2 本地读取全部术语，O3 使用本地 BM25，O4 只读同构建术语和问题，O5 限定明确选择的 CQ 原文单元和衍生词汇关系。标准中没有明确个体时应报告缺少实例，不得补造。
+3. 仅在本次批准范围内显式调用 `single.extract_once(root, ledger, revision, scope, source_ids, grant=grant, client_factory=...)`。root 为全新私有目录。grant 为本次授权唯一的私有 .active 路径，另存同名 .consumed，保留后者，禁止换路径复用授权。两个文件仅存构建 ID。撤回时移除 .active，后续尝试将被拒绝，已发出的请求无法追回。客户端工厂仅在放行核准后执行，须返回 O0 LLMClient，端点固定 AISJ，自带中等思考配置。每次调用前核对当前放行、逐字提示、阶段与领取次数，计数时再次核对活动标记。预算是 O3 主备各一次、O4 一次及每个 O5 批次一次。计数代表发起尝试，不等同于账单。返回构建状态和分阶段模型计数，结束即失效。
+4. 四阶段提交后在同一构建等待验证，后续均离线。用 `Builds(root / "builds.sqlite", ledger)` 打开，`integration.plans.worksheet(jobs, key)` 枚举全部 CQ、引用单元和候选模式。逐题核对原文及图谱后填写 Decision，给出选择依据。定义可查有覆盖声明的类定义，具体实例或关系查 ABox。候选不自动确认，未能确定查询的题保留 query=None 和原因。用工作表的 build_id 与 graph_digest 构造 Plan，调用 `integration.plans.finish(jobs, plan)`。缺题、重复、跨构建或图摘要变化均拒绝。计划在运行前写入私有 plans 目录。验证报告逐题保存实际查询、匹配三元组及证据，仅接受与问题有共同引用的断言。已查无证据记 missing_evidence，未执行记 unverified 并阻断导出。
+5. O7 只在 O6 通过后暂存并复验，业务验收仍独立。对导出后的真实副本检验三种文件内容和损坏时的拒绝，不在正式目录做破坏性检查。无业务验收不得下载。

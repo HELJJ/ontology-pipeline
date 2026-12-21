@@ -124,6 +124,8 @@ def test_assembly(qa):
 
 
 def test_denied_attempt(qa, tmp_path):
+    from src.ontology.integration.single import matches_prompt
+
     ctx, scope, jobs = qa
     decisions, calls = [], []
 
@@ -131,6 +133,10 @@ def test_denied_attempt(qa, tmp_path):
         assert context == ctx
         assert scope.cleared[0].text in prompt
         assert all(m.unit.text not in prompt for m in context.materials)
+        assert matches_prompt(jobs, context, prompt, scope, frozenset())
+        assert not matches_prompt(
+            jobs, context, prompt + ctx.materials[0].unit.text, scope, frozenset()
+        )
         decisions.append(context.build_id)
         return False
 
@@ -155,6 +161,31 @@ def test_denied_attempt(qa, tmp_path):
     assert decisions == [ctx.build_id] and not calls
     assert not jobs.results(ctx.build_id)
     assert not (tmp_path / ctx.build_id / "cq.json").exists()
+
+
+def test_scope_and_withdrawal(qa, tmp_path):
+    from src.ontology.integration.single import check_scope, grant_active
+
+    ctx, scope, jobs = qa
+    key = ctx.build_id
+    scoped = scope.model_copy(update={"topic": REAL.anchor})
+    ids = frozenset([scope.cleared[0].citation.unit_id])
+    check_scope(ctx.materials, scoped, ids)
+    with pytest.raises(PermissionError):
+        check_scope(ctx.materials, scoped, frozenset([REV.document_sha256]))
+    marker = tmp_path / "offline.active"
+    assert not grant_active(marker, key)
+    marker.write_text(key, encoding="ascii")
+    assert not grant_active(marker, key)
+    marker.with_suffix(".consumed").write_text(key, encoding="ascii")
+    assert grant_active(marker, key)
+    assert not grant_active(marker, ctx.request.config_digest)
+    marker.unlink()
+    assert not grant_active(marker, key)
+    with closing(sqlite3.connect(jobs.ledger)) as db, db:
+        db.execute("DELETE FROM active_results")
+    with pytest.raises(PermissionError):
+        jobs.materials(key)
 
 
 def test_real_replay(qa, tmp_path):

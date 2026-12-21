@@ -158,7 +158,7 @@ def test_interrupted(tmp_path, ledger_path):
 def test_denied_prompt(tmp_path, ledger_path, monkeypatch):
     cq = pytest.importorskip("src.ontology.cq")
     pytest.importorskip("src.ontology.terms.rag")
-    from src.common.llm_client import LLMClient
+    from src.common.llm_client import MODELS, LLMClient
     from src.ontology.contracts import STAGES, Request
     from src.ontology.integration import Policy, workbench_factory
     from src.ontology.release import fingerprint, read_release
@@ -178,6 +178,9 @@ def test_denied_prompt(tmp_path, ledger_path, monkeypatch):
     checked = []
 
     def deny(context, prompt):
+        for model in MODELS:
+            with pytest.raises(PermissionError, match="no permission"):
+                service.record(context.build_id, model)
         checked.append(context.stage)
         return False
 
@@ -199,6 +202,9 @@ def test_denied_prompt(tmp_path, ledger_path, monkeypatch):
         settle(service)
         assert checked == ["cq"]
         assert service.jobs.status(key).error == "PermissionError"
+        for model in MODELS:
+            with pytest.raises(PermissionError, match="no permission"):
+                service.record(key, model)
         assert service.calls(key) == []
     finally:
         service.close()
@@ -211,6 +217,7 @@ def test_offline_cq_report(tmp_path, ledger_path):
     pytest.importorskip("src.ontology.cq")
     from src.ontology.builds import OUTPUT, Builds
     from src.ontology.integration import acceptance_digest, workbench_factory
+    from src.ontology.integration.plans import Decision, check_decisions, worksheet
     from src.ontology.validation import _answer
 
     source = Path(source)
@@ -223,6 +230,17 @@ def test_offline_cq_report(tmp_path, ledger_path):
     key = state.build_id
     saved = OUTPUT.validate_json((source / key / "questions.json").read_bytes())
     assert state.status == "succeeded" and original.results(key) == (saved,)
+    sheet = worksheet(original, key)
+    assert sheet["graph_digest"] is None
+    assert [row["cq_id"] for row in sheet["questions"]] == [q.id for q in saved.items]
+    assert all(not row["candidates"] for row in sheet["questions"])
+    unresolved = tuple(
+        Decision(cq_id=q.id, query=None, reason="no_graph") for q in saved.items
+    )
+    assert not check_decisions(sheet, unresolved)
+    for missing_or_duplicate in ((), unresolved + unresolved):
+        with pytest.raises(PermissionError, match="incomplete CQ decisions"):
+            check_decisions(sheet, missing_or_duplicate)
     folder = root / "drafts" / key
     folder.mkdir(parents=True)
     copyfile(source / key / "cq.json", folder / "cq.json")

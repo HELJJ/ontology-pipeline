@@ -12,7 +12,7 @@ from hashlib import sha256
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from threading import RLock
+from threading import RLock, local
 
 from src.common.llm_client import MODELS, LLMClient
 
@@ -30,6 +30,8 @@ class Policy:
     permit: Callable[[Context, str], bool]
     max_calls: int
     client: LLMClient | None = None
+    instance_sources: frozenset[str] | None = None
+    active: Callable[[], bool] | None = None
 
     def __post_init__(self):
         if not self.revision.strip() or not callable(self.permit):
@@ -43,6 +45,10 @@ class Policy:
         )
         if self.client is not None and not isinstance(self.client, LLMClient):
             raise TypeError("expected O0 client")
+        if self.instance_sources is not None and not isinstance(
+            self.instance_sources, frozenset
+        ):
+            raise TypeError("expected frozen O5 source IDs")
 
 
 def acceptance_digest(key, outputs):
@@ -108,6 +114,10 @@ def config(policy, revision):
                 policy.revision,
                 policy.scope.model_dump(mode="json"),
                 policy.max_calls,
+                policy.active is not None,
+                sorted(policy.instance_sources)
+                if policy.instance_sources is not None
+                else None,
                 policy.client.model_dump(mode="json", include={"timeout", "max_tokens"})
                 if policy.client is not None
                 else None,
@@ -130,6 +140,7 @@ class Workbench:
     ):
         root.mkdir(parents=True, exist_ok=True)
         self.root, self.policy = root, policy
+        self.pending_call = local()
         self.jobs = Builds(root / "builds.sqlite", ledger)
         if accept is not None and not callable(accept):
             raise TypeError("expected acceptance callback")
@@ -190,6 +201,8 @@ class Workbench:
                 **options,
             )
             for stage in ("tbox", "abox"):
+                if stage == "abox":
+                    options["source_ids"] = self.policy.instance_sources
                 handlers[stage] = self.modules[stage].make_handler(
                     self.jobs.ledger, **options
                 )
@@ -202,13 +215,23 @@ class Workbench:
         return handlers
 
     def authorize(self, ctx, prompt):
+        self.pending_call.ticket = None
         self.jobs.materials(ctx.build_id)
-        return (
+        state = self.jobs.status(ctx.build_id)
+        allowed = (
             self.policy is not None
+            and state.status == "running"
+            and state.stage == ctx.stage
+            and ctx.stage in ("cq", "tbox", "abox")
+            and state.request == ctx.request
+            and state.request.config_digest == self.digest
             and self.policy.permit(ctx, prompt) is True
             and self.policy.client is not None
             and self.policy.max_calls > 0
         )
+        if allowed:
+            self.pending_call.ticket = (ctx.build_id, ctx.stage, state.attempt)
+        return allowed
 
     def calls(self, key):
         with closing(sqlite3.connect(self.jobs.path)) as db:
@@ -221,16 +244,21 @@ class Workbench:
             ]
 
     def record(self, key, model):
+        ticket = getattr(self.pending_call, "ticket", None)
+        self.pending_call.ticket = None
         self.jobs.materials(key)
-        state = self.jobs.status(key)
-        require(
-            self.policy
-            and state.status == "running"
-            and state.request.config_digest == self.digest,
-            "no permission",
-        )
         with closing(sqlite3.connect(self.jobs.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            state = self.jobs.status(key)
+            require(
+                self.policy
+                and state.status == "running"
+                and state.request.config_digest == self.digest
+                and ticket == (key, state.stage, state.attempt)
+                and (self.policy.active is None or self.policy.active() is True)
+                and model in (MODELS if state.stage == "cq" else MODELS[:1]),
+                "no permission",
+            )
             n = db.execute(
                 "SELECT count(*) FROM calls WHERE build_id=?", (key,)
             ).fetchone()[0]

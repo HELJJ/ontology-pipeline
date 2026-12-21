@@ -18,7 +18,7 @@ from ..contracts import (
     Validation,
 )
 from ..release import fingerprint, read_release, require
-from .graph import ALT, COVER, DATA, LABEL, OBJ, TYPE, inspect_graph
+from .graph import ALT, CLASS, COVER, DATA, DEF, LABEL, OBJ, TYPE, inspect_graph
 
 VERSION = "o6-1.0"
 STATES = ("unverified", "missing_evidence", "answered")
@@ -57,11 +57,15 @@ def audit_questions(
 
 
 class Query(Record):
-    """An approved mapping to one explicit ABox triple pattern."""
+    """A reviewed ABox pattern or exact TBox definition lookup."""
 
     cq_id: Text
-    predicate: str = Field(pattern=r"^(rdf:type|urn:o4:property:[a-f0-9]{64})$")
-    subject: str | None = Field(default=None, pattern=r"^urn:o5:instance:[a-f0-9]{64}$")
+    predicate: str = Field(
+        pattern=r"^(rdf:type|skos:definition|urn:o4:property:[a-f0-9]{64})$"
+    )
+    subject: str | None = Field(
+        default=None, pattern=r"^urn:(o5:instance|o4:class):[a-f0-9]{64}$"
+    )
     object: Text | None = Field(default=None, max_length=4096)
 
 
@@ -80,6 +84,24 @@ def _answer(q, plan, schema, abox):
         return "unverified", "no_plan", ()
     if schema is None:
         return "unverified", "invalid_graph", ()
+    if plan.predicate == DEF:
+        if (
+            not plan.subject
+            or CLASS not in schema.values(plan.subject, TYPE)
+            or q.id not in schema.values(plan.subject, COVER)
+        ):
+            return "unverified", "unmapped_pattern", ()
+        hits = tuple(
+            row
+            for row in schema.values(plan.subject, DEF).values()
+            if (plan.object is None or row.object == plan.object)
+            and set(q.evidence).intersection(row.evidence)
+        )
+        if not hits:
+            return "missing_evidence", "no_explicit_match", ()
+        return "answered", "explicit_match", hits
+    if plan.subject and not plan.subject.startswith("urn:o5:instance:"):
+        return "unverified", "expected_instance", ()
     node = plan.object if plan.predicate == TYPE else plan.predicate
     if q.id not in schema.values(node, COVER):
         return "unverified", "unmapped_pattern", ()
@@ -89,7 +111,11 @@ def _answer(q, plan, schema, abox):
         schema.values(node, TYPE)
     ):
         return "unverified", "expected_property", ()
-    hits = _select(abox.items, plan)
+    hits = tuple(
+        row
+        for row in _select(abox.items, plan)
+        if set(q.evidence).intersection(row.evidence)
+    )
     if not hits:
         return "missing_evidence", "no_explicit_match", ()
     return "answered", "explicit_match", hits
@@ -181,6 +207,7 @@ def _report(ctx, plans, progress):
             status=state,
             reason=reason,
             query=plan.model_dump() if plan else None,
+            answers=[[row.subject, row.predicate, row.object] for row in hits],
         )
     totals = Counter(i.severity for i in findings)
     checks = (

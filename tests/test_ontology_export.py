@@ -35,6 +35,8 @@ def test_rdf_codec(fmt):
     }
     encoded = serialize(sorted(triples, key=str), format=fmt)
     _roundtrip(encoded, fmt, triples)
+    with pytest.raises((ValueError, SyntaxError)):
+        _roundtrip(encoded[: len(encoded) // 2], fmt, triples)
     with pytest.raises(ValueError, match="graph mismatch"):
         _roundtrip(encoded, fmt, set())
 
@@ -167,6 +169,8 @@ def test_committed_validation(tmp_path):
 
 
 def test_pending_export(tmp_path, monkeypatch):
+    from src.ontology.integration.single import extract_once
+
     if not (root := os.getenv("RAG_TRIAL_ROOT")):
         pytest.skip("set RAG_TRIAL_ROOT to trial_ad209/recheck")
     monkeypatch.syspath_prepend(
@@ -198,3 +202,16 @@ def test_pending_export(tmp_path, monkeypatch):
     with pytest.raises(PermissionError, match="inactive or unreviewed result"):
         jobs.submit(request)
     assert not jobs.list_status()
+    grant = tmp_path / "one.active"
+    with pytest.raises(PermissionError, match="inactive or unreviewed result"):
+        extract_once(
+            tmp_path / "single",
+            db,
+            revision,
+            None,
+            frozenset(),
+            grant=grant,
+            client_factory=lambda: pytest.fail("attempted to load credentials"),
+        )
+    assert not (tmp_path / "single").exists()
+    assert not grant.exists() and not grant.with_suffix(".consumed").exists()

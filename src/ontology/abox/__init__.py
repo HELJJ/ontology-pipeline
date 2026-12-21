@@ -90,6 +90,14 @@ def _batches(materials):
         yield batch
 
 
+def batch_prompt(vocab, batch):
+    return _PROMPT + json.dumps(
+        {**vocab.prompt, "units": [m.unit.source_text for m in batch]},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
 def make_handler(
     ledger: Path,
     *,
@@ -97,6 +105,7 @@ def make_handler(
     record_call: Callable[[str, str], None],
     model: str = MODELS[0],
     client: LLMClient | None = None,
+    source_ids: frozenset[str] | None = None,
 ) -> Handler:
     """Use an explicitly selected fallback model under a new config_digest."""
     if model not in MODELS:
@@ -115,15 +124,17 @@ def make_handler(
                 raise PermissionError("changed O5 release")
 
         verify()
-        batches = list(_batches(context.materials))
+        batches = list(
+            _batches(
+                m
+                for m in context.materials
+                if source_ids is None or m.unit_id in source_ids
+            )
+        )
         rows = []
         progress(1)
         for n, batch in enumerate(batches, 1):
-            prompt = _PROMPT + json.dumps(
-                {**vocab.prompt, "units": [m.unit.source_text for m in batch]},
-                ensure_ascii=False,
-                separators=(",", ":"),
-            )
+            prompt = batch_prompt(vocab, batch)
             key = context.build_id, model, n, fingerprint(prompt)
             if key not in cache:
                 if authorize(context, prompt) is not True:

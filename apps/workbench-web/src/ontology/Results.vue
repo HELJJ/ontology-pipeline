@@ -162,6 +162,7 @@ const categories: Record<string, string> = {
   no_explicit_match: "缺少匹配断言",
   unmapped_pattern: "查询未关联问题",
   expected_class: "需要类",
+  expected_instance: "需要实例",
   expected_property: "需要属性",
   cq: "能力问题",
   unverified: "未验证",
@@ -180,6 +181,20 @@ function finding(message: string) {
     );
   } catch {
     return message;
+  }
+}
+function answers(message: string): string[] {
+  try {
+    const result = JSON.parse(message);
+    if (result.status !== "answered" || !Array.isArray(result.answers))
+      return [];
+    return result.answers.map(([s, p, o]: string[]) =>
+      [label(s), p === "skos:definition" ? "定义" : label(p), label(o)].join(
+        " · ",
+      ),
+    );
+  } catch {
+    return [];
   }
 }
 async function download(name: string) {
@@ -378,6 +393,9 @@ async function download(name: string) {
                 {{
                   output("cq")?.items.find((q) => q.id === r.target)?.question
                 }}
+              </p>
+              <p v-for="answer in answers(r.message)" :key="answer">
+                {{ answer }}
               </p>
               <details>
                 <summary>检查详情</summary>
