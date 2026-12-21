@@ -40,6 +40,7 @@ from models import (
     Transition,
 )
 from samples import load
+from ontology_api import router as ontology_router, Workbench
 from reading import Reading, illustration, raster, reading
 
 
@@ -72,12 +73,16 @@ async def lifespan(app):
     state.tasks = ParseScheduler(
         state.ledger, state.storage, state.assets, state.engine
     )
+    state.ontology = getattr(state, "ontology_factory", Workbench)(
+        state.storage / "ontology", path
+    )
     state.tasks.on_publish = state.preparation.wake.set
     try:
         state.preparation.start()
         state.tasks.recover()
         yield
     finally:
+        state.ontology.close()
         state.tasks.close()
         state.preparation.close()
 
@@ -285,6 +290,7 @@ def job(document_id: str, job_id: str):
 
 app.include_router(api)
 app.include_router(upload_router)
+app.include_router(ontology_router)
 
 if __name__ == "__main__":
     Path("openapi.json").write_text(

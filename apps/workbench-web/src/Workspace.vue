@@ -5,7 +5,10 @@ import { read, root, reviews, gates, type API, type Focus } from "./contract";
 import { fresh, purposes, writable } from "./workbench";
 import Viewer from "./Viewer.vue";
 import Editor from "./Editor.vue";
-const path = "/" + useRoute().params.id;
+const route = useRoute();
+const path = "/" + route.params.id;
+const evidence = route.query;
+
 const doc = shallowRef<API["Summary"]>();
 const page = shallowRef<API["Page"]>();
 const issues = shallowRef<API["Issue"][]>([]);
@@ -46,6 +49,9 @@ async function load(target: Focus) {
   ]);
   const latest = await read<API["Summary"]>(path);
   if (
+    (evidence.result &&
+      (evidence.result !== summary.result_sha256 ||
+        evidence.version !== String(summary.version))) ||
     p.version !== summary.version ||
     latest.version !== summary.version ||
     latest.gate_version !== summary.gate_version ||
@@ -86,7 +92,10 @@ function select(f: Focus) {
   if (page.value?.physical_page === f.page) selected.value = f.blockId;
   else void reload(f);
 }
-void reload();
+void reload({
+  page: Number(evidence.page) || 1,
+  blockId: typeof evidence.block === "string" ? evidence.block : null,
+});
 
 async function track(initial: API["Job"]) {
   job.value = initial;
@@ -204,6 +213,11 @@ async function submit(
     <template v-if="doc && page">
       <section class="panel bar">
         <router-link to="/review">‹ 返回队列</router-link>
+        <router-link
+          v-if="doc.review === 'approved'"
+          :to="{ path: '/ontology', query: { doc: doc.id } }"
+          >发起本体构建</router-link
+        >
         <strong :title="doc.name">{{ doc.name }}</strong>
         <el-pagination
           layout="prev, pager, next"
