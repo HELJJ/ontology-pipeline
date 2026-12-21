@@ -5,13 +5,11 @@ import {
   api,
   base,
   names,
-  concepts,
   citeKey,
   type Build,
   type Report,
   type Cite,
   type Stage,
-  type Row,
 } from "./model";
 const props = defineProps<{ build: Build; rag: boolean; retrieval: boolean }>();
 const url = base + "/" + props.build.build_id;
@@ -111,40 +109,18 @@ const label = (id: string) =>
   labels.value.get(id) ??
   (Object.hasOwn(terms, id) ? terms[id] : undefined) ??
   (id.startsWith("urn:") ? id.slice(0, 26) + "…" : id);
-function node(id: string, r: Row) {
-  const refs = graph.value
-    .filter((x) => x.subject === id)
-    .flatMap((x) => x.evidence);
-  show(label(id), refs.length ? refs : r.evidence);
-}
 const active = computed(() =>
   output(tab.value === "tree" ? "tbox" : (tab.value as Stage)),
 );
-const tree = computed(() => concepts(output("tbox")?.items ?? []));
-const center = ref("");
-const subjects = computed(() => [
-  ...new Set(active.value?.items.map((r) => r.subject)),
-]);
 const rows = computed(
   () =>
     active.value?.items.filter(
       (r) =>
-        (!center.value ||
-          r.subject === center.value ||
-          r.object === center.value) &&
-        (!filter.value ||
-          [
-            r.label,
-            r.question,
-            r.message,
-            r.subject,
-            r.predicate,
-            r.object,
-          ].some(
-            (t) =>
-              t &&
-              (t.includes(filter.value) || label(t).includes(filter.value)),
-          )),
+        !filter.value ||
+        [r.label, r.question, r.message, r.subject, r.predicate, r.object].some(
+          (t) =>
+            t && (t.includes(filter.value) || label(t).includes(filter.value)),
+        ),
     ) ?? [],
 );
 const categories: Record<string, string> = {
@@ -224,12 +200,7 @@ async function download(name: string) {
 <template>
   <section>
     <p v-if="error" role="alert" class="block">{{ error }}</p>
-    <el-tabs
-      v-model="tab"
-      @tab-change="
-        filter = '';
-        center = '';
-      "
+    <el-tabs v-model="tab" @tab-change="filter = ''"
       ><el-tab-pane
         v-for="(title, k) in tabs"
         :key="k"
@@ -291,7 +262,7 @@ async function download(name: string) {
         :label="label"
         @trace="show"
       />
-      <template v-if="tab === 'search'">
+      <template v-else-if="tab === 'search'">
         <p v-if="!retrieval">本地检索处理器尚未安装。</p>
         <p v-else-if="build.request.target === 'terms'">
           独立术语任务不提供 CQ 检索。请发起能力问题构建。
@@ -332,18 +303,6 @@ async function download(name: string) {
           names[build.request.target]
         }}，已完成 {{ build.completed.length }} 个阶段。
       </p>
-      <template v-else-if="tab === 'tree'">
-        <p>概念列表 · 多父级仅展示首次遍历路径，点击查看来源。</p>
-        <button
-          class="entry"
-          v-for="n in tree"
-          :key="n.row.id"
-          :style="{ paddingLeft: 12 + n.depth * 24 + 'px' }"
-          @click="node(n.row.subject, n.row)"
-        >
-          {{ n.depth ? "└ " : "◇ " }}{{ label(n.row.subject) }}
-        </button>
-      </template>
       <template v-else>
         <el-input
           v-if="active.items.length > 5"
@@ -363,106 +322,68 @@ async function download(name: string) {
         <p v-if="tab === 'export' && report.reports.blocked" class="block">
           {{ report.reports.blocked }}
         </p>
-        <p v-if="tab === 'tbox' || tab === 'abox'">
-          {{ tab === "tbox" ? "类、属性与约束" : "实例与事实断言" }} ·
-          点击节点或关系查看证据
-          <el-select
-            v-model="center"
-            filterable
-            clearable
-            placeholder="聚焦节点及其相邻关系"
-            style="width: min(340px, 100%)"
-          >
-            <el-option
-              v-for="id in subjects"
-              :key="id"
-              :label="label(id)"
-              :value="id"
-            />
-          </el-select>
-        </p>
         <p v-if="!rows.length && active.items.length">没有匹配的结果。</p>
         <div v-for="r in rows" :key="r.id" class="result">
-          <div class="edge" v-if="tab === 'tbox' || tab === 'abox'">
-            <button :title="r.subject" @click="node(r.subject, r)">
-              {{ label(r.subject) }}
-            </button>
-            <button
-              class="arrow"
-              :title="r.predicate"
-              @click="show(label(r.predicate), r.evidence)"
-            >
-              {{ label(r.predicate) }} →
-            </button>
-            <button :title="r.object" @click="node(r.object, r)">
-              {{ label(r.object) }}
-            </button>
+          <div v-if="tab === 'terms'">
+            <b>{{ r.label }}</b>　{{
+              report.reports.terms?.items.find((i) => i.id === r.id)?.category
+            }}　{{ r.aliases.join(" / ") }}
+            <p>{{ r.definition }}</p>
           </div>
-          <template v-else>
-            <div v-if="tab === 'terms'">
-              <b>{{ r.label }}</b>　{{
-                report.reports.terms?.items.find((i) => i.id === r.id)
-                  ?.category
-              }}　{{ r.aliases.join(" / ") }}
-              <p>{{ r.definition }}</p>
-            </div>
-            <div v-if="tab === 'cq'">
-              <b>{{ r.question }}</b>
-              <p v-for="detail in report.reports.cq?.[r.id]">
-                {{ categories[detail.category] }} ·
-                {{ categories[detail.answer_type] }} · 原文锚点「{{
-                  detail.anchor
-                }}」
-              </p>
-              <p v-if="report.reports.diagnostic?.[r.id]">
-                原文定位 {{ report.reports.diagnostic[r.id].source_count }} 处 ·
-                {{
-                  report.reports.diagnostic[r.id].status === "missing_evidence"
-                    ? "证据缺失"
-                    : "尚无图谱，问题可回答性未验证"
-                }}
-              </p>
-              <small v-if="r.term_ids.length"
-                >关联术语 ·
-                {{
-                  r.term_ids
-                    .map(
-                      (id) =>
-                        output("terms")?.items.find((t) => t.id === id)
-                          ?.label ?? id,
-                    )
-                    .join("、")
-                }}</small
-              >
-            </div>
-            <div v-if="tab === 'validation'">
-              <b :class="r.severity === 'error' ? 'block' : ''"
-                >{{ categories[r.severity] }} · {{ finding(r.message) }}</b
-              >
-              <p v-if="output('cq')?.items.some((q) => q.id === r.target)">
-                {{
-                  output("cq")?.items.find((q) => q.id === r.target)?.question
-                }}
-              </p>
-              <p v-for="answer in answers(r.message)" :key="answer">
-                {{ answer }}
-              </p>
-              <details>
-                <summary>检查详情</summary>
-                {{ r.target }} · {{ r.message }}
-              </details>
-            </div>
-            <div v-if="tab === 'export'">
-              <el-button
-                :disabled="!!report.reports.blocked"
-                @click="download(r.id)"
-                >下载 {{ r.id }}</el-button
-              >　{{ r.size }} 字节 · SHA-256 {{ r.sha256 }}
-            </div>
-            <el-button link type="primary" @click="show(tabs[tab], r.evidence)"
-              >来源 {{ r.evidence.length }} ›</el-button
+          <div v-if="tab === 'cq'">
+            <b>{{ r.question }}</b>
+            <p v-for="detail in report.reports.cq?.[r.id]">
+              {{ categories[detail.category] }} ·
+              {{ categories[detail.answer_type] }} · 原文锚点「{{
+                detail.anchor
+              }}」
+            </p>
+            <p v-if="report.reports.diagnostic?.[r.id]">
+              原文定位 {{ report.reports.diagnostic[r.id].source_count }} 处 ·
+              {{
+                report.reports.diagnostic[r.id].status === "missing_evidence"
+                  ? "证据缺失"
+                  : "尚无图谱，问题可回答性未验证"
+              }}
+            </p>
+            <small v-if="r.term_ids.length"
+              >关联术语 ·
+              {{
+                r.term_ids
+                  .map(
+                    (id) =>
+                      output("terms")?.items.find((t) => t.id === id)?.label ??
+                      id,
+                  )
+                  .join("、")
+              }}</small
             >
-          </template>
+          </div>
+          <div v-if="tab === 'validation'">
+            <b :class="r.severity === 'error' ? 'block' : ''"
+              >{{ categories[r.severity] }} · {{ finding(r.message) }}</b
+            >
+            <p v-if="output('cq')?.items.some((q) => q.id === r.target)">
+              {{ output("cq")?.items.find((q) => q.id === r.target)?.question }}
+            </p>
+            <p v-for="answer in answers(r.message)" :key="answer">
+              {{ answer }}
+            </p>
+            <details>
+              <summary>检查详情</summary>
+              {{ r.target }} · {{ r.message }}
+            </details>
+          </div>
+          <div v-if="tab === 'export'">
+            <el-button
+              :disabled="!!report.reports.blocked"
+              @click="download(r.id)"
+              >下载 {{ r.id }}</el-button
+            >　{{ r.size }} 字节 · SHA-256 {{ r.sha256 }}
+          </div>
+          <el-button link type="primary" @click="show(tabs[tab], r.evidence)"
+            >来源 {{ r.evidence.length }} ›</el-button
+          >
         </div>
       </template>
     </template>
@@ -502,8 +423,7 @@ async function download(name: string) {
 </template>
 <style scoped>
 form,
-.result,
-.edge {
+.result {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -515,31 +435,6 @@ form,
   line-height: 1.75;
   overflow-wrap: anywhere;
   border-bottom: 1px solid #e5eaf2;
-}
-.edge {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  width: 100%;
-}
-.edge button {
-  border: 1px solid #b9d3f7;
-  padding: 12px;
-  background: #edf5ff;
-  color: #225491;
-  border-radius: 8px;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.edge .arrow {
-  border: 0;
-  border-bottom: 2px solid #849fc6;
-  background: white;
-  border-radius: 0;
-}
-.edge button:last-child {
-  background: #ecfafa;
-  color: #08756e;
-  border-color: #abdbd6;
 }
 .source a {
   display: block;
