@@ -11,7 +11,16 @@ from typing import Literal
 from pydantic import Field
 
 from src.common.llm_client import MODELS, LLMClient, LLMError
-from src.ontology.contracts import CQ, Citation, Context, Questions, Record, Text
+from src.ontology.builds import Builds
+from src.ontology.contracts import (
+    CQ,
+    Citation,
+    Context,
+    Handler,
+    Questions,
+    Record,
+    Text,
+)
 from src.step1_ingest.path_b_rag import Retriever
 from src.step1_ingest.processing.quality_gate import fingerprint
 
@@ -130,15 +139,22 @@ def assemble(context: Context, parts: tuple[Excerpt, ...], response: Response):
 class CQHandler:
     def __init__(
         self,
-        client: LLMClient,
+        client: LLMClient | None,
         scope: Scope,
         directory: Path,
         retriever: Retriever | None = None,
+        *,
+        jobs: Builds | None = None,
+        authorize: Callable[[Context, str], bool] | None = None,
+        record_call: Callable[[str, str], None] | None = None,
     ):
         self.client = client
         self.scope = scope
         self.directory = directory
         self.retriever = retriever
+        self.jobs = jobs
+        self.authorize = authorize
+        self.record_call = record_call
 
     def __call__(self, context: Context, progress: Callable[[int], None]) -> Questions:
         parts = select(context, self.scope, self.retriever)
@@ -149,15 +165,20 @@ class CQHandler:
         path = self.directory / context.build_id / "cq.json"
         if path.exists():
             draft = Draft.model_validate_json(path.read_bytes())
-            if draft.scope_digest != digest or draft.sources != tuple(
-                p.citation for p in parts
+            if (
+                draft.scope_digest != digest
+                or draft.sources != tuple(p.citation for p in parts)
+                or draft.topic != self.scope.topic
+                or not draft.calls
+                or draft.calls != MODELS[: len(draft.calls)]
+                or draft.model != draft.calls[-1]
             ):
                 raise ValueError("CQ scope changed for build")
             output, details = assemble(context, parts, draft.response)
             if draft.details != {k: tuple(v) for k, v in details.items()}:
                 raise ValueError("inconsistent CQ metadata")
         else:
-            response, calls = self._generate(prompt)
+            response, calls = self._generate(context, prompt)
             output, details = assemble(context, parts, response)
             progress(80)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -179,11 +200,26 @@ class CQHandler:
         progress(99)
         return output
 
-    def _generate(self, prompt: str) -> tuple[Response, tuple[str, ...]]:
+    def _generate(
+        self, context: Context, prompt: str
+    ) -> tuple[Response, tuple[str, ...]]:
+        if self.jobs is None or self.authorize is None or self.record_call is None:
+            raise PermissionError("O3 requires release, authorization and accounting")
         calls = []
         for model in MODELS:
-            calls.append(model)
+            if self.authorize(context, prompt) is not True:
+                raise PermissionError("O3 external processing not authorized")
+            if self.client is None:
+                raise PermissionError("O3 replay only")
             client = self.client.model_copy(update={"model": model, "retries": 0})
+            rows = self.jobs.materials(context.build_id)
+            if (
+                self.jobs.status(context.build_id).request != context.request
+                or tuple(m for m in rows if "cq" in m.purposes) != context.materials
+            ):
+                raise PermissionError("changed O3 release")
+            self.record_call(context.build_id, model)
+            calls.append(model)
             try:
                 response = client.generate(prompt, Response)
             except LLMError as exc:
@@ -202,3 +238,30 @@ class CQHandler:
                 continue
             return response, tuple(calls)
         raise LLMError("missing model configuration")
+
+
+def make_handler(
+    jobs: Builds,
+    *,
+    scope: Scope,
+    directory: Path,
+    authorize: Callable[[Context, str], bool],
+    record_call: Callable[[str, str], None],
+    client: LLMClient | None = None,
+    retriever_factory: Callable[[Builds, Context], Retriever] | None = None,
+) -> Handler:
+    """Bind the retriever only after Builds.run supplies the current CQ context."""
+
+    def handler(context: Context, progress: Callable[[int], None]) -> Questions:
+        retriever = retriever_factory(jobs, context) if retriever_factory else None
+        return CQHandler(
+            client,
+            scope,
+            directory,
+            retriever,
+            jobs=jobs,
+            authorize=authorize,
+            record_call=record_call,
+        )(context, progress)
+
+    return handler

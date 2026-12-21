@@ -4,23 +4,25 @@ import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
 
+from src.ontology import abox, tbox, terms
 from src.ontology.builds import OUTPUT, Builds
 from src.ontology.contracts import Context, Request, Revision
 from src.ontology.cq import (
     Candidate,
-    CQHandler,
     Draft,
     Excerpt,
     Response,
     Scope,
     assemble,
+    make_handler,
     select,
 )
 from src.ontology.release import fingerprint, read_release
-from src.step1_ingest.path_b_rag import Hit, RagChunk, SectionChunker
+from src.ontology.terms.rag import CQIndex
 
 REV = Revision(
     document_sha256="7b181bb83664b2ca2617b1965267092e725b087881022718d5fa90f881370ec9",
@@ -43,7 +45,7 @@ def test_schema():
 
 
 @pytest.fixture
-def qa():
+def qa(tmp_path):
     if not (path := os.getenv("O1_QA_LEDGER")):
         pytest.skip("requires closed U7 QA ledger")
     req = Request(
@@ -52,7 +54,10 @@ def qa():
         target="cq",
         config_digest=fingerprint({}),
     )
-    rows = read_release(Path(path), req)
+    ledger = tmp_path / "qa.sqlite"
+    copyfile(path, ledger)
+    jobs = Builds(tmp_path / "jobs.sqlite", ledger)
+    rows = read_release(ledger, req)
     (m,) = (m for m in rows if m.unit_id.startswith("24a20388"))
     assert len(rows) == 7 and len(m.unit.sources) == 2
     scope = Scope(
@@ -66,33 +71,27 @@ def qa():
     )
     ctx = Context(
         schema_version="1.0",
-        build_id=fingerprint(req.model_dump()),
+        build_id=jobs.submit(req).build_id,
         stage="cq",
         request=req,
         materials=rows,
         previous=(),
     )
-    return ctx, scope
+    return ctx, scope, jobs
 
 
 def test_intersection(qa):
-    ctx, scope = qa
-    chunks = SectionChunker().chunk(ctx.rag_chunks(REV.document_sha256, RagChunk))
-    assert len(chunks) == 5
-
-    class Replay:
-        def retrieve(self, query, *, limit):
-            assert query == scope.topic and limit == scope.limit
-            return [Hit(chunk=chunk, score=1.0) for chunk in chunks]
-
-    assert select(ctx, scope, Replay()) == scope.cleared
+    ctx, scope, jobs = qa
+    index = CQIndex(jobs, ctx)
+    assert index.chunk_count == 5
+    assert select(ctx, scope, index) == scope.cleared
     # Revoking RAG on even a different unit must invalidate a whole hit.
     first, *rest = ctx.materials
     restricted = ctx.model_copy(
         update={"materials": (first.model_copy(update={"purposes": ("cq",)}), *rest)}
     )
     with pytest.raises(PermissionError):
-        select(restricted, scope, Replay())
+        select(restricted, scope, index)
     with pytest.raises(PermissionError):
         select(ctx.model_copy(update={"materials": (first,)}), scope, None)
     with pytest.raises(PermissionError):
@@ -110,7 +109,7 @@ def test_intersection(qa):
 
 
 def test_assembly(qa):
-    ctx, scope = qa
+    ctx, scope, _ = qa
     alternate = REAL.model_copy(update={"question": REAL.question[:-1] + "?"})
     out, details = assemble(ctx, scope.cleared, Response(questions=(REAL, alternate)))
     (item,) = out.items
@@ -124,29 +123,70 @@ def test_assembly(qa):
             )
 
 
-def test_real_replay(qa, tmp_path, monkeypatch):
-    from src.common.llm_client import MODELS, LLMClient
+def test_denied_attempt(qa, tmp_path):
+    ctx, scope, jobs = qa
+    decisions, calls = [], []
 
-    ctx, scope = qa
-    calls = []
-
-    def replay(self, prompt, schema):
-        calls.append(self.model)
+    def deny(context, prompt):
+        assert context == ctx
         assert scope.cleared[0].text in prompt
-        assert all(m.unit.text not in prompt for m in ctx.materials)
-        assert schema is Response
-        return Response(questions=(REAL,))
+        assert all(m.unit.text not in prompt for m in context.materials)
+        decisions.append(context.build_id)
+        return False
 
-    monkeypatch.setattr(LLMClient, "generate", replay)
-    handler = CQHandler(LLMClient.model_construct(), scope, tmp_path)
-    jobs = Builds(tmp_path / "jobs.sqlite", Path(os.environ["O1_QA_LEDGER"]))
-    key = jobs.submit(ctx.request).build_id
+    callbacks = {
+        "authorize": deny,
+        "record_call": lambda k, model: calls.append((k, model)),
+    }
+    handlers = {
+        "terms": terms.handle,
+        "cq": make_handler(
+            jobs,
+            scope=scope,
+            directory=tmp_path,
+            retriever_factory=CQIndex,
+            **callbacks,
+        ),
+        "tbox": tbox.make_handler(jobs.ledger, **callbacks),
+        "abox": abox.make_handler(jobs.ledger, **callbacks),
+    }
+    state = jobs.run(ctx.build_id, handlers)
+    assert state.status == "failed" and state.error == "PermissionError"
+    assert decisions == [ctx.build_id] and not calls
+    assert not jobs.results(ctx.build_id)
+    assert not (tmp_path / ctx.build_id / "cq.json").exists()
+
+
+def test_real_replay(qa, tmp_path):
+    if not (root := os.getenv("O3_QA_ROOT")):
+        pytest.skip(
+            "requires closed O3 QA v1 builds.sqlite, cq.json and questions.json"
+        )
+    _, scope, jobs = qa
+    source = Path(root)
+    archive = tmp_path / "archive.sqlite"
+    copyfile(source / "builds.sqlite", archive)
+    past = Builds(archive, jobs.ledger)
+    (state,) = past.list_status()
+    key = jobs.submit(state.request).build_id
+    assert key == state.build_id and state.status == "succeeded"
+    saved = OUTPUT.validate_json((source / key / "questions.json").read_bytes())
+    assert past.results(key) == (saved,)
+    folder = tmp_path / key
+    folder.mkdir()
+    copyfile(source / key / "cq.json", folder / "cq.json")
+    draft = Draft.model_validate_json((folder / "cq.json").read_bytes())
+    assert draft.response.questions == (REAL,)
+    handler = make_handler(
+        jobs,
+        scope=scope,
+        directory=tmp_path,
+        authorize=pytest.fail,
+        record_call=pytest.fail,
+    )
     assert jobs.run(key, {"cq": handler}).status == "succeeded"
-    (out,) = jobs.results(key)
-    draft = Draft.model_validate_json((tmp_path / key / "cq.json").read_bytes())
-    assert draft.details[out.items[0].id] == (0,)
-    assert handler(ctx.model_copy(update={"build_id": key}), lambda _: None) == out
-    assert calls == [MODELS[0]]
+    assert jobs.results(key) == (saved,)
+    assert draft.details[saved.items[0].id] == (0,)
 
 
 def test_pending_only(tmp_path, monkeypatch):

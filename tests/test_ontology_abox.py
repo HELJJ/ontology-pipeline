@@ -51,6 +51,15 @@ def test_type(kind, valid, invalid):
         _literal("xsd:" + kind, invalid)
 
 
+def test_o4_ranges():
+    from src.ontology.abox.compiler import XSD_RANGES
+    from src.ontology.tbox.compiler import Property
+
+    choices = Property.model_json_schema()["properties"]["datatype"]["anyOf"]
+    names = next(c["enum"] for c in choices if "enum" in c)
+    assert XSD_RANGES == {"xsd:" + name for name in names}
+
+
 def test_alignment_keys():
     assert _key("Ａ  １") == _key("A 1")
     assert _key("MW") != _key("mW")
@@ -107,9 +116,23 @@ def test_released_build(tmp_path):
     ):
         src.backup(dest)
     jobs = Builds(snapshot, Path(os.environ["O5_LEDGER"]))
-    tbox, abox = jobs.results(key)[2:4]
+    from src.ontology.abox import _inputs
+    from src.ontology.contracts import Context
+
+    results = jobs.results(key)
+    tbox, abox = results[2:4]
     assert (tbox.stage, abox.stage) == ("tbox", "abox")
-    vocab = Vocabulary(tbox)
+    vocab = _inputs(
+        Context(
+            schema_version="1.0",
+            build_id=key,
+            request=jobs.status(key).request,
+            stage="abox",
+            previous=results[:3],
+            materials=jobs.materials(key),
+        )
+    )
+    assert vocab.prompt == Vocabulary(tbox).prompt
     materials = {m.citation: m for m in jobs.materials(key)}
     types = {a.subject: a.object for a in abox.items if a.predicate == "rdf:type"}
     assert types and set(types.values()) <= set(vocab.classes)

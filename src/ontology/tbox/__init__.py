@@ -89,6 +89,7 @@ def make_handler(
     authorize: Callable[[Context, str], bool],
     record_call: Callable[[str, str], None],
     model: str = MODELS[0],
+    client: LLMClient | None = None,
 ) -> Handler:
     """authorize checks the exact prompt locally. record_call counts O0 attempts."""
     if model not in MODELS:
@@ -98,11 +99,15 @@ def make_handler(
     def handler(context: Context, progress: Callable[[int], None]) -> TBox:
         terms, questions, prompt = _inputs(context)
         progress(10)
-        if (
-            identity(context.request, context.materials) != context.build_id
-            or read_release(ledger, context.request) != context.materials
-        ):
-            raise PermissionError("changed release")
+
+        def verify():
+            if (
+                identity(context.request, context.materials) != context.build_id
+                or read_release(ledger, context.request) != context.materials
+            ):
+                raise PermissionError("changed release")
+
+        verify()
         key = (
             context.build_id,
             fingerprint(
@@ -116,9 +121,15 @@ def make_handler(
         if key not in cache:
             if authorize(context, prompt) is not True:
                 raise PermissionError("O4 external processing not authorized")
-            client = _client(model)
+            llm = (
+                client.model_copy(update={"model": model, "retries": 0})
+                if client is not None
+                else _client(model)
+            )
+            verify()
             record_call(context.build_id, model)
-            plan = client.generate(prompt, Proposal)
+            plan = llm.generate(prompt, Proposal)
+            verify()
             progress(75)
             cache[key] = compile_tbox(terms, questions, plan)
         progress(99)

@@ -10,6 +10,18 @@ from urllib.parse import urlsplit
 from src.ontology.contracts import ABox, Axiom, Material, Record, TBox
 from src.step1_ingest.processing.quality_gate import fingerprint
 
+XSD_RANGES = frozenset(
+    {
+        "xsd:string",
+        "xsd:integer",
+        "xsd:decimal",
+        "xsd:boolean",
+        "xsd:date",
+        "xsd:dateTime",
+        "xsd:anyURI",
+    }
+)
+
 
 class Mention(Record):
     name: str
@@ -126,18 +138,7 @@ class Vocabulary:
             domain, target = one(prop, "rdfs:domain"), one(prop, "rdfs:range")
             relation = kinds[prop] == "owl:ObjectProperty"
             if domain not in self.classes or not (
-                target in self.classes
-                if relation
-                else target
-                in {
-                    "xsd:string",
-                    "xsd:integer",
-                    "xsd:decimal",
-                    "xsd:boolean",
-                    "xsd:date",
-                    "xsd:dateTime",
-                    "xsd:anyURI",
-                }
+                target in self.classes if relation else target in XSD_RANGES
             ):
                 raise ValueError("invalid O4 signature")
             self.signature[prop] = domain, target, relation

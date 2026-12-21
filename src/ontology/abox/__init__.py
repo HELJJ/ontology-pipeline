@@ -44,7 +44,32 @@ def _inputs(context: Context):
                     or (step.stage != "tbox" and step.stage not in row.purposes)
                 ):
                     raise PermissionError("unreleased upstream citation")
-    return Vocabulary(context.previous[-1])
+    terms, questions, tbox = context.previous
+    by_term = {t.id: set(t.evidence) for t in terms.items}
+    by_cq = {q.id: set(q.evidence) for q in questions.items}
+    term_refs = set().union(*by_term.values())
+    linked_terms, covered = set(), set()
+    for axiom in tbox.items:
+        refs = set(axiom.evidence)
+        if axiom.predicate == "o4:sourceTerm":
+            if by_term.get(axiom.object) != refs:
+                raise PermissionError("O4 term evidence mismatch")
+            linked_terms.add(axiom.object)
+        elif axiom.predicate == "o4:coversCQ":
+            cq_refs = by_cq.get(axiom.object)
+            if (
+                not cq_refs
+                or not cq_refs <= refs
+                or not refs & term_refs
+                or not refs <= term_refs | cq_refs
+            ):
+                raise PermissionError("O4 CQ evidence mismatch")
+            covered.add(axiom.object)
+        elif not refs <= term_refs:
+            raise PermissionError("O4 structural evidence outside terms")
+    if linked_terms != by_term.keys() or covered != by_cq.keys():
+        raise ValueError("incomplete O4 term or CQ coverage")
+    return Vocabulary(tbox)
 
 
 def _batches(materials):
