@@ -101,26 +101,47 @@ export const stages = Object.keys(names) as Stage[];
 export function pipeline(target: Stage): Stage[] {
   return target === "cq" ? ["cq"] : stages.slice(0, stages.indexOf(target) + 1);
 }
+export function hasWaiver(d: Pick<Doc, "version" | "gate_version" | "result_sha256" | "waiver">) {
+  const w = d.waiver;
+  return Boolean(
+    w &&
+      d.version === d.gate_version &&
+      w.version === d.version &&
+      w.gate_version === d.gate_version &&
+      w.result_sha256 === d.result_sha256,
+  );
+}
+export function effectiveReleased(
+  d: Doc,
+  purpose: keyof API["Gate"],
+): string[] {
+  if (d.version !== d.gate_version) return [];
+  if (d.quality !== "FAILED" && d.gate[purpose].decision === "pass")
+    return d.gate[purpose].released;
+  if (hasWaiver(d) && d.waiver!.purposes.includes(purpose))
+    return d.waiver!.released[purpose] ?? [];
+  return [];
+}
 export function joint(d: Doc) {
-  const rag = new Set(d.gate.rag.released);
-  return d.gate.cq.released.filter((id) => rag.has(id)).length;
+  const rag = new Set(effectiveReleased(d, "rag"));
+  return effectiveReleased(d, "cq").filter((id) => rag.has(id)).length;
 }
 export function blocked(d: Doc) {
   if (d.review !== "approved") return "尚未批准";
   if (d.version !== d.gate_version) return "请重算质检";
-  if (d.quality === "FAILED") return "质检失败";
-  if (!d.gate.terms.released.length && !joint(d)) return "无可用单元";
+  if (d.quality === "FAILED" && !hasWaiver(d)) return "质检失败";
+  if (!effectiveReleased(d, "terms").length && !joint(d)) return "无可用单元";
   return "";
 }
 export function reason(docs: Doc[], stage: Stage) {
   if (!docs.length) return "请选择已批准的文档";
   for (const d of docs) {
     if (blocked(d)) return blocked(d);
-    if (stage === "terms" && !d.gate.terms.released.length)
+    if (stage === "terms" && !effectiveReleased(d, "terms").length)
       return "所选文档的术语用途未放行";
     if (stage === "cq" && !joint(d)) return "所选文档缺少 RAG 与 CQ 双放行单元";
   }
-  if (stage !== "cq" && !docs.some((d) => d.gate.terms.released.length))
+  if (stage !== "cq" && !docs.some((d) => effectiveReleased(d, "terms").length))
     return "缺少术语放行，请补充已放行术语的文档";
   if (stage !== "terms" && !docs.some(joint))
     return "缺少 RAG 与 CQ 双放行单元";

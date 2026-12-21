@@ -318,8 +318,17 @@ async function submit() {
         </template>
         <span v-else-if="prep?.status === 'ready'">M5–M7 已完成</span>
         <span v-if="!selected.active">仅预览 · 未启用</span>
-        <span v-if="selected.quality === 'FAILED'" class="block"
+        <span
+          v-if="selected.quality === 'FAILED' && !selected.waiver"
+          class="block"
           >质检失败，禁止发布</span
+        >
+        <el-tag
+          v-if="selected.waiver"
+          type="warning"
+          size="small"
+          :title="`${selected.waiver.actor}：${selected.waiver.reason}`"
+          >人工豁免放行（{{ selected.waiver.reason }}）</el-tag
         >
         <span v-if="!selected.gate">暂无门禁，禁止发布</span>
         <template v-else>

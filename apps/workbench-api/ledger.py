@@ -8,11 +8,24 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
+from models import (
+    Event,
+    Gate,
+    Issue,
+    Job,
+    Patch,
+    Revision,
+    RevokeWaiver,
+    Summary,
+    Transition,
+    Waiver,
+    WaiverCommand,
+)
 from pydantic import BaseModel
-
-from models import Event, Gate, Issue, Job, Patch, Revision, Summary, Transition
 from rebuild import normalize, rebuild
 from samples import quarantine, report_issues, sources
+
+from src.step1_ingest.processing.quality_gate import eligible_waiver_units
 
 
 class State(BaseModel):
@@ -162,6 +175,58 @@ class Ledger:
                 )
             ]
 
+    def _current_artifacts(self, db, sample, state):
+        s = state.summary
+        key = batch(sample)
+        events = [
+            json.loads(r[0])
+            for r in db.execute(
+                "SELECT event FROM events WHERE batch=? ORDER BY seq", (key,)
+            )
+        ]
+        patch_ver = max(
+            (e["version"] for e in events if e["action"] == "patch"), default=0
+        )
+        for e in reversed(events):
+            if e["version"] < patch_ver:
+                continue
+            if e["action"] != "recompute":
+                continue
+            row = db.execute(
+                "SELECT job, artifacts FROM jobs WHERE batch=? AND id=?",
+                (key, e["job_id"]),
+            ).fetchone()
+            if not row:
+                continue
+            meta = json.loads(row[0])
+            if meta["status"] == "succeeded" and row[1]:
+                data = json.loads(row[1])
+                if data.get("overlay", {}) == state.overlay:
+                    return data
+        if patch_ver or state.overlay:
+            raise HTTPException(422, "当前修订缺少重算产物，请先重算 M5–M7")
+        prep = db.execute(
+            "SELECT status, artifacts FROM preparations WHERE document_id=? AND result_sha256=?",
+            (s.id, s.result_sha256),
+        ).fetchone()
+        if prep and prep[0] == "ready" and prep[1]:
+            return json.loads(prep[1])
+        arch = db.execute(
+            "SELECT archive_path FROM candidates WHERE document_id=? AND result_sha256=?",
+            (s.id, s.result_sha256),
+        ).fetchone()
+        if arch:
+            root = Path(arch[0])
+            base = root.parent.parent / "v2"
+            report_path = base / "m7" / root.name / "quality_report.json"
+            units_path = base / "m6" / root.name / "semantic_units.json"
+            if report_path.is_file() and units_path.is_file():
+                return {
+                    "units": json.loads(units_path.read_bytes()),
+                    "report": json.loads(report_path.read_bytes()),
+                }
+        raise HTTPException(422, "缺少已核验的 M6/M7 产物，无法执行豁免放行")
+
     def submit(self, sample, command):
         with self.transaction() as db:
             state = self.state(sample, db)
@@ -174,9 +239,11 @@ class Ledger:
                 raise HTTPException(409, s.version)
             before = []
             job = None
+            now = datetime.now(timezone.utc)
             if isinstance(command, Patch):
                 action = "patch"
                 before = state.apply(sample, command)
+                s.waiver = None
                 s.version += 1
             elif isinstance(command, Transition):
                 action = "review"
@@ -190,6 +257,67 @@ class Ledger:
                 if command.review == "approved" and s.gate_version != s.version:
                     raise HTTPException(422, "当前修订尚未重算，请先完成 M5–M7")
                 s.review = command.review
+                if s.gate_version == s.version:
+                    s.gate_version += 1
+                s.version += 1
+                if (
+                    command.review == "approved"
+                    and s.waiver is not None
+                    and s.waiver.version == s.version - 1
+                    and s.waiver.gate_version == s.gate_version - 1
+                    and s.waiver.result_sha256 == s.result_sha256
+                ):
+                    s.waiver = s.waiver.model_copy(
+                        update={
+                            "version": s.version,
+                            "gate_version": s.gate_version,
+                        }
+                    )
+                else:
+                    s.waiver = None
+            elif isinstance(command, WaiverCommand):
+                action = "waiver"
+                if s.gate_version != s.version:
+                    raise HTTPException(422, "当前修订尚未重算，请先完成 M5–M7")
+                if s.review not in ("in_review", "approved"):
+                    raise HTTPException(422, "请先进入审核后再执行豁免放行")
+                items = list(dict.fromkeys(command.items))
+                purposes = list(dict.fromkeys(command.purposes))
+                if s.quality != "FAILED" and all(
+                    getattr(s.gate, p).decision == "pass" for p in purposes
+                ):
+                    raise HTTPException(422, "所选用途已通过 M7 机器门禁，无需豁免")
+                data = self._current_artifacts(db, sample, state)
+                if not data["report"].get("source_verified"):
+                    raise HTTPException(422, "原始证据核验未通过，不可豁免")
+                units = data["units"]["units"]
+                waived_released = {
+                    p: eligible_waiver_units(units, set(getattr(s.gate, p).scope))
+                    for p in purposes
+                }
+                if not any(waived_released.values()):
+                    raise HTTPException(422, "所选用途无可放行的非排除语义单元")
+                s.gate_version += 1
+                s.version += 1
+                command = command.model_copy(
+                    update={"items": items, "purposes": purposes}
+                )
+                s.waiver = Waiver(
+                    actor=command.actor,
+                    reason=command.reason,
+                    at=now,
+                    items=items,
+                    purposes=purposes,
+                    released=waived_released,
+                    version=s.version,
+                    gate_version=s.gate_version,
+                    result_sha256=s.result_sha256,
+                )
+            elif isinstance(command, RevokeWaiver):
+                action = "revoke_waiver"
+                if s.waiver is None:
+                    raise HTTPException(422, "当前没有生效的人工豁免")
+                s.waiver = None
                 if s.gate_version == s.version:
                     s.gate_version += 1
                 s.version += 1
@@ -207,7 +335,7 @@ class Ledger:
                     (job.id, batch(sample), job.model_dump_json()),
                 )
             event = Event(
-                at=datetime.now(timezone.utc),
+                at=now,
                 version=s.version,
                 command=command,
                 action=action,
@@ -280,6 +408,7 @@ class Ledger:
             s.quality = report["status"]
             s.issue_count = len(state.issues)
             s.gate_version = job.version
+            s.waiver = None
             blob = json.dumps(artifacts, ensure_ascii=False).encode()
         except Exception as exc:  # noqa: BLE001 - terminate the job even for unexpected pipeline errors
             job.error = f"重算失败 ({type(exc).__name__})，请检查原件、归档和修订后重试"

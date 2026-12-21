@@ -16,6 +16,8 @@ export type EditorEvents = ViewerEvents & {
   save: [patch: API["Patch"]];
   review: [transition: API["Transition"]];
   recompute: [command: API["Command"]];
+  waiver: [command: API["WaiverCommand"]];
+  revokeWaiver: [command: API["RevokeWaiver"]];
   dirty: [value: boolean];
 };
 export const root = "/api/v1/documents";

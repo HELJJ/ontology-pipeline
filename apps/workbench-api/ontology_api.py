@@ -58,6 +58,8 @@ def checked(fn, *args):
             "configuration changed": "处理器或许可已变更，请重新提交新版本",
             "not resumable": "任务状态已变化，请刷新",
             "archive changed": "原件或结果归档校验失败",
+            "invalid waiver": "人工豁免记录无效或已过期，请刷新后重新核验",
+            "waiver release mismatch": "人工豁免放行单元已变化，请刷新审核页重新确认",
         }.get(str(exc), "当前版本、放行或文件校验失败，请刷新并核查审核记录")
         raise HTTPException(409, reason) from None
 

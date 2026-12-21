@@ -2,7 +2,8 @@
 import { onBeforeUnmount, ref, shallowRef } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
 import { read, root, reviews, gates, type API, type Focus } from "./contract";
-import { fresh, purposes, writable } from "./workbench";
+import { fresh, purposes, quality, writable } from "./workbench";
+import { blocked, hasWaiver } from "./ontology/model";
 import Viewer from "./Viewer.vue";
 import Editor from "./Editor.vue";
 const route = useRoute();
@@ -138,7 +139,7 @@ async function poll(initial: API["Job"]) {
   }
 }
 async function submit(
-  action: "patches" | "review" | "recompute",
+  action: "patches" | "review" | "recompute" | "waiver" | "waiver/revoke",
   body: API["Command"],
 ) {
   if (busy.value || locked.value || needsReload.value || !doc.value) return;
@@ -192,7 +193,11 @@ async function submit(
       message.value =
         action === "patches"
           ? "修订已保存"
-          : `人工审核状态已更新 · ${reviews[doc.value.review]} v${doc.value.version}`;
+          : action === "waiver"
+            ? `已记录人工豁免放行 · v${doc.value.version}`
+            : action === "waiver/revoke"
+              ? `已撤销人工豁免 · v${doc.value.version}`
+              : `人工审核状态已更新 · ${reviews[doc.value.review]} v${doc.value.version}`;
     }
   } catch {
     error.value = needsReload.value
@@ -218,9 +223,15 @@ async function submit(
       <section class="panel bar">
         <router-link to="/review">‹ 返回队列</router-link>
         <router-link
-          v-if="doc.review === 'approved'"
+          v-if="!blocked(doc)"
           :to="{ path: '/ontology', query: { doc: doc.id } }"
           >发起本体构建</router-link
+        >
+        <span
+          v-else-if="doc.review === 'approved'"
+          class="block"
+          :title="'当前不可进入本体构建：' + blocked(doc)"
+          >暂不可构建（{{ blocked(doc) }}）</span
         >
         <strong :title="doc.name">{{ doc.name }}</strong>
         <el-pagination
@@ -234,7 +245,10 @@ async function submit(
       </section>
       <div class="bar summary">
         <span>人工审核 · {{ reviews[doc.review] }}　v{{ doc.version }}</span>
-        <span>机器质检 · M7 v{{ doc.gate_version }}</span>
+        <span
+          >机器质检 · M7 v{{ doc.gate_version }}
+          {{ fresh(doc) ? quality[doc.quality] : "已过期" }}</span
+        >
         <template v-if="fresh(doc)"
           ><span
             v-for="(name, key) in purposes"
@@ -244,6 +258,13 @@ async function submit(
           ></template
         >
         <strong v-else class="block">问题与门禁已过期，重算前禁止放行</strong>
+        <el-tag
+          v-if="hasWaiver(doc)"
+          type="warning"
+          size="small"
+          :title="`${doc.waiver?.actor}：${doc.waiver?.reason}`"
+          >人工豁免放行</el-tag
+        >
         <span v-if="dirty">未保存</span>
       </div>
       <div class="split">
@@ -266,6 +287,8 @@ async function submit(
           @save="submit('patches', $event)"
           @review="submit('review', $event)"
           @recompute="submit('recompute', $event)"
+          @waiver="submit('waiver', $event)"
+          @revoke-waiver="submit('waiver/revoke', $event)"
         />
       </div>
     </template>

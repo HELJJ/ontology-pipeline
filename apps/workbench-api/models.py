@@ -9,6 +9,7 @@ class Model(BaseModel):
 
 
 Review = Literal["pending", "in_review", "changes_requested", "approved"]
+PurposeName = Literal["terms", "rag", "cq"]
 Version = Annotated[int, Field(ge=0)]
 Text = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
@@ -31,6 +32,21 @@ class Gate(Model):
     cq: Purpose
 
 
+Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Waiver(Model):
+    actor: Text
+    reason: Text
+    at: datetime
+    items: list[Text] = Field(min_length=1)
+    purposes: list[PurposeName] = Field(min_length=1)
+    released: dict[PurposeName, list[str]]
+    version: Version
+    gate_version: Version
+    result_sha256: Digest
+
+
 class Summary(Model):
     id: str
     name: str
@@ -42,6 +58,7 @@ class Summary(Model):
     gate: Gate
     gate_version: Version
     result_sha256: str
+    waiver: Waiver | None = None
 
 
 class Queue(Model):
@@ -83,9 +100,6 @@ class Issue(Model):
     severity: str
     message: str
     locations: list[Location]
-
-
-Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class Command(Model):
@@ -130,6 +144,16 @@ class Transition(Command):
     review: Review
 
 
+class WaiverCommand(Command):
+    items: list[Text] = Field(min_length=1)
+    purposes: list[PurposeName] = Field(min_length=1)
+    confirmed: Literal[True]
+
+
+class RevokeWaiver(Command):
+    revoke: Literal[True] = True
+
+
 class Revision(Model):
     version: Version
     review: Review
@@ -147,8 +171,8 @@ class Job(Model):
 class Event(Model):
     at: datetime
     version: Version
-    command: Patch | Transition | Command
-    action: Literal["patch", "review", "recompute"]
+    command: Patch | Transition | WaiverCommand | RevokeWaiver | Command
+    action: Literal["patch", "review", "recompute", "waiver", "revoke_waiver"]
     job_id: str | None
     before: list[Edit]
 

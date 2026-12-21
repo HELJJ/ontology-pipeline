@@ -6,9 +6,8 @@ from typing import Annotated, Literal, Protocol
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
+from models import Digest, Gate, Model, Review, Text, Version, Waiver
 from pydantic import Field, model_validator
-
-from models import Digest, Gate, Model, Review, Text, Version
 from reading import Reading
 
 Engine = Literal["mineru"]
@@ -144,6 +143,7 @@ class Candidate(Model):
     review: Review | None
     gate_version: Version | None
     gate: Gate | None
+    waiver: Waiver | None = None
 
     @model_validator(mode="after")
     def check_release(self):

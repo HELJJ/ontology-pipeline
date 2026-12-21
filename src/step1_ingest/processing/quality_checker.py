@@ -18,6 +18,13 @@ from src.step1_ingest.parsers.pdf.normalizer import normalize
 
 MARGINS = {"page_number", "header", "footer", "page_footnote"}
 MARKER = re.compile(r"(上接|下转)\s*第\s*(\d+)\s*页")
+BLANK_NOTICE = re.compile(
+    r"^(?:此页空白|本页空白|空白页|以下空白|故意留白|此页故意留白"
+    r"|intentionally\s+left\s+blank"
+    r"|this\s+page\s+(?:is\s+)?intentionally\s+(?:left\s+)?blank"
+    r"|blank\s+page)[。.\s\-—]*$",
+    re.IGNORECASE,
+)
 
 
 def _report(doc, issues, verified=False):
@@ -217,36 +224,179 @@ def _block(b, root, warn, fail):
             warn("continued_table", "复核表号、重复表头和跨页行号", e)
 
 
+def _is_strict_blank(page):
+    return (
+        bool(
+            re.fullmatch(
+                rb"\s*(?:q(?:\s+-?\d+(?:\.\d+)?){6}\s+cm\s+Q\s*)?",
+                page.read_contents(),
+            )
+        )
+        and not page.annot_xrefs()
+        and not page.get_images()
+        and not page.get_text()
+        and not page.get_drawings()
+    )
+
+
+def _in_body_rect(rect, width, height):
+    x0, y0, x1, y1 = rect
+    return (
+        x1 > width * 0.06
+        and x0 < width * 0.94
+        and y1 > height * 0.12
+        and y0 < height * 0.88
+    )
+
+
+def _classify_empty_page(page, page_idx, page_count):
+    """Classify a zero-block page from verified PDF bytes without hiding missed body content."""
+    if _is_strict_blank(page):
+        return ("verified_blank_page", "空白页无绘制指令或批注")
+
+    width, height = float(page.rect.width), float(page.rect.height)
+    if width <= 0 or height <= 0:
+        return None
+
+    # Visible non-link annotations inside the body area disqualify blank classification.
+    for annot in page.annots() or ():
+        kind = annot.type[1] if annot.type else ""
+        if kind != "Link" and _in_body_rect(annot.rect, width, height):
+            return None
+
+    # Digital text inside the body area must be absent or an explicit blank-page notice.
+    body_words = [
+        w[4].strip()
+        for w in page.get_text("words")
+        if w[4].strip() and _in_body_rect(w[:4], width, height)
+    ]
+    body_text = " ".join(body_words)
+    is_notice = bool(body_text) and bool(BLANK_NOTICE.fullmatch(body_text))
+    if body_text and not is_notice:
+        return None
+
+    # Multiple non-background vector strokes/rects in the body indicate tables or diagrams.
+    body_drawings = 0
+    for drawing in page.get_drawings():
+        r = drawing.get("rect")
+        if not r:
+            continue
+        rw, rh = r.width, r.height
+        if rw >= width * 0.85 and rh >= height * 0.85:
+            continue
+        if _in_body_rect((r.x0, r.y0, r.x1, r.y1), width, height):
+            body_drawings += 1
+    if body_drawings >= 6:
+        return None
+
+    if is_notice and not page.get_images() and body_drawings <= 2:
+        return ("verified_blank_page", "仅含空白页提示文字，无正文或表格")
+
+    import pymupdf
+
+    pix = page.get_pixmap(dpi=72, colorspace=pymupdf.csGRAY, alpha=False)
+    w, h = pix.width, pix.height
+    if w < 8 or h < 8:
+        return None
+
+    top, bot = int(h * 0.12), max(int(h * 0.12) + 1, int(h * 0.88))
+    left, right = int(w * 0.06), max(int(w * 0.06) + 1, int(w * 0.94))
+    body_w = right - left
+    body_h = bot - top
+    body_pixels = body_w * body_h
+    samples = pix.samples
+
+    hist = [0] * 256
+    for y in range(top, bot):
+        row = samples[y * w + left : y * w + right]
+        for v in row:
+            hist[v] += 1
+
+    # Estimate paper/background luminance from the 75th percentile (top 25% brightest pixels).
+    acc = 0
+    bg = 255
+    threshold = body_pixels * 0.25
+    for v in range(255, -1, -1):
+        acc += hist[v]
+        if acc >= threshold:
+            bg = v
+            break
+
+    ink_cutoff = min(185, max(0, bg - 65))
+    dark_pixels = 0
+    active_rows = 0
+    max_row_dark = 0
+    edge_transitions = 0
+    edge_rows = 0
+    for y in range(top, bot):
+        row = samples[y * w + left : y * w + right]
+        row_dark = 0
+        row_edges = 0
+        prev = row[0]
+        if prev < ink_cutoff:
+            row_dark = 1
+        for v in row[1:]:
+            if v < ink_cutoff:
+                row_dark += 1
+            if abs(v - prev) >= 55:
+                row_edges += 1
+            prev = v
+        dark_pixels += row_dark
+        if row_dark >= 4:
+            active_rows += 1
+        max_row_dark = max(max_row_dark, row_dark)
+        edge_transitions += row_edges
+        if row_edges >= 8:
+            edge_rows += 1
+
+    dark_ratio = dark_pixels / body_pixels
+    if (
+        bg >= 170
+        and dark_ratio <= 0.0005
+        and active_rows <= 4
+        and max_row_dark <= max(12, int(body_w * 0.04))
+    ):
+        return (
+            "verified_blank_page",
+            "扫描空白页或仅含页眉页脚/浅色水印，无正文或表格",
+        )
+
+    # Pure solid/smooth-gradient cover, back cover, or colored divider insert without text/tables.
+    edge_ratio = edge_transitions / body_pixels
+    if (
+        (bg < 170 or (page_count >= 2 and page_idx in (0, page_count - 1)))
+        and edge_ratio <= 0.001
+        and edge_rows <= 4
+    ):
+        return (
+            "verified_non_body_page",
+            "纯封面/封底或无正文插页，无正文或表格",
+        )
+
+    return None
+
+
 def _blank_pages(doc, root):
-    """Require original bytes and a PDF content stream with no painting operators."""
+    """Verify zero-block pages against original PDF bytes and return verified classifications."""
     candidates = [p.page_idx for p in doc.pages if not p.blocks]
     if not candidates or root is None:
-        return set()
+        return {}
     path = root / "original.pdf"
     if not path.is_file() or path.is_symlink():
-        return set()
+        return {}
     import pymupdf
 
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != doc.document_sha256:
         raise ValueError("PDF digest mismatch")
-    blank = set()
+    blank = {}
     with pymupdf.open(stream=raw, filetype="pdf") as pdf:
         if pdf.page_count != doc.page_count or pdf.is_repaired:
             raise ValueError("PDF page count or integrity mismatch")
         for i in candidates:
-            page = pdf[i]
-            if (
-                re.fullmatch(
-                    rb"\s*(?:q(?:\s+-?\d+(?:\.\d+)?){6}\s+cm\s+Q\s*)?",
-                    page.read_contents(),
-                )
-                and not page.annot_xrefs()
-                and not page.get_images()
-                and not page.get_text()
-                and not page.get_drawings()
-            ):
-                blank.add(i)
+            classified = _classify_empty_page(pdf[i], i, pdf.page_count)
+            if classified is not None:
+                blank[i] = classified
     return blank
 
 
@@ -254,10 +404,8 @@ def _page(page, previous, warn, fail, blank):
     blocks = page.blocks
     if not blocks:
         if page.page_idx in blank:
-            warn(
-                "verified_blank_page",
-                f"P{page.physical_page} 原件摘要一致，空白页无绘制指令或批注",
-            )
+            code, detail = blank[page.page_idx]
+            warn(code, f"P{page.physical_page} 原件摘要一致，{detail}")
         else:
             fail("empty_page", f"P{page.physical_page} 无块")
         return []
@@ -409,10 +557,10 @@ def check_quality(doc: Document, doc_dir: Path | None = None) -> dict:
         )
 
     try:
-        blank = _blank_pages(doc, root) if verified else set()
+        blank = _blank_pages(doc, root) if verified else {}
     except (ValueError, RuntimeError, OSError) as exc:
         fail("blank_page_source", str(exc))
-        blank = set()
+        blank = {}
         verified = False
     previous = None
     tail = None

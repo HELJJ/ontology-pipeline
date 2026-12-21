@@ -191,6 +191,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/waiver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Waiver */
+        post: operations["waiver_api_v1_documents__document_id__waiver_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/waiver/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Waiver */
+        post: operations["revoke_waiver_api_v1_documents__document_id__waiver_revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/recompute": {
         parameters: {
             query?: never;
@@ -550,6 +584,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ontology/deepseek": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deepseek */
+        post: operations["deepseek_api_v1_ontology_deepseek_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -719,6 +770,7 @@ export interface components {
             /** Gate Version */
             gate_version: number | null;
             gate: components["schemas"]["Gate"] | null;
+            waiver?: components["schemas"]["Waiver"] | null;
         };
         /** Capability */
         Capability: {
@@ -775,12 +827,12 @@ export interface components {
             /** Version */
             version: number;
             /** Command */
-            command: components["schemas"]["Patch"] | components["schemas"]["Transition"] | components["schemas"]["Command"];
+            command: components["schemas"]["Patch"] | components["schemas"]["Transition"] | components["schemas"]["WaiverCommand"] | components["schemas"]["RevokeWaiver"] | components["schemas"]["Command"];
             /**
              * Action
              * @enum {string}
              */
-            action: "patch" | "review" | "recompute";
+            action: "patch" | "review" | "recompute" | "waiver" | "revoke_waiver";
             /** Job Id */
             job_id: string | null;
             /** Before */
@@ -1044,6 +1096,23 @@ export interface components {
             /** Gate Version */
             gate_version: number;
         };
+        /** RevokeWaiver */
+        RevokeWaiver: {
+            /** Result Sha256 */
+            result_sha256: string;
+            /** Base Version */
+            base_version: number;
+            /** Actor */
+            actor: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Revoke
+             * @default true
+             * @constant
+             */
+            revoke: true;
+        };
         /** RouteDecision */
         RouteDecision: {
             /**
@@ -1101,6 +1170,7 @@ export interface components {
             gate_version: number;
             /** Result Sha256 */
             result_sha256: string;
+            waiver?: components["schemas"]["Waiver"] | null;
         };
         /** TaskAction */
         TaskAction: {
@@ -1147,6 +1217,52 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Waiver */
+        Waiver: {
+            /** Actor */
+            actor: string;
+            /** Reason */
+            reason: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Items */
+            items: string[];
+            /** Purposes */
+            purposes: ("terms" | "rag" | "cq")[];
+            /** Released */
+            released: {
+                [key: string]: string[];
+            };
+            /** Version */
+            version: number;
+            /** Gate Version */
+            gate_version: number;
+            /** Result Sha256 */
+            result_sha256: string;
+        };
+        /** WaiverCommand */
+        WaiverCommand: {
+            /** Result Sha256 */
+            result_sha256: string;
+            /** Base Version */
+            base_version: number;
+            /** Actor */
+            actor: string;
+            /** Reason */
+            reason: string;
+            /** Items */
+            items: string[];
+            /** Purposes */
+            purposes: ("terms" | "rag" | "cq")[];
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
         };
     };
     responses: never;
@@ -1587,6 +1703,108 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Transition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description 文档、页或任务不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    waiver_api_v1_documents__document_id__waiver_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaiverCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            /** @description 文档、页或任务不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_waiver_api_v1_documents__document_id__waiver_revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeWaiver"];
             };
         };
         responses: {
@@ -2594,6 +2812,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deepseek_api_v1_ontology_deepseek_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

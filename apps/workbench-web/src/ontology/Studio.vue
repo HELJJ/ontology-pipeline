@@ -14,6 +14,8 @@ import {
   names,
   states,
   blocked,
+  effectiveReleased,
+  hasWaiver,
   reason,
   pipeline,
   joint,
@@ -49,7 +51,10 @@ const metrics = computed(() => [
   },
   {
     title: "术语放行",
-    value: selected.value.reduce((n, d) => n + d.gate.terms.released.length, 0),
+    value: selected.value.reduce(
+      (n, d) => n + effectiveReleased(d, "terms").length,
+      0,
+    ),
     unit: "个单元",
     hint: "已选 " + selected.value.length + " 份文档",
     icon: Files,
@@ -265,17 +270,42 @@ const warning = computed(() => {
                 }}</span><small v-if="d.review === 'approved'">
                   {{ blocked(d) }}</small
                 ><small v-else> · 不可构建</small>
+                <div
+                  v-if="hasWaiver(d) && d.waiver"
+                  class="waiver-badge"
+                  :title="`${d.waiver.actor}（${new Date(d.waiver.at).toLocaleString('zh-CN', { hour12: false })}）：${d.waiver.reason}`"
+                >
+                  <el-tag type="warning" size="small">人工豁免放行</el-tag>
+                  <small> {{ d.waiver.reason }}</small>
+                </div>
               </td>
               <td
-                v-for="(g, i) in [d.gate.terms, d.gate.rag, d.gate.cq]"
-                :key="i"
-                :class="d.review === 'approved' ? g.decision : 'muted'"
-                :title="g.reasons.join(' · ')"
+                v-for="key in (['terms', 'rag', 'cq'] as const)"
+                :key="key"
+                :class="
+                  d.review === 'approved'
+                    ? effectiveReleased(d, key).length
+                      ? 'pass'
+                      : d.gate[key].decision
+                    : 'muted'
+                "
+                :title="
+                  hasWaiver(d) && d.waiver?.purposes.includes(key)
+                    ? `原始 M7：${gates[d.gate[key].decision]}（${d.gate[key].reasons.join(' · ')}）｜人工豁免：${d.waiver.reason}`
+                    : d.gate[key].reasons.join(' · ')
+                "
               >
                 {{
-                  d.version === d.gate_version ? gates[g.decision] : "已过期"
+                  d.version !== d.gate_version
+                    ? "已过期"
+                    : hasWaiver(d) &&
+                        d.waiver?.purposes.includes(key) &&
+                        (d.quality === "FAILED" ||
+                          d.gate[key].decision !== "pass")
+                      ? "豁免放行"
+                      : gates[d.gate[key].decision]
                 }}
-                {{ g.released.length }}
+                {{ effectiveReleased(d, key).length }}
               </td>
               <td>{{ joint(d) }}</td>
               <td>
@@ -503,5 +533,11 @@ small,
 }
 .history p {
   word-break: break-word;
+}
+.waiver-badge {
+  margin-top: 4px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>
