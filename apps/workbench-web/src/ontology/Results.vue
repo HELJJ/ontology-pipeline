@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GraphStudio from "./GraphStudio.vue";
 import { computed, ref, shallowRef } from "vue";
 import {
   api,
@@ -92,6 +93,8 @@ const labels = computed(
     ),
 );
 const terms: Record<string, string> = {
+  "o4:coversCQ": "覆盖问题",
+  "o4:sourceTerm": "来源术语",
   "rdf:type": "类型",
   "rdfs:label": "名称",
   "rdfs:subClassOf": "上位类",
@@ -280,6 +283,14 @@ async function download(name: string) {
         }}
         · 实际查询 {{ report.reports.queries_executed }} 条
       </p>
+      <GraphStudio
+        v-if="active && (tab === 'tree' || tab === 'tbox' || tab === 'abox')"
+        :key="tab"
+        :mode="tab"
+        :report="report"
+        :label="label"
+        @trace="show"
+      />
       <template v-if="tab === 'search'">
         <p v-if="!retrieval">本地检索处理器尚未安装。</p>
         <p v-else-if="build.request.target === 'terms'">
@@ -322,7 +333,7 @@ async function download(name: string) {
         }}，已完成 {{ build.completed.length }} 个阶段。
       </p>
       <template v-else-if="tab === 'tree'">
-        <p>按子类关系显示首个父级，完整关系见结构图。点击概念查看来源。</p>
+        <p>概念列表 · 多父级仅展示首次遍历路径，点击查看来源。</p>
         <button
           class="entry"
           v-for="n in tree"
