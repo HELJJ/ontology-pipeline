@@ -1,3 +1,4 @@
+import { panorama, type Field } from "./instancePanorama";
 import { citeKey, type Row, type Cite } from "./model";
 export type Kind =
   | "root"
@@ -23,6 +24,8 @@ export type Point = {
   refs?: Cite[];
   owner?: string;
   width?: number;
+  height?: number;
+  fields?: Field[];
 };
 export type Link = {
   a: Point;
@@ -216,120 +219,8 @@ export function layout({
       1.5 * Math.PI - Math.PI / count,
       1,
     );
-  } else if (mode === "abox" && !local && ids.length <= 7 && ids.length >= 2) {
-    // The evidence can be shared, but only where the release AND unit match.
-    const types = new Map<string, Point>(),
-      proofs = new Map<string, Point>();
-    const group = ids.map((id) => {
-      const data = facts(id);
-      const refs = [
-        ...new Map(
-          data.flatMap((r) => r.evidence).map((c) => [citeKey(c), c]),
-        ).values(),
-      ];
-      for (const r of data.filter((r) => r.predicate === "rdf:type")) {
-        if (!types.has(r.object))
-          types.set(
-            r.object,
-            add({
-              key: "type/" + r.object,
-              id: r.object,
-              text: name(r.object),
-              size: 45,
-              x: 0,
-              y: 0,
-              kind: "type",
-              note: "实例类型",
-            }),
-          );
-      }
-      const key = refs.map(citeKey).sort().join("|");
-      if (key && !proofs.has(key))
-        proofs.set(
-          key,
-          add({
-            key: "proof/" + key,
-            id: key,
-            refs,
-            kind: "proof",
-            size: 34,
-            x: 0,
-            y: 0,
-            text: pages(refs) ? "原文第 " + pages(refs) + " 页" : "证据单元",
-            note: refs.length + " 个单元",
-          }),
-        );
-      return { id, data, key };
-    });
-    const max = Math.max(types.size, proofs.size);
-    if (narrow && (max > 1 || ids.length > 5))
-      return layout({
-        mode,
-        ids,
-        rows,
-        current,
-        branch,
-        closed,
-        facts,
-        name,
-        pages,
-        narrow,
-        local: true,
-      });
-    height = Math.max(height, max * 112);
-    const wings = (items: Map<string, Point>, dir: number) =>
-      [...items.values()].forEach((p, i) => {
-        p.x = narrow ? dir * 106 : dir * 463;
-        p.y = narrow ? -245 + 98 * i : pos(i, items.size) * height * 0.4;
-        p.align = narrow ? "above" : "below";
-        p.width = narrow ? 174 : 245;
-      });
-    wings(types, -1);
-    wings(proofs, 1);
-    group.forEach(({ id, data, key }, i) => {
-      const u = pos(i, group.length);
-      const x = narrow
-        ? 0
-        : group.length === 5
-          ? [-217, 207, 0, -185, 221][i]
-          : Math.sin(u * 4) * 165;
-      const y = narrow
-        ? -147 + i * 101
-        : group.length === 5
-          ? [-182, -202, 0, 193, 173][i]
-          : u * 221;
-      const entity = add({
-        key: id,
-        id,
-        x,
-        y,
-        text: name(id),
-        size: narrow ? 20 : 32,
-        kind: "entity",
-        align: narrow ? "right" : u < 0 ? "above" : "below",
-        width: narrow ? 218 : 315,
-      });
-      if (narrow) entity.x = -75;
-      const attach = (to: Point, label: string, row?: Row) => {
-        const d = to.x - entity.x;
-        link(
-          entity,
-          to,
-          label,
-          narrow
-            ? [entity.x + (row ? -128 : 263), y]
-            : [entity.x + d * 0.4, y + u * 46],
-          narrow
-            ? [to.x + (row ? -69 : 80), to.y + 90]
-            : [to.x - d * 0.23, to.y + u * 188],
-          row,
-        );
-      };
-      for (const r of data.filter((r) => r.predicate === "rdf:type"))
-        attach(types.get(r.object)!, "类型", r);
-      const unit = proofs.get(key);
-      if (unit) attach(unit, "原文依据");
-    });
+  } else if (mode === "abox") {
+    return panorama({ ids, facts, name, pages, citeKey, narrow });
   } else if (
     mode === "tbox" &&
     !local &&
@@ -442,7 +333,7 @@ export function layout({
       x: narrow ? -115 : 0,
       y: 0,
       size: narrow ? 36 : 56,
-      kind: mode === "abox" ? "entity" : "concept",
+      kind: "concept",
       width: narrow ? 145 : 230,
     });
     const links = rows.filter(

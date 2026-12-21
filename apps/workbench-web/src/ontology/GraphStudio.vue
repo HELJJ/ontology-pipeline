@@ -34,7 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{ trace: [title: string, refs: Cite[]] }>();
 const tree = props.mode === "tree",
   instance = props.mode === "abox";
-const title = tree ? "概念层级" : instance ? "实例探索" : "关系结构";
+const title = tree ? "概念层级" : instance ? "实例全景" : "关系结构";
 const items = (stage: string) =>
   props.report.outputs.find((o) => o.stage === stage)?.items ?? [];
 const rows = items(instance ? "abox" : "tbox");
@@ -184,9 +184,10 @@ const baseScale = ref(1);
 const selected = computed(() =>
   scene.value.nodes.find((n) => n.key === chosenKey.value),
 );
-const activeKey = computed(
-  () => hover.value || selected.value?.key || current.value,
-);
+const activeKey = computed(() => {
+  if (instance && !focused.value && !inspect.value) return hover.value;
+  return hover.value || selected.value?.key || current.value;
+});
 const near = computed(() => {
   const k = activeKey.value;
   const hot = new Set([k]);
@@ -204,11 +205,14 @@ const near = computed(() => {
   }
   return hot;
 });
-const bright = (l: Link) => near.value.has(l.a.key) && near.value.has(l.b.key);
-const canSwitch = computed(() =>
-  instance
-    ? ids.length >= 2 && ids.length <= 7
-    : !narrow.value && rows.some((r) => r.predicate === "o4:coversCQ"),
+const bright = (l: Link) =>
+  (instance && !activeKey.value) ||
+  (near.value.has(l.a.key) && near.value.has(l.b.key));
+const canSwitch = computed(
+  () =>
+    !instance &&
+    !narrow.value &&
+    rows.some((r) => r.predicate === "o4:coversCQ"),
 );
 const labels = computed(() => {
   const seen = new Set<string>();
@@ -248,7 +252,8 @@ function focus(id: string, r?: Row, key = id) {
   chosenKey.value = key;
   focused.value = true;
   inspect.value = true;
-  if (!tree && !scene.value.nodes.some((n) => n.id === id)) local.value = true;
+  if (!tree && !instance && !scene.value.nodes.some((n) => n.id === id))
+    local.value = true;
 }
 function reset() {
   focused.value = false;
@@ -285,6 +290,7 @@ function clickEdge(l: Link) {
   else focus(l.a.id, l.row, l.b.key);
 }
 function search(delta: number) {
+  if (instance && !query.value.trim()) return reset();
   const a = matches.value;
   if (!a.length) {
     reset();
@@ -297,7 +303,8 @@ function search(delta: number) {
   const i = a.indexOf(current.value);
   const id = a[i < 0 ? 0 : (i + delta + a.length) % a.length];
   select(id);
-  if (!tree && !scene.value.nodes.some((n) => n.id === id)) local.value = true;
+  if (!tree && !instance && !scene.value.nodes.some((n) => n.id === id))
+    local.value = true;
   chosenKey.value = id;
   focused.value = true;
   fit();
@@ -381,6 +388,7 @@ function escape(e: KeyboardEvent) {
   }
 }
 function avoidOverlaps() {
+  if (instance) return;
   const plane = canvas.value?.querySelector<HTMLElement>(".plane");
   if (plane)
     placeLabels(plane, scale.value, scene.value.width, scene.value.height);
@@ -405,7 +413,7 @@ onBeforeUnmount(() => {
 watch(
   [current, local],
   () => {
-    if (local.value || narrow.value) fit();
+    if (!instance && (local.value || narrow.value)) fit();
   },
   { flush: "post" },
 );
@@ -414,7 +422,14 @@ watch(
   <section
     v-if="ids.length"
     class="graph"
-    :class="{ full, tree, instance, quiet }"
+    :class="{
+      full,
+      tree,
+      instance,
+      quiet,
+      compact: instance && narrow,
+      dense: 'dense' in scene && scene.dense,
+    }"
   >
     <canvas ref="sky" aria-hidden="true" class="sky" />
     <header>
@@ -434,13 +449,15 @@ watch(
           placeholder="搜索定位"
           aria-label="搜索定位"
         />
-        <span>{{ matches.indexOf(current) + 1 }} / {{ matches.length }}</span>
-        <button type="button" title="上一个" @click="search(-1)">
-          <el-icon><ArrowLeft /></el-icon>
-        </button>
-        <button title="下一个">
-          <el-icon><ArrowRight /></el-icon>
-        </button>
+        <template v-if="!instance || query.trim()">
+          <span>{{ matches.indexOf(current) + 1 }} / {{ matches.length }}</span>
+          <button type="button" title="上一个" @click="search(-1)">
+            <el-icon><ArrowLeft /></el-icon>
+          </button>
+          <button title="下一个">
+            <el-icon><ArrowRight /></el-icon>
+          </button>
+        </template>
       </form>
       <button
         class="glass view"
@@ -555,6 +572,7 @@ watch(
               },
             ]"
             :style="{
+              height: c.height ? c.height + 'px' : undefined,
               left: c.x + 'px',
               top: c.y + 'px',
               '--t': colors[c.kind],
@@ -566,11 +584,37 @@ watch(
             @pointerleave="hover = ''"
             @click="click(c)"
           >
-            <i class="orb"></i>
-            <span class="caption"
-              ><b>{{ c.text }}</b
-              ><small v-if="c.note">{{ c.note }}</small></span
-            >
+            <template v-if="c.fields">
+              <span class="ordinal">{{ c.note }}</span>
+              <span class="record">
+                <small v-if="!narrow && !('dense' in scene && scene.dense)"
+                  >实例名称</small
+                >
+                <b
+                  ><template
+                    v-for="(part, j) in c.text.split(/(\d+(?:\.\d+)?)/)"
+                    :key="j"
+                    ><em v-if="j % 2">{{ part }}</em
+                    ><template v-else>{{ part }}</template></template
+                  ></b
+                >
+                <span
+                  v-for="(field, j) in c.fields"
+                  :key="j"
+                  class="attribute"
+                  :class="field.tone"
+                >
+                  <strong>{{ field.label }}</strong> {{ field.value }}
+                </span>
+              </span>
+            </template>
+            <template v-else>
+              <i class="orb"></i>
+              <span class="caption"
+                ><b>{{ c.text }}</b
+                ><small v-if="c.note">{{ c.note }}</small></span
+              >
+            </template>
           </button>
         </div>
       </div>
@@ -639,8 +683,8 @@ watch(
           </button>
         </template>
         <select
-          v-else
-          :aria-label="instance ? '切换实例' : '聚焦邻域'"
+          v-else-if="!instance"
+          aria-label="聚焦邻域"
           :value="current"
           @change="focus(($event.target as HTMLSelectElement).value)"
         >
@@ -1363,6 +1407,164 @@ mark {
 @container (max-width:735px) {
   .graph .motion {
     display: none;
+  }
+}
+.instance .card {
+  width: var(--w);
+  box-sizing: border-box;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--t) 36%, transparent);
+  background: linear-gradient(110deg, #132745ed, #0a1832ed);
+}
+.instance .card.core {
+  background: radial-gradient(
+    ellipse at 50% 20%,
+    color-mix(in srgb, var(--t) 19%, #09152b),
+    #08152ce8
+  );
+}
+.instance .core::after,
+.instance .core::before {
+  display: none;
+}
+.instance .core .orb {
+  top: 20px;
+}
+.instance .core .caption {
+  top: 80px;
+  font-size: 18px;
+  line-height: 24px;
+  max-width: 94%;
+}
+.instance.dense .core .orb {
+  display: none;
+}
+.instance.dense .core .caption {
+  top: auto;
+  position: static;
+}
+.instance .card.entity {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  text-align: left;
+  padding: 10px 20px;
+  background: linear-gradient(108deg, #28304a 0%, #112442 32%, #0b1b36 100%);
+  border-color: #749ac65c;
+  box-shadow: 0 7px 18px #0003;
+}
+.instance .card.active,
+.instance .card:focus-visible {
+  border-color: var(--t);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--t) 19%, transparent);
+}
+.instance .focused .card:not(.lit) {
+  opacity: 0.78;
+}
+.instance .focused .relation.muted {
+  opacity: 0.8;
+}
+.instance .plane.focused g:not(.hot) {
+  opacity: 0.65;
+}
+.ordinal {
+  flex: none;
+  font: bold 16px/36px monospace;
+  text-align: center;
+  width: 36px;
+  border-radius: 50%;
+  color: #ffce87;
+  border: 1px solid #f3b56288;
+  background: #ffbd6814;
+}
+.record {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.record small {
+  display: block;
+  color: #a8bbda;
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  line-height: 21px;
+}
+.record b {
+  display: block;
+  color: #f1f7ff;
+  font-size: 18px;
+  line-height: 26px;
+}
+.record em {
+  color: #ffc471;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.attribute {
+  display: block;
+  font-size: 15px;
+  line-height: 22px;
+}
+.attribute strong {
+  color: #a9c6eb;
+  font-weight: 500;
+}
+.attribute.type,
+.attribute.proof {
+  display: inline-block;
+  font-size: 14px;
+  margin-right: 9px;
+}
+.attribute.type strong {
+  color: #61eaff;
+}
+.attribute.proof strong {
+  color: #c2a5ff;
+}
+.compact .card.entity {
+  padding: 7px 10px;
+  gap: 10px;
+}
+.compact .ordinal {
+  width: 28px;
+  font-size: 14px;
+  line-height: 28px;
+}
+.compact .record b {
+  font-size: 17px;
+}
+@container (max-width:1000px) {
+  .instance .inspector {
+    position: relative;
+    inset: auto;
+    flex: none;
+    width: 260px;
+  }
+}
+@container (max-width:735px) {
+  .instance .main {
+    flex-direction: column;
+  }
+  .instance .inspector {
+    width: auto;
+    max-height: 34%;
+    margin: 4px 10px;
+  }
+  .instance .inspector .actions {
+    display: none;
+  }
+  .instance .inspector h3 {
+    margin: 0;
+    font-size: 15px;
+  }
+  .instance .inspector .sourceTitle {
+    margin: 4px 0;
+  }
+  .instance .inspector blockquote {
+    margin: 4px 0;
+    max-height: 46px;
+  }
+  .instance .canvas {
+    min-height: 0;
   }
 }
 </style>
