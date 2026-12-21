@@ -7,12 +7,53 @@ from pathlib import Path
 from pydantic import Field
 
 from ..builds import identity, validate
-from ..contracts import Context, Finding, Handler, Record, Text, Validation
+from ..contracts import (
+    Context,
+    Finding,
+    Handler,
+    Questions,
+    Record,
+    Request,
+    Text,
+    Validation,
+)
 from ..release import fingerprint, read_release, require
 from .graph import ALT, COVER, DATA, LABEL, OBJ, TYPE, inspect_graph
 
 VERSION = "o6-1.0"
 STATES = ("unverified", "missing_evidence", "answered")
+
+
+def audit_questions(
+    ledger: Path, request: Request, questions: Questions, anchors: dict[str, str]
+):
+    """Standalone CQ input diagnostic. Never creates a validation stage or infers truth."""
+    if request.target != "cq":
+        raise ValueError("expected standalone CQ request")
+    materials = {
+        m.citation: m for m in read_release(ledger, request) if "cq" in m.purposes
+    }
+    questions = Questions.model_validate_json(questions.model_dump_json())
+    if set(anchors) != {q.id for q in questions.items} or len(anchors) != len(
+        questions.items
+    ):
+        raise ValueError("expected one anchor per CQ")
+    results = {}
+    for q in questions.items:
+        require(set(q.evidence) <= materials.keys(), "unknown CQ evidence")
+        anchor = anchors[q.id]
+        if not anchor.strip() or anchor not in q.question:
+            raise ValueError("expected literal CQ anchor")
+        matches = tuple(
+            ref for ref in q.evidence if anchor in materials[ref].unit.source_text
+        )
+        results[q.id] = {
+            "status": "unverified" if matches else "missing_evidence",
+            "reason": "no_graph" if matches else "no_anchor_match",
+            "matching_units": [ref.unit_id for ref in matches],
+            "source_count": sum(len(materials[ref].unit.sources) for ref in matches),
+        }
+    return results
 
 
 class Query(Record):
@@ -92,7 +133,7 @@ def _check_evidence(ctx, schema, error):
                         break
                 elif purpose == "tbox":
                     if item.predicate == COVER:
-                        continue  # union of term and CQ references checked against both inputs
+                        continue  # exact union checked by inspect_graph
                     purpose = "terms"
                 if purpose not in m.purposes:
                     error(item, "wrong_purpose")

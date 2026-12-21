@@ -163,7 +163,12 @@ def inspect_graph(terms, questions, tbox, abox, error):
                 error(row, "source_term_mismatch")
         elif p == COVER:
             q = cq_map.get(o)
-            if not q or not set(q.evidence) <= set(row.evidence):
+            declaration = next(iter(t.values(s, TYPE).values()), None)
+            if (
+                not q
+                or not declaration
+                or set(q.evidence).union(declaration.evidence) != set(row.evidence)
+            ):
                 error(row, "cq_evidence_mismatch")
             covered[o].add(s)
             if s in props:
