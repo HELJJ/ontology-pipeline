@@ -26,24 +26,29 @@ WB_HOME/ontology 下的 builds.sqlite 独立于 WB_DB，worker.sqlite 的独占�
 
 ## O9 装配
 
-合入处理器后按 apps/workbench-api/requirements.txt 安装。已对照 65f20ef、790d4c6、4c47e33、ea20fbc、453e074、8522c42，另验证集成修订 9e2033a（含 1b3e111）及 O6 80bb37f。启用模型时建议使用含 1b3e111 的成套处理器与显式 O0 客户端。配置示例中的回调由受信任部署方提供，默认均未设置。
+集成从 9e2033a 合入 O6 0b353c9（含 80bb37f）、O8 51a0fa4，再合入 O6 162d5e3（含 681db75）。按 apps/workbench-api/requirements.txt 安装。主程序默认没有策略或验收授权。以下为受信任宿主在 FastAPI lifespan 启动前的配置入口。
 
 ~~~python
-from functools import partial
 from main import app
-from src.ontology.integration import Policy, Workbench
+from src.ontology.cq import Scope
+from src.ontology.integration import Policy, workbench_factory
 
-def configure(scope, permit, client, limit, accept, queries, policy_version, project_revision):
-    app.state.ontology_factory = partial(
-        Workbench,
+def configure(scope_json, permit, client, limit, accepted_digest, queries,
+              policy_version, project_revision):
+    scope = Scope.model_validate_json(scope_json)
+    app.state.ontology_factory = workbench_factory(
         policy=Policy(policy_version, scope, permit, limit, client),
-        accept=accept,
+        accepted_digest=accepted_digest,
         queries=queries,
         revision=project_revision,
     )
 ~~~
 
-在 FastAPI lifespan 启动前配置。scope 为 O3 Scope，绑定核准主题及最小授权片段。permit(context, prompt) 在本地核对该次完整提示、版本、用途与发往 AISJ 的权限，只有 True 放行。O3 主备、O4 和 O5 调用前均用 SQLite 事务记次，每个构建共享 limit，失败也计尝试。平台不提供 token 用量。计数只包含通过本工作台发起的调用，历史 O3 草稿记录单列。O2 分类默认不外发。queries 为已核准的 O6 Query 元组。accept(build_id, outputs) 必须按精确版本和产物核实业务验收，只有 True 允许下载。不要在日志中输出提示、证据、许可内容或凭据。
+Scope 须含核准主题与最小许可片段、对应的完整 Citation。O3 在执行时按当前放行材料核对原文与 BM25 命中。O4 和 O5 的完整提示须分别获准，CQ 片段许可不自动延伸。permit(context, prompt) 仅返回 True 时允许继续。必须显式提供 O0 LLMClient，缺客户端或预算为零即拒绝，不会回退到环境凭据。按模型尝试记次，O3 主备与 O4/O5 共享单构建预算。O2 默认纯本地。不要记录提示、凭据或许可内容。
+
+queries 为经确认的 O6 Query 元组，纳入配置摘要。构建、报告、导出、验收统一判定同构建阶段及逐题查询情况。缺图、未确认计划、查询未覆盖全部 CQ 或实际查询为零均为 unverified。O6 有 error 时为 failed。已执行但无显式命中的 missing_evidence 单列警告，计入执行次数，不计为回答。O1 在验证阶段遇未验时保存报告并停在 invalid，原因是 validation unverified，更新计划后应创建新构建。独立 CQ 成功仅表示问题生成完成。
+
+业务验收方独立核查后才可记录 integration.acceptance_digest(build_id, outputs)，它绑定构建及全部六阶段产物。accepted_digest(build_id) 只读查询当前有效的验收记录，不可临时根据待下载产物自行签发。未配置、查询异常、撤销或摘要不符均拒绝下载。通过后仍须 O7 复验文件和当前放行。直接使用 Workbench 时保留原始 accept(build_id, outputs) 接口，只有 True 放行。
 
 其他本地处理器可通过 plugins(service) 返回 stage 到 O1 Handler 的映射，需在 revision 中显式更新项目和插件版本，不可绕过外发策略、记账或下载复验。实现默认把源码摘要、模型、检索方式、授权范围、查询计划、目录和依赖版本纳入配置摘要。没有直接模式降级或在线检索。
 
@@ -70,3 +75,15 @@ Pop-Location
 O8 独立树只提交集成层，验证时将其他分支指定提交的处理器归档解包到忽略目录，测试进程临时加入 src.ontology 包搜索路径。未改处理器。O1 与真实输入 13 通过，O8 接口和冻结契约 6 通过，缺六份配对夹具的既有 2 项跳过。前端契约与门禁 5 通过，构建通过，有 PDF 包大小提示。Chrome 截图仅保留在本地 data/o8/browser 下的 gates.png、cq.png、search.png、sources.png、pdf.png。使用已有 O3 7fb22275… 直接模式成功记录核验 1 道问题及 2 个原文框。新建任务检索 7 个双放行单元、5 个块，回跳第 1 页、块索引 8。c4d032c8… 待审被拒。未调用外部模型、TEI 或 Qdrant。
 
 待 O9 获得真实批准的术语材料、核准的外发范围及业务验收后，再验证付费调用与回退计数、完整 TBox/ABox 图、验证错误阻断、三格式下载和损坏拦截。当前无这些业务产物，不把历史独立问题当作全链路验证通过。
+
+## O9 离线集成记录
+
+在本树 data/o9 使用已关闭的 U7 QA 账本、配套 PDF 和归档、O3 v1 及 c4d032c8… 真实试验副本。仅重定位副本路径，保留版本和审核记录。运行上面的命令时使用 npm ci --offline --no-audit，并将首项测试改为以下命令。
+
+~~~powershell
+python -B -m pytest -q -rs (Get-ChildItem tests/test_ontology*.py).FullName tests/test_llm_client.py
+~~~
+
+本体及 O0 离线协议 53 通过、7 个子测试通过、4 跳过。API 和契约 6 通过、2 跳过。前端 5 通过，构建有 PDF 分包大小提示。Chrome 使用随机回环端口，历史 CQ 7fb22275… 的两个来源框可见，页面标明实际查询 0 条、未验证。新建 CQ 等待配置，零调用。两项构建的三种文件均返回 409。7 个双放行单元命中 5 个块，回跳 v2 第 1 页块索引 8。待审样本不得构建，已批准 v2 没有术语放行。
+
+已检查三种 RDF 编解码和标准词汇图差异。尚缺真实 Terms、TBox、ABox 和通过 O6 的构建，另缺六份配对契约夹具。没有执行外发、代审或解析。待获得真实放行、模型授权及经确认的查询计划后，另验实际计费、图查询、无计划重验和错误阻断。可对已完成 O6 且等待导出的真实构建副本设置 O7_BUILD_ID、O7_BUILD_DB、O7_LEDGER 后运行 tests/test_ontology_export.py 的 test_committed_validation，检查无计划拦截、三格式回读、无验收拒绝与文件损坏。正式下载另需有效业务验收记录。

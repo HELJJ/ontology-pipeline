@@ -159,8 +159,8 @@ def test_denied_prompt(tmp_path, ledger_path, monkeypatch):
     cq = pytest.importorskip("src.ontology.cq")
     pytest.importorskip("src.ontology.terms.rag")
     from src.common.llm_client import LLMClient
-    from src.ontology.contracts import Request
-    from src.ontology.integration import Policy
+    from src.ontology.contracts import STAGES, Request
+    from src.ontology.integration import Policy, workbench_factory
     from src.ontology.release import fingerprint, read_release
 
     req = Request(
@@ -184,10 +184,17 @@ def test_denied_prompt(tmp_path, ledger_path, monkeypatch):
     monkeypatch.setattr(
         LLMClient, "from_env", lambda **kw: pytest.fail("credentials requested")
     )
-    service = Workbench(
-        tmp_path / "deny", ledger_path, policy=Policy("denied", scope, deny, 2)
+    with pytest.raises(TypeError, match="Scope"):
+        Policy("denied", scope.model_dump(), deny, 2)
+    with pytest.raises(ValueError, match="budget"):
+        Policy("denied", scope, deny, True)
+    factory = workbench_factory(
+        revision="offline", policy=Policy("denied", scope, deny, 2)
     )
+    service = factory(tmp_path / "deny", ledger_path)
     try:
+        assert tuple(service.handlers) == STAGES
+        assert service.accept is None
         key = service.submit([QA], "cq").build_id
         settle(service)
         assert checked == ["cq"]
@@ -203,6 +210,8 @@ def test_offline_cq_report(tmp_path, ledger_path):
         pytest.skip("requires closed O3 QA v1")
     pytest.importorskip("src.ontology.cq")
     from src.ontology.builds import OUTPUT, Builds
+    from src.ontology.integration import acceptance_digest, workbench_factory
+    from src.ontology.validation import _answer
 
     source = Path(source)
     root = tmp_path / "historical"
@@ -217,9 +226,26 @@ def test_offline_cq_report(tmp_path, ledger_path):
     folder = root / "drafts" / key
     folder.mkdir(parents=True)
     copyfile(source / key / "cq.json", folder / "cq.json")
-    service = Workbench(root, ledger_path)
+
+    def unavailable(key):
+        pytest.fail("incomplete build must not request business acceptance")
+
+    service = workbench_factory(revision="offline", accepted_digest=unavailable)(
+        root, ledger_path
+    )
     try:
+        with pytest.raises(PermissionError, match="incomplete"):
+            acceptance_digest(key, original.results(key))
+        with pytest.raises(PermissionError, match="incomplete"):
+            service.verified(key)
         report = service.report(key)
+        assert report["reports"]["validation"] == "unverified"
+        assert report["reports"]["queries_executed"] == 0
+        assert _answer(saved.items[0], None, None, None) == (
+            "unverified",
+            "no_plan",
+            (),
+        )
         (question,) = report["outputs"][0]["items"]
         (candidate,) = report["reports"]["cq"][question["id"]]
         assert question["question"] == saved.items[0].question

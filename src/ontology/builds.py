@@ -13,7 +13,16 @@ from pydantic import Field, NonNegativeInt, TypeAdapter
 from src.common.schemas import Digest
 from src.step1_ingest.processing.quality_gate import fingerprint
 
-from .contracts import Context, Handler, Output, Record, Request, Stage, Validation
+from .contracts import (
+    Context,
+    Handler,
+    Output,
+    Record,
+    Request,
+    Stage,
+    Validation,
+    validation_status,
+)
 from .release import read_release, require
 
 OUTPUT = TypeAdapter(Output)
@@ -241,7 +250,12 @@ class Builds:
                 return self._change(
                     key, token, status="failed", error=type(exc).__name__
                 )
-            invalid = isinstance(output, Validation) and not output.passed
+            verdict = (
+                validation_status((*context.previous, output))
+                if isinstance(output, Validation)
+                else None
+            )
+            invalid = verdict in ("unverified", "failed")
             last = index + 1 == len(stages)
             state = self._change(
                 key,
@@ -250,7 +264,11 @@ class Builds:
                 status="invalid" if invalid else "succeeded" if last else "queued",
                 stage=stage if last or invalid else stages[index + 1],
                 percent=(index + 1) * 100 // len(stages),
-                error="validation errors" if invalid else None,
+                error="validation unverified"
+                if verdict == "unverified"
+                else "validation errors"
+                if invalid
+                else None,
             )
             if invalid or last:
                 return state

@@ -165,7 +165,10 @@ const warning = computed(() => {
     return !data.value?.external && ["cq", "tbox", "abox"].includes(b.stage)
       ? "未配置外发许可，模型生成已暂停。双放行材料可在下方本地检索。"
       : names[b.stage] + "处理器未装配，请检查服务端配置。";
-  if (b.status === "invalid") return "验证存在错误，禁止导出。请查看验证报告。";
+  if (b.status === "invalid")
+    return b.error === "validation unverified"
+      ? "实际查询尚未覆盖全部问题，禁止导出。请核对查询计划并重新构建。"
+      : "验证存在错误，禁止导出。请查看验证报告。";
   if (b.status === "failed")
     return b.error === "interrupted"
       ? "上次执行中断，已保留已提交阶段。"
@@ -313,7 +316,11 @@ const warning = computed(() => {
             "
         /></el-select>
         <template v-if="current"
-          ><el-tag>{{ states[current.status] }}</el-tag
+          ><el-tag>{{
+            current.error === "validation unverified"
+              ? "未验证"
+              : states[current.status]
+          }}</el-tag
           ><span>阶段执行 {{ current.attempt }} 次</span
           ><span class="grow" /><el-button
             v-if="['failed', 'waiting'].includes(current.status)"

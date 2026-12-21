@@ -41,6 +41,8 @@ export type Report = {
   }[];
   materials: Material[];
   reports: {
+    validation: "unverified" | "failed" | "passed";
+    queries_executed: number;
     terms?: { items: { id: string; category: string; method: string }[] };
     cq?: Record<
       string,

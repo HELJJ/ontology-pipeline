@@ -42,8 +42,9 @@ def test_rdf_codec(fmt):
 def test_wire_types():
     from src.ontology.abox.compiler import XSD_RANGES
     from src.ontology.export.graph import RANGES
+    from src.ontology.validation.graph import DATATYPES
 
-    assert RANGES == XSD_RANGES
+    assert RANGES == XSD_RANGES == DATATYPES
     assert object_node("o4:sourceTerm", "owl:Class", {}, {}) == Literal("owl:Class")
     assert object_node("rdf:type", "owl:Class", {}, {}) == iri("owl:Class")
     assert object_node("owl:maxCardinality", "0", {}, {}) == Literal(
@@ -108,9 +109,13 @@ def test_qa_rejects_export(tmp_path):
 
 
 def test_committed_validation(tmp_path):
+    from src.ontology import validation
+    from src.ontology.contracts import Context, validation_status
+    from src.ontology.integration import acceptance_digest, workbench_factory
+
     if not (key := os.getenv("O7_BUILD_ID")):
         pytest.skip("requires O7_BUILD_ID, O7_BUILD_DB and O7_LEDGER with real O6 pass")
-    path = tmp_path / "build.sqlite"
+    path = tmp_path / "builds.sqlite"
     uri = Path(os.environ["O7_BUILD_DB"]).resolve().as_uri() + "?mode=ro"
     with (
         closing(sqlite3.connect(uri, uri=True)) as source,
@@ -119,12 +124,40 @@ def test_committed_validation(tmp_path):
         source.backup(dest)
     jobs = Builds(path, Path(os.environ["O7_LEDGER"]))
     assert jobs.status(key).status == "waiting"
-    assert jobs.results(key)[-1].stage == "validation"
-    root = tmp_path / "private"
+    outputs = jobs.results(key)
+    assert validation_status(outputs) == "passed"
+    # Recheck the same real graph without plans, without committing any outputs.
+    context = Context(
+        schema_version="1.0",
+        stage="validation",
+        request=jobs.status(key).request,
+        build_id=key,
+        materials=jobs.materials(key),
+        previous=outputs[:-1],
+    )
+    unchecked = validation.make_handler(jobs.ledger)(context, lambda _: None)
+    assert not unchecked.executed and not unchecked.passed
+    previous = (*context.previous, unchecked)
+    assert validation_status(previous) == "unverified"
+    root = tmp_path / "exports"
+    with pytest.raises(PermissionError, match="successful validation"):
+        make_handler(jobs, root)(
+            context.model_copy(update={"stage": "export", "previous": previous}),
+            lambda _: None,
+        )
+    assert not root.exists()
     result = jobs.run(key, {"export": make_handler(jobs, root)})
     assert result.status == "succeeded", result.error
     blobs = verify_export(jobs, root, key)
     assert blobs.keys() == FORMATS.keys()
+    assert len(acceptance_digest(key, jobs.results(key))) == 64
+    service = workbench_factory(revision="offline")(tmp_path, jobs.ledger)
+    try:
+        for name in FORMATS:
+            with pytest.raises(PermissionError, match="unaccepted"):
+                service.download(key, name)
+    finally:
+        service.close()
     for name, data in blobs.items():
         file = root / key / name
         file.write_bytes(data + b" ")

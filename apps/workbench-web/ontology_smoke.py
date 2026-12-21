@@ -43,10 +43,15 @@ def check(home):
     samples.sources = lambda: items
     from main import app
 
+    from src.ontology.integration import workbench_factory
+
+    app.state.ontology_factory = workbench_factory(revision="offline-smoke")
+
     if os.getenv("O3_QA_ROOT"):
         from src.ontology.builds import Builds
 
         archive = Path(os.environ["O3_QA_ROOT"])
+        assert not (archive / "builds.sqlite-wal").exists()
         db_path = home / "ontology/builds.sqlite"
         db_path.parent.mkdir()
         copyfile(archive / "builds.sqlite", db_path)
@@ -69,6 +74,7 @@ def check(home):
     OUT.mkdir(parents=True, exist_ok=True)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
+        assert sock.getsockname()[1] != 8546
         url = "http://127.0.0.1:" + str(sock.getsockname()[1])
         service = uvicorn.Server(uvicorn.Config(app, log_level="error"))
         thread = threading.Thread(
@@ -116,6 +122,10 @@ def browser_check(url):
         assert page.get_by_role("checkbox").first.is_disabled()
         if os.getenv("O3_QA_ROOT"):
             page.get_by_text("原文锚点", exact=False).wait_for()
+            page.get_by_text(
+                "图谱可回答性未验证，已阻断导出 · 实际查询 0 条"
+            ).wait_for()
+            assert not page.get_by_text("验证通过", exact=False).count()
             page.wait_for_timeout(400)
             page.screenshot(path=OUT / "cq.png", full_page=True)
             page.get_by_role("button", name="来源 1").click()
@@ -132,6 +142,21 @@ def browser_check(url):
         page.get_by_role("option", name="能力问题（独立）").click()
         page.get_by_role("button", name="发起构建").click()
         page.get_by_text("等待配置").wait_for()
+        base = url + "/api/v1/ontology/builds"
+        listing = page.request.get(base).json()
+        assert listing["external"] is False
+        assert set(listing["handlers"]) == {"terms", "validation", "export"}
+        for build in listing["builds"]:
+            assert not build["calls"]
+            endpoint = base + "/" + build["build_id"]
+            for name in ("ontology.owl", "ontology.ttl", "ontology.jsonld"):
+                assert page.request.get(endpoint + "/files/" + name).status == 409
+            if build["status"] == "succeeded":
+                report = page.request.get(endpoint + "/report").json()
+                assert report["reports"]["validation"] == "unverified"
+                assert report["reports"]["queries_executed"] == 0
+                (audit,) = report["reports"]["diagnostic"].values()
+                assert audit["status"] == "unverified" and audit["source_count"] == 2
         page.get_by_placeholder("输入关键词", exact=False).fill("爆破作业")
         page.get_by_role("button", name="本地检索").click()
         page.locator(".entry").first.wait_for()

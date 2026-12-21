@@ -1,5 +1,6 @@
 """O1 v1. Wire format is UTF-8 JSON, including nested M6 evidence."""
 
+import json
 from collections.abc import Callable
 from typing import Annotated, Literal, Protocol
 
@@ -161,8 +162,38 @@ class Validation(Artifact):
     items: tuple[Finding, ...]
 
     @property
+    def executed(self) -> frozenset[str]:
+        """Count only O6 findings produced after matching a confirmed pattern."""
+        targets = set()
+        for item in self.items:
+            try:
+                data = json.loads(item.message)
+            except ValueError:
+                continue
+            if not isinstance(data, dict) or data.get("code") != "cq":
+                continue
+            query = data.get("query")
+            if (
+                isinstance(query, dict)
+                and query.get("cq_id") == item.target
+                and (data.get("status"), data.get("reason"))
+                in (
+                    ("answered", "explicit_match"),
+                    ("missing_evidence", "no_explicit_match"),
+                )
+            ):
+                targets.add(item.target)
+        return frozenset(targets)
+
+    @property
     def passed(self):
-        return all(i.severity != "error" for i in self.items)
+        count = len(self.executed)
+        return (
+            count > 0
+            and f"cq={count}" in self.checks
+            and "cq.unverified=0" in self.checks
+            and all(i.severity != "error" for i in self.items)
+        )
 
 
 class Export(Artifact):
@@ -174,6 +205,18 @@ Output = Annotated[
     Terms | Questions | TBox | ABox | Validation | Export,
     Field(discriminator="stage"),
 ]
+
+
+def validation_status(outputs: tuple[Output, ...]):
+    """Use the same committed stage prefix for the runner, UI and publication."""
+    if tuple(o.stage for o in outputs[:5]) != STAGES[:5]:
+        return "unverified"
+    report = outputs[4]
+    if any(i.severity == "error" for i in report.items):
+        return "failed"
+    if not report.passed or report.executed != {q.id for q in outputs[1].items}:
+        return "unverified"
+    return "passed"
 
 
 class Request(Record):

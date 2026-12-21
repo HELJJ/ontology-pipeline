@@ -7,18 +7,18 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from src.common.llm_client import LLMClient
+from src.common.llm_client import MODELS, LLMClient
 
 from ..builds import Builds
-from ..contracts import STAGES, Context, Request
+from ..contracts import STAGES, Context, Request, validation_status
+from ..cq import Scope
 from ..release import fingerprint, read_release, require
 
 
@@ -26,42 +26,60 @@ from ..release import fingerprint, read_release, require
 class Policy:
     # Trusted host only. Never accept prompts, scope, or permits from HTTP.
     revision: str
-    scope: object  # O3 Scope
+    scope: Scope
     permit: Callable[[Context, str], bool]
     max_calls: int
     client: LLMClient | None = None
 
-
-class MeteredClient:
-    """O3 changes models on fallback. Check the actual prompt on each attempt."""
-
-    def __init__(self, service, context, model=None):
-        self.service, self.context, self.model = service, context, model
-
-    def model_copy(self, *, update):
-        return MeteredClient(self.service, self.context, update["model"])
-
-    def generate(self, prompt, schema):
-        from src.common.llm_client import LLMClient
-
-        require(
-            self.service.authorize(self.context, prompt), "external permission denied"
+    def __post_init__(self):
+        if not self.revision.strip() or not callable(self.permit):
+            raise ValueError("missing policy revision or permit")
+        if type(self.max_calls) is not int or self.max_calls < 0:
+            raise ValueError("invalid call budget")
+        if not isinstance(self.scope, Scope):
+            raise TypeError("expected O3 Scope")
+        object.__setattr__(
+            self, "scope", Scope.model_validate_json(self.scope.model_dump_json())
         )
-        client = self.service.policy.client
-        client = (
-            client.model_copy(update={"model": self.model, "retries": 0})
-            if client is not None
-            else LLMClient.from_env(model=self.model, retries=0)
-        )
-        self.service.record(self.context.build_id, self.model)
-        return client.generate(prompt, schema)
+        if self.client is not None and not isinstance(self.client, LLMClient):
+            raise TypeError("expected O0 client")
 
 
-def processor(stage):
-    try:
-        return import_module("src.ontology." + stage)
-    except ModuleNotFoundError:
-        return None
+def acceptance_digest(key, outputs):
+    """Bind a business decision to the exact six committed outputs and build."""
+    require(
+        tuple(o.stage for o in outputs) == STAGES
+        and validation_status(outputs) == "passed",
+        "incomplete export",
+    )
+    return fingerprint([key, [o.model_dump(mode="json") for o in outputs]])
+
+
+def workbench_factory(
+    *,
+    revision: str,
+    policy: Policy | None = None,
+    queries=(),
+    accepted_digest: Callable[[str], str | None] | None = None,
+):
+    """Trusted lifespan hook. Read the current acceptance record on each download."""
+    if not revision.strip() or (policy is not None and not isinstance(policy, Policy)):
+        raise ValueError("invalid workbench configuration")
+    if accepted_digest is not None and not callable(accepted_digest):
+        raise TypeError("expected acceptance lookup")
+
+    def accept(key, outputs):
+        return accepted_digest is not None and accepted_digest(
+            key
+        ) == acceptance_digest(key, outputs)
+
+    return partial(
+        Workbench,
+        revision=revision,
+        policy=policy,
+        queries=tuple(queries),
+        accept=accept if accepted_digest is not None else None,
+    )
 
 
 def config(policy, revision):
@@ -82,7 +100,7 @@ def config(policy, revision):
             "oxigraph": oxigraph,
             "revision": revision,
             "index": "bm25",
-            "model": "gpt-6.3-astra",
+            "models": MODELS,
             "effort": "medium",
             "policy": None
             if policy is None
@@ -113,17 +131,19 @@ class Workbench:
         root.mkdir(parents=True, exist_ok=True)
         self.root, self.policy = root, policy
         self.jobs = Builds(root / "builds.sqlite", ledger)
+        if accept is not None and not callable(accept):
+            raise TypeError("expected acceptance callback")
         self.accept = accept
-        self.queries = queries
+        self.queries = tuple(queries)
         self.digest = config(
             policy,
             [
                 revision,
                 str(root.resolve()),
-                [q.model_dump(mode="json") for q in queries],
+                [q.model_dump(mode="json") for q in self.queries],
             ],
         )
-        self.modules = {s: processor(s) for s in STAGES}
+        self.modules = {s: import_module("src.ontology." + s) for s in STAGES}
         self.handlers = self.assemble()
         if plugins:
             self.handlers.update(plugins(self))
@@ -153,43 +173,42 @@ class Workbench:
         self.lease.close()
 
     def assemble(self):
-        handlers = {}
-        if module := self.modules["terms"]:
-            handlers["terms"] = module.handle
+        handlers = {"terms": self.modules["terms"].handle}
         if self.policy:
-            options = {"authorize": self.authorize, "record_call": self.record}
-            # The integrated O3/O4/O5 API (1b3e111) supports injected O0 clients.
-            updated = hasattr(self.modules["cq"], "make_handler")
-            if updated:
-                options["client"] = self.policy.client
-            if self.modules["cq"] and self.modules["terms"]:
-                if updated:
-                    from ..terms.rag import CQIndex
+            from ..terms.rag import CQIndex
 
-                    handlers["cq"] = self.modules["cq"].make_handler(
-                        self.jobs,
-                        scope=self.policy.scope,
-                        directory=self.root / "drafts",
-                        retriever_factory=CQIndex,
-                        **options,
-                    )
-                else:
-                    handlers["cq"] = self.questions
+            options = {
+                "authorize": self.authorize,
+                "record_call": self.record,
+                "client": self.policy.client,
+            }
+            handlers["cq"] = self.modules["cq"].make_handler(
+                self.jobs,
+                scope=self.policy.scope,
+                directory=self.root / "drafts",
+                retriever_factory=CQIndex,
+                **options,
+            )
             for stage in ("tbox", "abox"):
-                if module := self.modules[stage]:
-                    handlers[stage] = module.make_handler(
-                        self.jobs.ledger,
-                        **options,
-                    )
-        if module := self.modules["validation"]:
-            handlers["validation"] = module.make_handler(self.jobs.ledger, self.queries)
-        if module := self.modules["export"]:
-            handlers["export"] = module.make_handler(self.jobs, self.root / "exports")
+                handlers[stage] = self.modules[stage].make_handler(
+                    self.jobs.ledger, **options
+                )
+        handlers["validation"] = self.modules["validation"].make_handler(
+            self.jobs.ledger, self.queries
+        )
+        handlers["export"] = self.modules["export"].make_handler(
+            self.jobs, self.root / "exports"
+        )
         return handlers
 
     def authorize(self, ctx, prompt):
         self.jobs.materials(ctx.build_id)
-        return self.policy is not None and self.policy.permit(ctx, prompt) is True
+        return (
+            self.policy is not None
+            and self.policy.permit(ctx, prompt) is True
+            and self.policy.client is not None
+            and self.policy.max_calls > 0
+        )
 
     def calls(self, key):
         with closing(sqlite3.connect(self.jobs.path)) as db:
@@ -220,16 +239,6 @@ class Workbench:
                 "INSERT INTO calls(build_id,stage,model) VALUES(?,?,?)",
                 (key, state.stage, model),
             )
-
-    def questions(self, ctx, progress):
-        from ..terms.rag import CQIndex
-
-        return self.modules["cq"].CQHandler(
-            MeteredClient(self, ctx),
-            self.policy.scope,
-            self.root / "drafts",
-            retriever=CQIndex(self.jobs, ctx),
-        )(ctx, progress)
 
     def submit(self, documents, target):
         request = Request(
@@ -309,13 +318,18 @@ class Workbench:
     def report(self, key):
         outputs = self.jobs.results(key)
         materials = self.jobs.materials(key)
-        reports = {}
+        reports = {
+            "validation": validation_status(outputs),
+            "queries_executed": next(
+                (len(o.executed) for o in outputs if o.stage == "validation"), 0
+            ),
+        }
         for output in outputs:
-            if output.stage == "terms" and self.modules["terms"]:
+            if output.stage == "terms":
                 from ..terms.inventory import inventory
 
                 reports["terms"] = inventory(self.jobs, key)
-            if output.stage == "cq" and self.modules["cq"]:
+            if output.stage == "cq":
                 path = self.root / "drafts" / key / "cq.json"
                 if path.is_file():
                     draft = self.modules["cq"].Draft.model_validate_json(
@@ -356,14 +370,13 @@ class Workbench:
                     }
                     reports["draft_calls"] = draft.calls
                     request = self.jobs.status(key).request
-                    audit = getattr(self.modules["validation"], "audit_questions", None)
-                    if request.target == "cq" and audit:
+                    if request.target == "cq":
                         anchors = {
                             q.id: reports["cq"][q.id][0].anchor for q in output.items
                         }
-                        reports["diagnostic"] = audit(
-                            self.jobs.ledger, request, output, anchors
-                        )
+                        reports["diagnostic"] = self.modules[
+                            "validation"
+                        ].audit_questions(self.jobs.ledger, request, output, anchors)
         if any(o.stage == "export" for o in outputs):
             try:
                 self.verified(key)
@@ -388,14 +401,16 @@ class Workbench:
     def verified(self, key):
         outputs = self.jobs.results(key)
         require(
-            tuple(o.stage for o in outputs) == STAGES and outputs[-2].passed,
+            tuple(o.stage for o in outputs) == STAGES
+            and validation_status(outputs) == "passed",
             "incomplete export",
         )
-        require(
-            self.accept is not None and self.accept(key, outputs) is True, "unaccepted"
-        )
+        try:
+            accepted = self.accept is not None and self.accept(key, outputs) is True
+        except Exception:  # noqa: BLE001 - host lookup failures must deny publication
+            raise PermissionError("unaccepted") from None
+        require(accepted, "unaccepted")
         module = self.modules["export"]
-        require(module is not None, "missing exporter")
         blobs = module.verify_export(self.jobs, self.root / "exports", key)
         require(outputs == self.jobs.results(key), "changed build")
         return blobs

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from pyoxigraph import DefaultGraph, RdfFormat, Triple, parse, serialize
 
 from ..builds import Builds, identity, validate
-from ..contracts import STAGES, Context, Export, ExportFile, Handler
+from ..contracts import STAGES, Context, Export, ExportFile, Handler, validation_status
 from ..release import require
 from .graph import VERSION, graph
 
@@ -25,7 +25,7 @@ def _check(context):
     require(
         context.stage == context.request.target == "export"
         and tuple(step.stage for step in context.previous) == STAGES[:-1]
-        and context.previous[-1].passed,
+        and validation_status(context.previous) == "passed",
         "export requires successful validation",
     )
     require(

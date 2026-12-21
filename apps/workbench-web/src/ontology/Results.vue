@@ -213,6 +213,19 @@ async function download(name: string) {
         :label="title"
     /></el-tabs>
     <template v-if="report">
+      <p
+        v-if="tab === 'validation' || tab === 'export' || tab === 'cq'"
+        :class="report.reports.validation === 'passed' ? 'pass' : 'block'"
+      >
+        {{
+          report.reports.validation === "passed"
+            ? "验证通过"
+            : report.reports.validation === "failed"
+              ? "验证未通过，已阻断导出"
+              : "图谱可回答性未验证，已阻断导出"
+        }}
+        · 实际查询 {{ report.reports.queries_executed }} 条
+      </p>
       <template v-if="tab === 'search'">
         <p v-if="!retrieval">本地检索处理器尚未安装。</p>
         <p v-else-if="build.request.target === 'terms'">
@@ -273,21 +286,8 @@ async function download(name: string) {
           placeholder="筛选当前结果"
           clearable
         />
-        <template v-if="tab === 'validation'"
-          ><p
-            :class="
-              active.items.some((x) => x.severity === 'error')
-                ? 'block'
-                : 'pass'
-            "
-          >
-            {{
-              active.items.some((x) => x.severity === "error")
-                ? "验证未通过，已阻断导出"
-                : "验证通过"
-            }}
-            · {{ active.checks?.join("　") }}
-          </p>
+        <template v-if="tab === 'validation'">
+          <p>{{ active.checks?.join("　") }}</p>
           <el-button @click="show('验证依据', active.evidence ?? [])"
             >验证依据</el-button
           ></template
