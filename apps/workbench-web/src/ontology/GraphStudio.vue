@@ -1,21 +1,31 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount, watch } from "vue";
+import {
+  computed,
+  ref,
+  shallowRef,
+  onMounted,
+  onBeforeUnmount,
+  watch,
+} from "vue";
 import {
   Search,
   FullScreen,
+  VideoPause,
+  VideoPlay,
   Aim,
   Connection,
   Collection,
   Box,
   Document,
-  Files,
-  PriceTag,
   ArrowLeft,
   ArrowRight,
   Plus,
   Minus,
 } from "@element-plus/icons-vue";
 import { concepts, citeKey, type Report, type Row, type Cite } from "./model";
+import { layout, type Point, type Link, type Kind } from "./graphLayout";
+import { placeLabels } from "./labelPlacement";
+import { paintSky } from "./sky";
 const props = defineProps<{
   mode: "tree" | "tbox" | "abox";
   report: Report;
@@ -61,7 +71,7 @@ const ids = tree
   : [...new Set(rows.map((r) => r.subject))];
 if (!tree && !instance) ids.sort((a, b) => facts(b).length - facts(a).length);
 const current = ref(ids[0] || root),
-  pick = ref<Row>(),
+  pick = shallowRef<Row>(),
   closed = ref(new Set<string>()),
   query = ref(""),
   full = ref(false);
@@ -107,6 +117,7 @@ function trace() {
   emit("trace", name(detail.value), refs.value);
 }
 function select(id: string, r?: Row) {
+  hover.value = "";
   current.value = id;
   pick.value = r;
   if (tree) {
@@ -114,262 +125,215 @@ function select(id: string, r?: Row) {
     path.value.slice(0, -1).forEach((k) => closed.value.delete(k));
   }
 }
-function step(delta: number) {
-  const arr = matches.value;
-  if (!arr.length) return;
-  const i = arr.indexOf(current.value);
-  select(arr[i < 0 ? 0 : (i + delta + arr.length) % arr.length]);
-  fit(true);
-  if (
-    tree &&
-    canvas.value &&
-    scene.value.h * scale.value > canvas.value.clientHeight
-  )
-    locate();
+function ifMouse(e: PointerEvent, key: string) {
+  if (e.pointerType === "mouse" && !pointers.size) hover.value = key;
 }
-const kinds = {
-  concept: ["概念", Box],
-  alias: ["别名", PriceTag],
-  term: ["术语", Collection],
-  question: ["能力问题", Document],
-  value: ["属性值", PriceTag],
-  entity: ["实例", Box],
-  proof: ["证据", Files],
-  directory: ["目录", Collection],
-} as const;
-type Kind = keyof typeof kinds;
-const legend: Kind[] = tree
-  ? ["directory", "concept", "alias"]
-  : instance
-    ? ["entity", "concept", "value", "proof"]
-    : ["concept", "term", "question", "value"];
-type Card = {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  kind: Kind;
-  text: string;
-  r?: Row;
-  sub?: string;
-  hub?: boolean;
+const colors: Record<Kind, string> = {
+  root: "#52f4ff",
+  concept: tree ? "#53d9ff" : "#ffbd68",
+  alias: "#b89aff",
+  question: "#60efbe",
+  type: "#52ebff",
+  entity: "#ffbe64",
+  proof: "#a88bff",
+  value: "#c5a7ff",
+  term: "#ffbe65",
 };
-type Edge = {
-  d: string;
-  x: number;
-  y: number;
-  label: string;
-  card: Card;
-  reverse: boolean;
+const kinds: Record<Kind, string> = {
+  root: "目录",
+  concept: "概念",
+  alias: "别名",
+  question: "能力问题",
+  type: "类型",
+  entity: "实例",
+  proof: "原文证据",
+  value: "属性值",
+  term: "来源术语",
 };
-function active(c: Card) {
-  return c.r ? pick.value === c.r : c.id === current.value;
-}
-const compact = ref(false);
-const scene = computed(() => {
-  const nodes: Card[] = [],
-    lines: Edge[] = [];
-  function add(c: Card) {
-    nodes.push(c);
-    return c;
-  }
-  function link(a: Card, b: Card, label = "", reverse = false) {
-    const dir = b.x > a.x ? 1 : -1;
-    const x1 = a.x + (a.w / 2) * dir,
-      x2 = b.x - (b.w / 2) * dir,
-      x = (x1 + x2) / 2;
-    const y = (a.y + b.y) / 2;
-    lines.push({
-      d: `M${x1} ${a.y} C${x} ${a.y} ${x} ${b.y} ${x2} ${b.y}`,
-      x,
-      y,
-      label,
-      card: b,
-      reverse,
-    });
-  }
-  if (tree) {
-    let y = 0;
-    function visit(id: string, depth: number) {
-      const kids = closed.value.has(id) ? [] : branch.get(id) || [];
-      const leaves = closed.value.has(id) ? [] : aliases(id);
-      const x = depth * (compact.value ? 192 : 282);
-      const children = kids.map((k) => visit(k, depth + 1));
-      for (const r of leaves)
-        children.push(
-          add({
-            id: r.object,
-            r,
-            x: x + (compact.value ? 210 : 304),
-            y: (y += 41),
-            w: compact.value ? 196 : 238,
-            h: 34,
-            kind: "alias",
-            text: r.object,
-          }),
-        );
-      const center = children.length
-        ? (children[0].y + children.at(-1)!.y) / 2
-        : (y += 58);
-      const card = add({
-        id,
-        x,
-        y: center,
-        w: compact.value ? 156 : 194,
-        h: id ? 46 : 76,
-        kind: id ? "concept" : "directory",
-        text: id ? name(id) : "概念目录",
-        sub: id ? undefined : ids.length + " 个概念",
-      });
-      for (const child of children) link(card, child);
-      y += children.length ? 13 : 6;
-      return card;
-    }
-    visit(root, 0);
-  } else {
-    const id = current.value;
-    const hub = add({
-      id,
-      x: 0,
-      y: 0,
-      w: compact.value ? 148 : 206,
-      h: instance ? 168 : 118,
-      kind: instance ? "entity" : "concept",
-      text: name(id),
-      hub: true,
-      sub: related.value.length + " 条断言",
-    });
-    const sides: Card[][] = [[], []];
-    for (const r of related.value) {
-      const key = other(r),
-        p = r.predicate;
-      const kind: Kind =
-        p === "o4:coversCQ"
-          ? "question"
-          : p === "o4:sourceTerm"
-            ? "term"
-            : p === "rdf:type" || p === "rdfs:subClassOf" || ids.includes(key)
-              ? "concept"
-              : "value";
-      const side = compact.value
-        ? 1
-        : instance
-          ? kind === "concept"
-            ? 0
-            : 1
-          : sides[0].length <= sides[1].length
-            ? 0
-            : 1;
-      sides[side].push(
-        add({
-          id: key,
-          r,
-          x: compact.value ? 300 : side ? 342 : -342,
-          y: 0,
-          w: 242,
-          h: instance ? 108 : compact.value ? 84 : 98,
-          kind,
-          text: name(key),
-        }),
-      );
-    }
-    if (instance) {
-      const evidence = [
-        ...new Map(
-          related.value.flatMap((r) => r.evidence).map((c) => [citeKey(c), c]),
-        ).values(),
-      ];
-      if (evidence.length) {
-        const excerpts = evidence.flatMap(
-          (c) => materials.get(citeKey(c))?.text.split("\n") || [],
-        );
-        const quote = excerpts.find((t) => t.includes(name(id)));
-        const proof = add({
-          id: "",
-          kind: "proof",
-          x: 0,
-          y: 230,
-          w: compact.value ? 190 : 374,
-          h: 116,
-          text: quote || "查看引用原文",
-          sub:
-            (pages(evidence) ? "第 " + pages(evidence) + " 页 · " : "") +
-            evidence.length +
-            " 个证据单元 ↗",
-        });
-        if (compact.value) {
-          proof.x = 300;
-          proof.w = 242;
-          sides[1].push(proof);
-        } else
-          lines.push({
-            d: "M0 84 V172",
-            x: 0,
-            y: 128,
-            label: "原文依据",
-            card: proof,
-            reverse: false,
-          });
-      }
-    }
-    for (const side of sides)
-      side.forEach((c, i) => {
-        c.y =
-          (i - (side.length - 1) / 2) *
-          (compact.value ? (instance ? 128 : 96) : instance ? 204 : 132);
-        link(
-          hub,
-          c,
-          c.r ? name(c.r.predicate) : "原文依据",
-          !!c.r && c.r.subject !== id,
-        );
-      });
-  }
-  const left = Math.min(...nodes.map((c) => c.x - c.w / 2)),
-    right = Math.max(...nodes.map((c) => c.x + c.w / 2));
-  const top = Math.min(...nodes.map((c) => c.y - c.h / 2)),
-    bottom = Math.max(...nodes.map((c) => c.y + c.h / 2));
-  return {
-    nodes,
-    lines,
-    w: right - left + 60,
-    h: bottom - top + 54,
-    x: (left + right) / 2,
-    y: (top + bottom) / 2,
-  };
-});
-const canvas = ref<HTMLElement>(),
+const narrow = ref(false),
+  local = ref(false),
+  quiet = ref(false),
+  focused = ref(false),
+  inspect = ref(false),
+  hover = ref(""),
+  chosenKey = ref("");
+const scene = computed(() =>
+  layout({
+    mode: props.mode,
+    ids,
+    rows,
+    current: current.value,
+    branch,
+    closed: closed.value,
+    facts,
+    name,
+    pages,
+    narrow: narrow.value,
+    local: local.value,
+  }),
+);
+const legend = computed(() =>
+  Array.from(new Set(scene.value.nodes.map((n) => n.kind))),
+);
+const sky = ref<HTMLCanvasElement>(),
+  canvas = ref<HTMLElement>(),
   scale = ref(1),
   tx = ref(0),
   ty = ref(0);
-function fit(auto = false) {
+const baseScale = ref(1);
+const selected = computed(() =>
+  scene.value.nodes.find((n) => n.key === chosenKey.value),
+);
+const activeKey = computed(
+  () => hover.value || selected.value?.key || current.value,
+);
+const near = computed(() => {
+  const k = activeKey.value;
+  const hot = new Set([k]);
+  if (tree) {
+    let id = scene.value.nodes.find((n) => n.key === k)?.owner || k;
+    while (id) {
+      hot.add(id);
+      id = parent.get(id) || "";
+    }
+    hot.add("directory");
+  }
+  for (const l of scene.value.lines) {
+    if (l.a.key === k) hot.add(l.b.key);
+    if (l.b.key === k) hot.add(l.a.key);
+  }
+  return hot;
+});
+const bright = (l: Link) => near.value.has(l.a.key) && near.value.has(l.b.key);
+const canSwitch = computed(() =>
+  instance
+    ? ids.length >= 2 && ids.length <= 7
+    : !narrow.value && rows.some((r) => r.predicate === "o4:coversCQ"),
+);
+const labels = computed(() => {
+  const seen = new Set<string>();
+  return scene.value.lines.filter((l) => {
+    if (!l.label) return false;
+    if (local.value || !canSwitch.value) return true;
+    if (!bright(l)) return false;
+    const k = l.a.key + "/" + l.label;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+});
+const highlighted = computed(() => !!hover.value || focused.value);
+const material = computed(() =>
+  refs.value.length ? materials.get(citeKey(refs.value[0])) : undefined,
+);
+const excerpt = computed(() => {
+  const text = material.value?.text || "";
+  const label = name(current.value);
+  const at = label ? text.indexOf(label) : -1;
+  return at < 0
+    ? { start: text, hit: "", end: "" }
+    : {
+        start: text.slice(0, at),
+        hit: label,
+        end: text.slice(at + label.length),
+      };
+});
+const definition = computed(
+  () =>
+    facts(current.value).find((r) => r.predicate === "skos:definition")?.object,
+);
+const titleText = computed(() => selected.value?.text || name(detail.value));
+function focus(id: string, r?: Row, key = id) {
+  select(id, r);
+  chosenKey.value = key;
+  focused.value = true;
+  inspect.value = true;
+  if (!tree && !scene.value.nodes.some((n) => n.id === id)) local.value = true;
+}
+function reset() {
+  focused.value = false;
+  inspect.value = false;
+  hover.value = "";
+  chosenKey.value = "";
+  pick.value = undefined;
+  fit();
+}
+function changeView() {
+  local.value = !local.value;
+  reset();
+}
+function click(c: Point) {
+  if (c.kind === "root") {
+    toggle(root);
+    return;
+  }
+  if (c.refs) {
+    full.value = false;
+    emit("trace", c.text, c.refs);
+    return;
+  }
+  if (ids.includes(c.id) && !c.row) {
+    focus(c.id);
+    return;
+  }
+  const links = scene.value.lines.filter((l) => l.b === c);
+  const edge = links.find((l) => l.a.id === current.value) || links[0];
+  if (c.owner || edge) focus(c.owner || edge!.a.id, c.row || edge?.row, c.key);
+}
+function clickEdge(l: Link) {
+  if (l.b.refs) click(l.b);
+  else focus(l.a.id, l.row, l.b.key);
+}
+function search(delta: number) {
+  const a = matches.value;
+  if (!a.length) {
+    reset();
+    return;
+  }
+  if (!query.value.trim() && !delta) {
+    reset();
+    return;
+  }
+  const i = a.indexOf(current.value);
+  const id = a[i < 0 ? 0 : (i + delta + a.length) % a.length];
+  select(id);
+  if (!tree && !scene.value.nodes.some((n) => n.id === id)) local.value = true;
+  chosenKey.value = id;
+  focused.value = true;
+  fit();
+  if (scale.value < 0.68) locate();
+}
+function toggle(id: string) {
+  if (closed.value.has(id)) closed.value.delete(id);
+  else closed.value.add(id);
+  reset();
+}
+function fit() {
   const el = canvas.value;
   if (!el) return;
-  compact.value = el.clientWidth < 640;
+  narrow.value = el.clientWidth < 735;
   const s = scene.value;
-  scale.value = Math.max(
-    auto ? (compact.value ? (tree || instance ? 0.6 : 0.52) : 0.67) : 0,
-    Math.min(
-      el.clientWidth / s.w,
-      el.clientHeight / s.h,
-      instance ? 1.18 : 1.12,
-    ),
+  baseScale.value = Math.min(
+    el.clientWidth / s.width,
+    el.clientHeight / s.height,
   );
-  tx.value = -s.x * scale.value;
-  ty.value = -s.y * scale.value;
-  if (auto && el.clientWidth < s.w * scale.value)
-    tx.value = tree ? -192 * scale.value : -150 * scale.value;
+  scale.value = baseScale.value;
+  tx.value = ty.value = 0;
 }
 function locate() {
-  const c = scene.value.nodes.find((n) => !n.r && n.id === current.value);
-  if (c) {
-    tx.value = -c.x * scale.value;
-    ty.value = -c.y * scale.value;
-  }
+  const c =
+    selected.value || scene.value.nodes.find((n) => n.id === current.value);
+  if (!c) return;
+  scale.value = Math.max(baseScale.value, 1.05);
+  tx.value = -c.x * scale.value;
+  ty.value = -c.y * scale.value;
 }
 function zoom(f: number, x = 0, y = 0) {
-  const z = Math.min(3, Math.max(0.12, scale.value * f));
+  const z = Math.max(
+    baseScale.value * 0.28,
+    Math.min(Math.max(4, baseScale.value * 3), scale.value * f),
+  );
+  if (!scale.value) return;
   tx.value = x + ((tx.value - x) * z) / scale.value;
   ty.value = y + ((ty.value - y) * z) / scale.value;
   scale.value = z;
@@ -377,89 +341,333 @@ function zoom(f: number, x = 0, y = 0) {
 function wheel(e: WheelEvent) {
   const b = canvas.value!.getBoundingClientRect();
   zoom(
-    e.deltaY > 0 ? 0.9 : 1.1,
+    Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) * 0.0015),
     e.clientX - b.left - b.width / 2,
     e.clientY - b.top - b.height / 2,
   );
 }
-let drag: number[] | undefined;
+const pointers = new Map<number, { x: number; y: number }>();
 function pan(e: PointerEvent) {
-  if ((e.target as Element).closest("button")) return;
+  if ((e.target as Element).closest("button") || e.button !== 0) return;
   canvas.value!.setPointerCapture(e.pointerId);
-  drag = [e.clientX - tx.value, e.clientY - ty.value];
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 }
 function move(e: PointerEvent) {
-  if (drag) {
-    tx.value = e.clientX - drag[0];
-    ty.value = e.clientY - drag[1];
+  const pt = pointers.get(e.pointerId);
+  if (!pt) return;
+  if (pointers.size === 1) {
+    tx.value += e.clientX - pt.x;
+    ty.value += e.clientY - pt.y;
+  } else {
+    const other = [...pointers.values()].find((p) => p !== pt)!;
+    const b = canvas.value!.getBoundingClientRect();
+    zoom(
+      Math.hypot(e.clientX - other.x, e.clientY - other.y) /
+        Math.max(1, Math.hypot(pt.x - other.x, pt.y - other.y)),
+      (pt.x + other.x - b.width) / 2 - b.left,
+      (pt.y + other.y - b.height) / 2 - b.top,
+    );
   }
-}
-function toggle(id: string) {
-  if (closed.value.has(id)) closed.value.delete(id);
-  else closed.value.add(id);
-  fit(true);
-}
-function click(c: Card) {
-  if (c.kind === "proof") {
-    pick.value = undefined;
-    trace();
-  } else if (c.kind === "directory") toggle(root);
-  else if (tree && c.r) select(c.r.subject, c.r);
-  else if (c.r) pick.value = c.r;
-  else select(c.id);
+  pt.x = e.clientX;
+  pt.y = e.clientY;
 }
 function escape(e: KeyboardEvent) {
-  if (e.key === "Escape") full.value = false;
+  if (
+    e.key === "Escape" &&
+    !document.querySelector(".el-drawer[aria-modal=true]")
+  ) {
+    if (full.value) full.value = false;
+    else reset();
+  }
 }
-const observer = new ResizeObserver(() => fit(true));
+function avoidOverlaps() {
+  const plane = canvas.value?.querySelector<HTMLElement>(".plane");
+  if (plane)
+    placeLabels(plane, scale.value, scene.value.width, scene.value.height);
+}
+watch([labels, scene, baseScale], avoidOverlaps, { flush: "post" });
+const observer = new ResizeObserver(fit);
 onMounted(() => {
-  if (canvas.value) observer.observe(canvas.value);
+  if (!canvas.value || !sky.value) return;
+  observer.observe(canvas.value);
+  paintSky(sky.value);
+  fit();
   window.addEventListener("keydown", escape);
+  avoidOverlaps();
+  const graph = canvas.value.closest(".graph");
+  if (graph && graph.getBoundingClientRect().bottom > innerHeight)
+    graph.scrollIntoView({ block: "start" });
 });
 onBeforeUnmount(() => {
   observer.disconnect();
   window.removeEventListener("keydown", escape);
 });
 watch(
-  current,
+  [current, local],
   () => {
-    if (!tree) fit(true);
+    if (local.value || narrow.value) fit();
   },
-  { flush: "sync" },
+  { flush: "post" },
 );
 </script>
 <template>
-  <section v-if="ids.length" class="graph" :class="{ full, tree, instance }">
-    <div class="toolbar">
-      <strong
-        ><el-icon
+  <section
+    v-if="ids.length"
+    class="graph"
+    :class="{ full, tree, instance, quiet }"
+  >
+    <canvas ref="sky" aria-hidden="true" class="sky" />
+    <header>
+      <div class="title">
+        <el-icon
           ><component
             :is="tree ? Collection : instance ? Box : Connection" /></el-icon
-        >{{ title }}</strong
-      >
-      <form @submit.prevent="step(1)">
+        ><strong>{{ title }}</strong
+        ><span>{{ ids.length }} {{ instance ? "个实例" : "个概念" }}</span>
+      </div>
+      <form @submit.prevent="search(1)" class="glass">
         <el-icon><Search /></el-icon
         ><input
           type="search"
           v-model="query"
-          @input="step(0)"
+          @input="search(0)"
           placeholder="搜索定位"
           aria-label="搜索定位"
         />
-        <small>{{ matches.indexOf(current) + 1 }} / {{ matches.length }}</small>
-        <button type="button" title="上一个" @click="step(-1)">
+        <span>{{ matches.indexOf(current) + 1 }} / {{ matches.length }}</span>
+        <button type="button" title="上一个" @click="search(-1)">
           <el-icon><ArrowLeft /></el-icon>
         </button>
         <button title="下一个">
           <el-icon><ArrowRight /></el-icon>
         </button>
       </form>
-      <div class="controls">
+      <button
+        class="glass view"
+        v-if="tree"
+        @click="closed.size ? (closed.clear(), reset()) : toggle(root)"
+      >
+        {{ closed.size ? "全部展开" : "全部折叠" }}
+      </button>
+      <button class="glass view" v-else-if="canSwitch" @click="changeView">
+        {{ local ? "全局视图" : "属性邻域" }}
+      </button>
+      <button
+        class="glass motion"
+        :title="quiet ? '开启光流' : '暂停光流'"
+        @click="quiet = !quiet"
+      >
+        <el-icon><component :is="quiet ? VideoPlay : VideoPause" /></el-icon>
+      </button>
+      <button
+        class="glass"
+        :title="full ? '退出全屏' : '全屏'"
+        @click="full = !full"
+      >
+        <el-icon><FullScreen /></el-icon>
+      </button>
+    </header>
+    <div class="main">
+      <div
+        ref="canvas"
+        class="canvas"
+        @pointerdown="pan"
+        @pointermove="move"
+        @lostpointercapture="pointers.delete($event.pointerId)"
+        @wheel.prevent="wheel"
+        @dblclick.self="fit"
+      >
+        <div
+          class="plane"
+          :class="{ focused: highlighted }"
+          :style="{
+            transform:
+              'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + scale + ')',
+          }"
+        >
+          <svg width="1" height="1" aria-hidden="true">
+            <defs>
+              <marker
+                v-for="k in legend"
+                :key="k"
+                :id="'tip-' + k"
+                markerUnits="userSpaceOnUse"
+                markerWidth="9"
+                markerHeight="9"
+                refX="8"
+                refY="4.5"
+                orient="auto-start-reverse"
+              >
+                <path d="M0 0L9 4.5L0 9L2 4.5Z" :fill="colors[k]" />
+              </marker>
+            </defs>
+            <g
+              v-for="(l, i) in scene.lines"
+              :key="i"
+              :class="{ hot: bright(l) }"
+              :style="{ '--t': colors[l.b.kind] }"
+            >
+              <path
+                :d="l.d"
+                class="filament"
+                :marker-end="
+                  !tree && !l.reverse ? 'url(#tip-' + l.b.kind + ')' : undefined
+                "
+                :marker-start="
+                  l.reverse ? 'url(#tip-' + l.b.kind + ')' : undefined
+                "
+              />
+              <path
+                v-if="bright(l)"
+                :d="l.d"
+                class="flow"
+                pathLength="100"
+                :class="{ back: l.reverse }"
+              />
+            </g>
+          </svg>
+          <template v-for="(l, i) in labels" :key="'r' + i">
+            <button
+              class="relation"
+              :class="{ muted: !bright(l) }"
+              :style="{
+                left: l.lx + 'px',
+                top: l.ly + 'px',
+                '--t': colors[l.b.kind],
+              }"
+              :title="l.label"
+              @click="clickEdge(l)"
+            >
+              {{ l.label }}
+            </button>
+          </template>
+          <button
+            v-for="c in scene.nodes"
+            :key="c.key"
+            class="card"
+            :class="[
+              c.kind,
+              c.align || 'below',
+              {
+                lit: near.has(c.key),
+                active: c.key === activeKey,
+                core: c.size >= 34,
+              },
+            ]"
+            :style="{
+              left: c.x + 'px',
+              top: c.y + 'px',
+              '--t': colors[c.kind],
+              '--d': c.size + 'px',
+              '--w': (c.width || 205) + 'px',
+            }"
+            :title="c.text"
+            @pointermove="ifMouse($event, c.key)"
+            @pointerleave="hover = ''"
+            @click="click(c)"
+          >
+            <i class="orb"></i>
+            <span class="caption"
+              ><b>{{ c.text }}</b
+              ><small v-if="c.note">{{ c.note }}</small></span
+            >
+          </button>
+        </div>
+      </div>
+      <aside v-if="inspect" class="inspector glass">
+        <div class="panelhead">
+          <span>{{
+            pick ? name(pick.predicate) : instance ? "实例详情" : "概念详情"
+          }}</span><button title="收起详情" @click="inspect = false">×</button>
+        </div>
+        <h3>{{ titleText }}</h3>
+        <p v-if="pick">
+          {{ name(pick.subject) }} → {{ name(pick.predicate) }} →
+          {{ name(pick.object) }}
+        </p>
+        <p v-else-if="definition">{{ definition }}</p>
+        <div class="actions">
+          <button
+            v-if="tree && (branch.has(current) || aliases(current).length)"
+            @click="toggle(current)"
+          >
+            {{ closed.has(current) ? "展开分支" : "折叠分支" }}
+          </button>
+          <button v-if="!tree && canSwitch" @click="changeView">
+            {{ local ? "全局视图" : "查看全部属性" }}
+          </button>
+          <button @click="reset">退出聚焦</button>
+        </div>
+        <template v-if="refs.length">
+          <div class="sourceTitle">
+            原文证据 <span v-if="pages(refs)">第 {{ pages(refs) }} 页</span>
+          </div>
+          <blockquote>
+            {{ excerpt.start }}<mark v-if="excerpt.hit">{{ excerpt.hit }}</mark
+            >{{ excerpt.end }}
+          </blockquote>
+          <button class="trace" @click="trace">
+            证据追溯 · {{ refs.length }} 个单元 ↗
+          </button>
+        </template>
+        <div class="sourceTitle">关联断言 · {{ related.length }}</div>
+        <button
+          v-for="r in related"
+          :key="r.id"
+          class="fact"
+          :class="{ picked: pick === r }"
+          @click="focus(current, r, r.id)"
+        >
+          <span
+            >{{ name(r.predicate) }}
+            {{ r.subject === current ? "→" : "←" }}</span
+          >{{ name(other(r)) }}
+        </button>
+      </aside>
+    </div>
+    <footer>
+      <div class="legend">
+        <span v-for="k in legend" :key="k" :style="{ '--t': colors[k] }"
+          ><i />{{ kinds[k] }}</span
+        >
+      </div>
+      <div class="trail">
+        <template v-if="tree">
+          <button @click="reset">目录</button>
+          <button v-for="id in path" :key="id" @click="focus(id)">
+            › {{ name(id) }}
+          </button>
+        </template>
+        <select
+          v-else
+          :aria-label="instance ? '切换实例' : '聚焦邻域'"
+          :value="current"
+          @change="focus(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="id in ids" :key="id" :value="id">
+            {{ name(id) }}
+          </option>
+        </select>
+        <button v-if="!inspect" title="查看详情" @click="inspect = true">
+          <el-icon><Document /></el-icon>详情
+        </button>
+        <button
+          v-if="!inspect"
+          class="trace"
+          :disabled="!refs.length"
+          title="证据追溯"
+          @click="trace"
+        >
+          溯源 ↗
+        </button>
+        <button v-if="focused" @click="reset">退出聚焦</button>
+      </div>
+      <div class="controls glass">
         <button title="缩小" @click="zoom(0.8)">
           <el-icon><Minus /></el-icon>
         </button>
-        <button title="适应画布" @click="fit()">
-          {{ Math.round(scale * 100) }}%
+        <button title="适应画布" @click="fit">
+          {{ Math.round((scale / baseScale) * 100) }}%
         </button>
         <button title="放大" @click="zoom(1.25)">
           <el-icon><Plus /></el-icon>
@@ -467,352 +675,199 @@ watch(
         <button title="定位当前节点" @click="locate">
           <el-icon><Aim /></el-icon>
         </button>
-        <button :title="full ? '退出全屏' : '全屏'" @click="full = !full">
-          <el-icon><FullScreen /></el-icon>
-        </button>
       </div>
-    </div>
-    <div class="workspace">
-      <div class="map">
-        <div class="legend">
-          <span v-for="k in legend" :key="k" :class="k"
-            ><i />{{ kinds[k][0] }}</span
-          >
-          <button
-            v-if="tree"
-            @click="closed.size ? (closed.clear(), fit(true)) : toggle(root)"
-          >
-            {{ closed.size ? "全部展开" : "全部折叠" }}
-          </button>
-          <select
-            v-else
-            :aria-label="instance ? '切换实例' : '聚焦邻域'"
-            :value="current"
-            @change="
-              select(($event.target as HTMLSelectElement).value);
-              fit(true);
-            "
-          >
-            <option v-for="id in ids" :value="id" :key="id">
-              {{ name(id) }}
-            </option>
-          </select>
-        </div>
-        <div
-          ref="canvas"
-          class="canvas"
-          @pointerdown="pan"
-          @pointermove="move"
-          @lostpointercapture="drag = undefined"
-          @wheel.prevent="wheel"
-        >
-          <div
-            class="plane"
-            :style="{
-              transform:
-                'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')',
-            }"
-          >
-            <svg width="1" height="1">
-              <defs>
-                <marker
-                  id="tip"
-                  markerWidth="7"
-                  markerHeight="7"
-                  refX="6"
-                  refY="3.5"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M0 0L7 3.5L0 7" fill="#8fcfee" />
-                </marker>
-              </defs>
-              <path
-                v-for="(l, i) in scene.lines"
-                :key="i"
-                :d="l.d"
-                fill="none"
-                :stroke="active(l.card) ? '#67efff' : '#537aa4'"
-                :stroke-width="active(l.card) ? 2.6 : 1.55"
-                :marker-end="!tree && !l.reverse ? 'url(#tip)' : undefined"
-                :marker-start="l.reverse ? 'url(#tip)' : undefined"
-              />
-            </svg>
-            <template v-for="(l, i) in scene.lines" :key="i">
-              <button
-                v-if="l.label"
-                class="relation"
-                :title="l.label"
-                :style="{ left: l.x + 'px', top: l.y + 'px' }"
-                @click="click(l.card)"
-              >
-                {{ l.label }}
-              </button>
-            </template>
-            <div
-              v-for="(c, i) in scene.nodes"
-              :key="i"
-              class="card"
-              :class="[c.kind, { active: active(c), hub: c.hub }]"
-              :style="{
-                left: c.x + 'px',
-                top: c.y + 'px',
-                width: c.w + 'px',
-                height: c.h + 'px',
-              }"
-            >
-              <button class="body" :title="c.text" @click="click(c)">
-                <small
-                  ><el-icon><component :is="kinds[c.kind][1]" /></el-icon
-                  >{{ tree ? "" : kinds[c.kind][0] }}</small
-                >
-                <b>{{ c.text }}</b>
-                <small v-if="c.sub">{{ c.sub }}</small>
-              </button>
-              <button
-                v-if="
-                  tree && !c.r && (branch.has(c.id) || aliases(c.id).length)
-                "
-                class="fold"
-                :title="closed.has(c.id) ? '展开' : '折叠'"
-                @click="toggle(c.id)"
-              >
-                {{ closed.has(c.id) ? "+" : "−" }}
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="foot">
-          <template v-if="tree"
-            ><button @click="fit()">概念目录</button
-            ><button
-              v-for="id in path"
-              :key="id"
-              @click="
-                select(id);
-                locate();
-              "
-            >
-              ›　{{ name(id) }}
-            </button></template
-          >
-          <span v-else
-            >{{ instance ? "实例" : "邻域" }}　{{ ids.indexOf(current) + 1 }} /
-            {{ ids.length }}</span
-          >
-          <span>拖动平移 · 滚轮缩放</span>
-        </div>
-      </div>
-      <div class="inspector">
-        <small>{{
-          pick ? name(pick.predicate) : instance ? "实例详情" : "节点详情"
-        }}</small>
-        <h3>{{ name(detail) }}</h3>
-        <p v-if="pick">
-          {{ name(pick.subject) }} → {{ name(pick.predicate) }} →
-          {{ name(pick.object) }}
-        </p>
-        <p v-else-if="tree">
-          {{
-            facts(current).find((r) => r.predicate === "skos:definition")
-              ?.object
-          }}
-        </p>
-        <p class="excerpt" v-else-if="instance && refs.length">
-          {{ materials.get(citeKey(refs[0]))?.text }}
-        </p>
-        <p v-else>当前邻域 · {{ related.length }} 条断言</p>
-        <button v-if="pick" @click="pick = undefined">
-          ‹ 返回{{ name(current) }}
-        </button>
-        <button
-          v-if="pick && ids.includes(detail)"
-          @click="
-            select(detail);
-            fit(true);
-          "
-        >
-          聚焦此节点
-        </button>
-        <button class="trace" :disabled="!refs.length" @click="trace">
-          证据追溯 · {{ refs.length }} 个单元 ↗
-        </button>
-        <small
-          >{{ tree ? "目录导航" : instance ? "切换实例" : "聚焦邻域" }} ·
-          {{ ids.length }}</small
-        >
-        <button
-          class="item"
-          v-for="(id, i) in ids"
-          :key="id"
-          :class="{ chosen: id === current }"
-          @click="
-            select(id);
-            tree ? locate() : fit(true);
-          "
-        >
-          <span>{{ String(i + 1).padStart(2, "0") }}</span>{{ name(id) }}
-        </button>
-      </div>
-    </div>
+    </footer>
   </section>
   <p v-else>暂无可绘制的{{ title }}数据。</p>
 </template>
 <style scoped>
 .graph {
-  margin: 16px 0;
-  color: #eaf4ff;
-  background: #0c1d35;
-  overflow: hidden;
-  border-radius: 14px;
+  --rim: #96bcff30;
+  --aqua: #74f2ff;
+  position: relative;
+  isolation: isolate;
   container-type: inline-size;
-  --line: #263e5b;
-  --cyan: #64e5fa;
-  --height: clamp(630px, 70vh, 820px);
+  display: flex;
+  flex-direction: column;
+  background: #030818;
+  color: #ecf6ff;
+  height: clamp(585px, 81dvh, 1020px);
+  border-radius: 18px;
+  overflow: hidden;
+  scroll-margin-top: 66px;
+  box-shadow: 0 12px 34px #041e441e;
+  border: 1px solid #142644;
 }
-.full {
+.graph.full {
   position: fixed;
   inset: 0;
   z-index: 3000;
   margin: 0;
+  height: 100dvh;
+  border: 0;
   border-radius: 0;
-  display: flex;
-  flex-direction: column;
-  --height: auto;
+  overscroll-behavior: contain;
+}
+:global(body:has(.graph.full)) {
+  overflow: hidden;
+}
+.sky,
+.graph::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  pointer-events: none;
+}
+.graph::before {
+  content: "";
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 46% 46%, #0b439044, transparent 58%),
+    radial-gradient(ellipse at 79% 66%, #52298924, transparent 53%),
+    linear-gradient(#07132588, transparent 23%, transparent 78%, #020716c9);
 }
 .graph button,
 .graph input,
 .graph select {
   font: inherit;
   color: inherit;
-  cursor: pointer;
-  border: none;
+  border: 0;
   background: none;
   padding: 0;
-}
-.graph button:hover,
-.graph select:hover {
-  color: white;
-  background: #234267;
+  cursor: pointer;
 }
 .graph button:focus-visible,
 .graph select:focus-visible {
-  outline: 2px solid var(--cyan);
+  outline: 2px solid #70e6ff;
+  outline-offset: 4px;
 }
-.toolbar,
-.toolbar strong,
+.graph .glass {
+  background: linear-gradient(125deg, #122842d9, #071326d9);
+  border: 1px solid var(--rim);
+  box-shadow:
+    0 8px 26px #0003,
+    inset 0 1px #ffffff08;
+  border-radius: 12px;
+  backdrop-filter: blur(16px);
+}
+header,
+footer,
+.title,
 form,
 .controls,
 .legend,
 .legend span,
-.foot,
-.body small,
-.item {
+.trail,
+.trail button,
+.panelhead,
+.sourceTitle,
+.actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
-.toolbar {
-  padding: 14px 19px;
-  gap: 16px;
-  border-bottom: 1px solid var(--line);
+header,
+footer {
+  padding: 20px 24px 0;
   flex-wrap: wrap;
+  position: relative;
+  z-index: 2;
 }
-.toolbar strong {
-  font-size: 17px;
-  letter-spacing: 1px;
+.title {
   margin-right: auto;
+  gap: 12px;
 }
-.toolbar strong .el-icon {
-  color: var(--cyan);
-  font-size: 22px;
+.title .el-icon {
+  color: var(--aqua);
+  font-size: 23px;
+  filter: drop-shadow(0 0 9px #42e8ff77);
+}
+.title strong {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+.title span {
+  font-size: 12px;
+  color: #b3c8e6;
+  border-left: 1px solid #aec9ff46;
+  padding-left: 12px;
 }
 form,
 .controls {
-  border: 1px solid #36506f;
-  border-radius: 8px;
-  padding: 2px;
-  background: #09182e;
   gap: 1px;
-  color: #d4e5fc;
+  padding: 3px;
 }
 form {
-  padding-left: 10px;
-}
-.graph input {
-  width: 112px;
-  cursor: text;
-  padding-left: 6px;
-  outline: none;
+  padding-left: 13px;
+  color: #9db7da;
 }
 form:focus-within {
-  border-color: var(--cyan);
+  border-color: #61dcee !important;
 }
-.graph input::placeholder,
-small,
-.foot,
-.inspector p {
-  color: #abbfd9;
+.graph input {
+  width: 130px;
+  min-width: 0;
+  padding: 0 7px;
+  cursor: text;
+  font-size: 13px;
+  color: white;
+  outline: none;
 }
-.toolbar button {
-  height: 30px;
-  min-width: 31px;
-  padding: 0 6px;
+.graph input::placeholder {
+  color: #adc4de;
+}
+form span,
+.controls {
+  font:
+    12px "Segoe UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+form span {
+  padding: 0 8px;
+}
+header button,
+.controls button,
+.panelhead button {
   display: grid;
   place-items: center;
-  border-radius: 5px;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 8px !important;
 }
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 244px;
-  height: var(--height);
+header > button.glass {
+  height: 40px;
+  min-width: 40px;
+}
+header .view.glass {
+  padding: 0 16px;
+  font-size: 13px;
+}
+header button:hover,
+footer button:hover,
+.panelhead button:hover,
+.actions button:hover,
+.fact:hover {
+  color: white;
+  background: #63ceff25;
+}
+.main {
   flex: 1;
   min-height: 0;
-}
-.map {
-  min-width: 0;
   display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background:
-    radial-gradient(ellipse at 48% 45%, #16467866, transparent 72%),
-    linear-gradient(#619edf0b 1px, transparent 1px) center/26px 26px,
-    linear-gradient(90deg, #619edf0b 1px, transparent 1px) center/26px 26px,
-    linear-gradient(145deg, #10294a, #07152b 74%);
-}
-.legend,
-.foot {
-  font-size: 12px;
-  gap: 17px;
-  padding: 12px 18px;
-  color: #c0d4ed;
-  flex-wrap: wrap;
-}
-.legend i {
-  background: var(--tone);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow: 0 0 9px color-mix(in srgb, var(--tone) 45%, transparent);
-}
-.legend select,
-.legend button {
-  margin-left: auto;
-  background: #142c49;
-  border: 1px solid #335071;
-  border-radius: 6px;
-  padding: 5px 9px;
-  max-width: 254px;
-}
-.foot span:last-child {
-  margin-left: auto;
+  position: relative;
 }
 .canvas {
   position: relative;
-  overflow: hidden;
   flex: 1;
+  min-width: 0;
   touch-action: none;
-  user-select: none;
   cursor: grab;
+  user-select: none;
+  overflow: hidden;
 }
 .canvas:active {
   cursor: grabbing;
@@ -823,302 +878,491 @@ small,
   top: 50%;
   width: 0;
   height: 0;
+  will-change: transform;
 }
 .plane > svg {
-  position: absolute;
   overflow: visible;
+  position: absolute;
   pointer-events: none;
 }
-.directory {
-  --tone: #ffc16a;
+.filament,
+.flow {
+  fill: none;
 }
-.concept {
-  --tone: #61ddff;
+.filament,
+.flow {
+  stroke: var(--t);
+  stroke-width: 1.25;
+  stroke-opacity: 0.6;
 }
-.alias,
-.value {
-  --tone: #bea2ff;
+.hot .filament {
+  stroke-width: 1.9;
+  stroke-opacity: 0.98;
+  filter: drop-shadow(0 0 4px var(--t));
 }
-.term,
-.entity {
-  --tone: #ffc16a;
+.flow {
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-opacity: 0.94;
+  stroke-linecap: round;
+  stroke-dasharray: 4 96;
+  animation: drift 4s linear infinite;
+  filter: drop-shadow(0 0 3px var(--t));
 }
-.question,
-.proof {
-  --tone: #58e4c1;
+.flow.back {
+  animation-direction: reverse;
 }
-.card,
-.graph .relation {
+@keyframes drift {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+.plane.focused g:not(.hot) {
+  opacity: 0.23;
+}
+.graph .card {
   position: absolute;
+  display: grid;
+  place-items: center;
   transform: translate(-50%, -50%);
-}
-.card {
-  border-radius: 13px;
-  background: linear-gradient(
-    125deg,
-    color-mix(in srgb, var(--tone) 14%, #102440),
-    #10213e
-  );
-  border: 1px solid color-mix(in srgb, var(--tone) 55%, #102442);
-  box-shadow: 0 6px 14px #0002;
+  width: max(34px, var(--d));
+  height: max(34px, var(--d));
+  border-radius: 100%;
+  isolation: isolate;
+  z-index: 2;
+  outline-offset: 4px;
 }
 .card.active,
 .card:hover {
-  border-color: var(--tone);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--tone) 14%, transparent),
-    0 0 28px color-mix(in srgb, var(--tone) 22%, transparent);
-  background: linear-gradient(
-    125deg,
-    color-mix(in srgb, var(--tone) 26%, #102440),
-    #132849
-  );
+  z-index: 5;
 }
-.graph .body {
-  width: 100%;
-  height: 100%;
-  padding: 8px 14px;
-  text-align: left;
-  border-radius: inherit;
-  background: transparent;
+.focused .card:not(.lit) {
+  opacity: 0.41;
 }
-.body small {
-  color: var(--tone);
-  font-size: 12px;
-  gap: 6px;
-}
-.body .el-icon {
-  font-size: 16px;
-}
-.body b,
-.relation {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  line-height: 1.42;
-}
-.body b {
-  margin-top: 4px;
-  font-weight: 500;
-}
-.hub {
-  border-radius: 22px;
-}
-.hub .body {
-  text-align: center;
-}
-.hub small {
-  justify-content: center;
-}
-.hub b {
-  font-size: 18px;
-  font-weight: bold;
-  margin: 6px 0;
-}
-.tree .body {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-}
-.tree .body b {
-  margin: 0;
-  -webkit-line-clamp: 2;
-  font-size: 16px;
-}
-.tree .alias b {
-  font: 15px "Segoe UI";
-  -webkit-line-clamp: 1;
-  color: #dfd6ff;
-}
-.tree .directory .body {
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: center;
-}
-.directory small:last-child {
-  width: 100%;
-  justify-content: center;
-}
-.graph .fold {
+.orb {
   position: absolute;
-  right: -11px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: #143455;
-  color: #99ecff;
-  border: 1px solid #5086ae;
-  width: 22px;
-  height: 22px;
+  width: var(--d);
+  height: var(--d);
   border-radius: 50%;
+  color: var(--t);
+  background: radial-gradient(
+    circle at 37% 29%,
+    white 0,
+    color-mix(in srgb, currentColor 67%, white) 11%,
+    currentColor 35%,
+    color-mix(in srgb, currentColor 46%, #071c44) 72%,
+    currentColor 99%
+  );
+  box-shadow:
+    inset 0 0 0 1px #e5ffff9e,
+    inset -1px -1px 4px currentColor,
+    0 0 calc(var(--d) * 0.55) color-mix(in srgb, currentColor 55%, transparent),
+    0 0 calc(var(--d) * 1.7) color-mix(in srgb, currentColor 38%, transparent);
+}
+.orb::before,
+.orb::after,
+.core::before,
+.core::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1px solid currentColor;
+  opacity: 0.34;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.orb::after {
+  inset: -10px;
+  opacity: 0.14;
+}
+.alias .orb::after,
+.question .orb::after {
+  display: none;
+}
+.core .orb,
+.active .orb {
+  box-shadow:
+    inset 0 0 8px #c4ffff,
+    0 0 14px currentColor,
+    0 0 55px color-mix(in srgb, currentColor 58%, transparent),
+    0 0 111px color-mix(in srgb, currentColor 45%, transparent);
+}
+.core::before,
+.core::after {
+  inset: -36%;
+  color: var(--t);
+  border: 1px dashed currentColor;
+  opacity: 0.38;
+}
+.core::after {
+  inset: -81% -140%;
+  transform: rotate(-27deg) scaleY(0.39);
+  opacity: 0.42;
+  border-style: solid;
+}
+.active .orb::before,
+.card:hover .orb::before {
+  inset: -8px;
+  opacity: 1;
+  border: 2px solid var(--t);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--t) 44%, transparent);
+}
+.caption {
+  position: absolute;
+  width: max-content;
+  max-width: var(--w);
+  line-height: 1.52;
+  font-size: 17px;
+  color: #f2f8ff;
+  text-shadow:
+    0 2px 3px #000,
+    0 0 7px #020713,
+    0 0 11px #020713;
+  background: radial-gradient(ellipse, #061122ac, transparent 76%);
+  overflow-wrap: anywhere;
+}
+.caption b {
+  font-weight: 600;
+  text-wrap: balance;
+}
+.caption small {
+  display: block;
+  font-size: 13px;
+  color: #b1d8ed;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.alias .caption,
+.value .caption {
+  font-size: 15px;
+  color: #decfff;
+}
+.alias b,
+.question b,
+.value b {
+  font-weight: 400;
+}
+.question .caption {
+  font-size: 14.5px;
+  color: #e3fff9;
+}
+.core .caption {
+  font-size: 20px;
+  letter-spacing: 1px;
+}
+.active .caption b,
+.card:hover .caption b {
+  color: var(--t);
+  text-shadow:
+    0 0 5px #020714,
+    0 0 16px color-mix(in srgb, var(--t) 55%, transparent);
+}
+.below .caption {
+  top: calc(50% + var(--d) / 2 + 13px);
+}
+.above .caption {
+  bottom: calc(50% + var(--d) / 2 + 13px);
+}
+.left .caption {
+  right: calc(50% + var(--d) / 2 + 16px);
+  text-align: right;
+}
+.right .caption {
+  left: calc(50% + var(--d) / 2 + 16px);
+  text-align: left;
+}
+.core.below .caption {
+  top: calc(100% + 22px);
 }
 .graph .relation {
-  border-radius: 6px;
-  padding: 3px 6px;
-  font-size: 12px;
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  padding: 3px 9px;
+  line-height: 1.45;
   white-space: nowrap;
-  max-width: 104px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background: #0b1d35;
-  color: #cbe6ff;
-  border: 1px solid #345375;
+  color: var(--t);
+  border-radius: 18px;
+  background: #071429ef;
+  border: 1px solid color-mix(in srgb, var(--t) 38%, transparent);
+}
+.graph .relation:hover {
+  border-color: var(--t);
+}
+.focused .relation.muted {
+  opacity: 0.25;
+}
+footer {
+  padding: 0 24px 19px;
+  justify-content: space-between;
+  color: #bcd1e5;
+  font-size: 13px;
+}
+.legend {
+  gap: 16px;
+}
+.legend span {
+  gap: 7px;
+}
+.legend i {
+  width: 7px;
+  height: 7px;
+  background: var(--t);
+  border-radius: 50%;
+  box-shadow: 0 0 10px var(--t);
+}
+.trail {
+  min-width: 0;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.trail button,
+.trail select,
+.actions button {
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 13px;
+  gap: 4px;
+}
+.trail select {
+  min-width: 0;
+  max-width: 210px;
+  background: #0a192e;
+  border: 1px solid var(--rim);
+}
+.trail .trace {
+  color: var(--aqua);
+}
+.controls button {
+  min-width: 34px;
+  padding: 0 5px;
+}
+.controls button:nth-child(2) {
+  min-width: 50px;
+}
+.controls .el-icon {
+  font-size: 15px;
 }
 .inspector {
+  width: clamp(270px, 24%, 360px);
+  margin: 16px 22px 16px 0;
   overflow: auto;
-  border-left: 1px solid var(--line);
-  padding: 20px 16px;
   scrollbar-width: thin;
-  scrollbar-color: #385777 transparent;
+  scrollbar-color: #46618b transparent;
+  padding: 18px 20px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.inspector small {
-  display: block;
-  letter-spacing: 1px;
-  margin-bottom: 9px;
+.panelhead,
+.sourceTitle {
+  justify-content: space-between;
+  color: var(--aqua);
+  font-size: 13px;
+}
+.panelhead button {
+  font-size: 21px;
+  color: #c9e0fa;
 }
 .inspector h3 {
-  font-size: 18px;
-  margin: 0;
-  line-height: 1.5;
+  margin: 4px 0 11px;
+  font-size: 19px;
 }
-.inspector p {
+.inspector p,
+blockquote {
+  margin: 10px 0;
+  color: #cedced;
   font-size: 13px;
-  line-height: 1.75;
+}
+blockquote {
+  border-left: 2px solid #5497ce;
   white-space: pre-line;
-  max-height: 154px;
+  padding-left: 12px;
+  max-height: 145px;
   overflow: auto;
-}
-.inspector button {
-  font-size: 13px;
-  text-align: left;
-  padding: 8px;
-  width: 100%;
-  border-radius: 6px;
-  line-height: 1.55;
-  color: #c5d6eb;
 }
 .inspector .trace {
-  background: #154265;
-  color: #98edff;
-  margin: 8px 0 22px;
-  text-align: center;
+  border: 1px solid #4ae2ff55;
+  border-radius: 8px;
+  color: #8ef1ff;
+  background: #17486877;
+  width: 100%;
+  padding: 8px;
 }
-.item span {
-  flex: none;
-  font: 12px monospace;
-  color: #8ba8c7;
+.actions button {
+  color: #b5daff;
+  border: 1px solid var(--rim);
 }
-.inspector .chosen {
-  color: var(--cyan);
-  background: #153352;
+.sourceTitle {
+  padding: 14px 0 5px;
+  border-top: 1px solid var(--rim);
+  margin-top: 18px;
 }
-@container (max-width:1020px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
+.inspector .fact {
+  display: block;
+  text-align: left;
+  font-size: 13px;
+  padding: 8px 6px;
+  border-radius: 6px;
+  width: 100%;
+}
+.fact span {
+  margin-right: 9px;
+  color: #99b9df;
+}
+.inspector .picked {
+  background: #51beff22;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card,
+  .plane g {
+    transition: opacity 0.18s ease;
   }
-  .inspector {
-    border-top: 1px solid var(--line);
-    padding: 10px 16px;
-    max-height: 120px;
-  }
-  .inspector .item,
-  .inspector small {
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow {
+    animation: none;
     display: none;
   }
-  .inspector h3,
-  .inspector p {
-    display: inline;
-    margin-right: 12px;
-    font-size: 14px;
-  }
-  .inspector button {
-    width: auto;
-    margin: 0 4px;
-  }
 }
-@container (max-width:680px) {
-  .toolbar,
-  .legend,
-  .foot {
-    padding: 9px;
-    gap: 6px;
+@container (max-width:1020px) {
+  header,
+  footer {
+    padding: 13px 13px 0;
+    gap: 8px;
   }
-  .toolbar strong {
+  footer {
+    padding: 0 13px 14px;
+  }
+  .trail {
+    order: 3;
+    justify-content: center;
     width: 100%;
   }
-  form {
-    flex: 1;
+  .legend {
+    gap: 11px;
   }
-  .graph input {
-    width: 85px;
-    flex: 1;
-  }
-  .legend select {
-    max-width: 125px;
-  }
-  .foot span:last-child {
+  .title span {
     display: none;
   }
-}
-.instance .hub b {
-  text-wrap: balance;
-  font-size: 17px;
-}
-.instance .hub {
-  border-radius: 42px;
-  outline: 1px solid #ffc16a55;
-  outline-offset: 9px;
-}
-.proof b {
-  margin-bottom: 6px;
-}
-@container (max-width:680px) {
-  .instance .hub b {
-    font-size: 15px;
-  }
-  .tree .body b {
-    font-size: 14px;
-  }
-  .graph .relation {
-    font-size: 11px;
-    padding: 3px;
+  .inspector {
+    position: absolute;
+    z-index: 7;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    background: #071327f5 !important;
   }
 }
-@container (max-width:1020px) {
-  .inspector .excerpt {
-    display: none;
+@container (max-width:735px) {
+  .title {
+    flex: 1;
+    min-width: 105px;
+    gap: 6px;
   }
-  .inspector .trace {
-    margin: 4px;
-  }
-}
-@container (max-width:640px) {
-  .graph .body {
-    padding: 4px 8px;
-  }
-  .body b {
-    font-size: 15px;
-    line-height: 1.22;
-  }
-  .tree .body b {
+  .title strong {
     font-size: 16px;
   }
-  .body small {
-    font-size: 14px;
+  form {
+    order: 4;
+    width: 100%;
   }
-  .graph .relation {
-    font-size: 14px;
+  .graph input {
+    flex: 1;
+    width: 70px;
   }
-  .tree .alias b {
+  .legend {
+    font-size: 12px;
+    justify-content: center;
+  }
+  .inspector {
+    left: 0;
+    right: 0;
+    top: auto;
+    max-height: 55%;
+    width: auto;
+    margin: 8px;
+    padding: 13px;
+  }
+  .trail select {
+    max-width: 145px;
+  }
+  footer {
+    justify-content: center;
+  }
+  .caption {
+    font-size: 16px;
+  }
+  .caption small {
     font-size: 13px;
   }
+  .core .caption {
+    font-size: 17px;
+  }
 }
-.graph.full {
-  overscroll-behavior: contain;
-  overflow: auto;
+.graph .sky {
+  object-fit: cover;
+}
+.graph .caption {
+  filter: drop-shadow(0 0 3px #020918);
+}
+.graph .core .orb {
+  background: radial-gradient(
+    circle at 36% 26%,
+    #fff 1%,
+    color-mix(in srgb, currentColor 50%, #fff) 17%,
+    currentColor 46%,
+    color-mix(in srgb, currentColor 40%, #07194a) 75%,
+    currentColor 97%
+  );
+  box-shadow:
+    inset 0 0 8px #ddffff,
+    0 0 20px currentColor,
+    0 0 68px color-mix(in srgb, currentColor 58%, transparent),
+    0 0 130px color-mix(in srgb, currentColor 46%, transparent);
+}
+.tree .concept .orb::before {
+  opacity: 0.52;
+}
+.graph .relation {
+  font-size: 14px;
+}
+.inspector .fact {
+  overflow-wrap: anywhere;
+}
+@container (max-width:735px) {
+  .graph .relation {
+    font-size: 14px;
+    padding: 3px 5px;
+  }
+  .graph .title span {
+    display: none;
+  }
+  .graph .question .caption,
+  .graph .value .caption {
+    font-size: 16px;
+  }
+  .graph .canvas {
+    margin-top: 6px;
+  }
+}
+mark {
+  background: #245673;
+  color: #d5fbff;
+  padding: 1px 2px;
+  border-radius: 3px;
+}
+.quiet .flow {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .graph .motion {
+    display: none;
+  }
+}
+@container (max-width:735px) {
+  .graph .motion {
+    display: none;
+  }
 }
 </style>
