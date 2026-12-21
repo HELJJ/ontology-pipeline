@@ -132,7 +132,7 @@ def test_revocation(approved, sql):
 
 
 def test_rag_bridge(approved):
-    r1 = pytest.importorskip("src.step1_ingest.path_b_rag.contracts")
+    from src.step1_ingest.path_b_rag import RagChunk
     from src.step1_ingest.path_b_rag.chunker import SectionChunker
 
     b, req = approved
@@ -146,8 +146,9 @@ def test_rag_bridge(approved):
         materials=rows,
         previous=(),
     )
-    baseline = ctx.rag_chunks(req.documents[0].document_sha256, r1.RagChunk)
+    baseline = ctx.rag_chunks(req.documents[0].document_sha256, RagChunk)
     chunks = SectionChunker().chunk(baseline)
+    assert len(chunks) == 5
     assert {ref for c in chunks for ref in ctx.check_hit(c)} == {
         m.citation for m in rows
     }

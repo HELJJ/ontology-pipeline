@@ -1,6 +1,6 @@
 # O1 本体构建接口 v1.0
 
-基线为 d5ef1e9。入口是 Python 库，供独立 worker 调用。O1 不启动服务、不改上传审核库、不重跑解析或质检。使用受信任的工作台 SQLite v2 和对应归档，另给一个可写的构建库路径。对正在写入的库应通过一致性快照或工作台集成层读取，禁止只复制有未合并 WAL 的主文件。
+集成基线 6374491 包含 U7 d5ef1e9、O1 f07075e、O0 d06e7eb 和 R1–R5 03a816f。入口是 Python 库，供独立 worker 调用。O1 不启动服务、不改上传审核库、不重跑解析或质检。使用受信任的工作台 SQLite v2 和对应归档，另给一个可写的构建库路径。对正在写入的库应通过一致性快照或工作台集成层读取，禁止只复制有未合并 WAL 的主文件。
 
 ## 调用
 
@@ -44,11 +44,40 @@ Context.previous 为前序输出。输出带 schema_version="1.0" 与 stage，�
 
 ## R1–R5 边界与回归
 
-d5ef1e9 尚未合入 R1 的 contracts.py 和 M7 _verified_snapshot，不能单拷 contracts.py。已核对 R1 b2afbad、R2 a3d185e、R3 0f9b758、R4 a9036f0、R5 1a1d2a3。审核覆盖层应从当前 Context 按文档调用 ctx.rag_chunks(document_sha256, RagChunk)，只给出 rag 与 cq 同时放行的完整单元。交给 SectionChunker.chunk 后按块顺序将 text 送 TEIEmbedder.embed，保持块和向量配对交给 HybridIndex.upsert。索引由集成层按版本隔离和撤回。对 HybridRetriever.retrieve(query, limit=10) 每个 hit 先 ctx.check_hit(hit.chunk)，整块通过才使用，返回对应 Citation。不得将未通过检查的片段送模型。
+本树已包含 M7 _verified_snapshot 和 R1 契约。已核对 R1 b2afbad、R2 a3d185e、R3 0f9b758、R4 a9036f0、R5 1a1d2a3。审核覆盖层应从当前 Context 按文档调用 ctx.rag_chunks(document_sha256, RagChunk)，只给出 rag 与 cq 同时放行的完整单元。交给 SectionChunker.chunk 后按块顺序将 text 送 TEIEmbedder.embed，保持块和向量配对交给 HybridIndex.upsert。索引由集成层按版本隔离和撤回。对 HybridRetriever.retrieve(query, limit=10) 每个 hit 先 ctx.check_hit(hit.chunk)，整块通过才使用，返回对应 Citation。不得将未通过检查的片段送模型。
 
 ```powershell
 # 指向离线 U7 QA demo.sqlite，原件及归档路径须仍然有效
 python -B -m pytest tests/test_ontology_real.py -q
 ```
 
-用环境变量 O1_QA_LEDGER 指定上述文件。测试只在 pytest 临时副本执行撤回与损坏检查。无归档时仅跑契约检查，缺 R1 时跳过检索桥接。实测 U7 QA 文档 7b181bb8… 的审核版本 2 关联版本 1 的重算，terms 禁用、rag/cq 各 7 单元。隔离加载 a3d185e 的 R1/R2 后生成 5 块，回查 7 单元。未调用 R3–R5 服务或下游模型，未生成业务产物。
+用环境变量 O1_QA_LEDGER 指定已关闭且 WAL 已合并的 QA 副本来源。测试只在临时副本执行撤回与损坏检查。缺账本时仅跑契约检查。R1 在集成树是必需依赖。
+
+## 2026-12-21 离线核验
+
+- 在独立 Python 3.14 环境安装 apps/workbench-api/requirements.txt、httpx 和 python-dotenv，直接从根目录导入 TEIEmbedder、HybridIndex 和 retriever.HybridRetriever。无需外部工作树代码、PYTHONPATH 或动态加载。未验证 pyproject 全量安装，离线缓存缺 openai 所需 jiter，O0 使用 httpx。
+- 设置 RAG_TRIAL_ROOT 指向 trial_ad209/recheck，设置 O1_QA_LEDGER 指向 U7 QA 的 wb-upload/demo.sqlite。关闭 R2_TOKEN_LIVE、R3_LIVE、R4_LIVE、R5_LIVE。运行下列命令通过 46 项及 50 个子测试，跳过 TEI 相关 3 项、R4 和 R5 联机各 1 项。O0 仅测离线协议，未运行付费探针。
+
+```powershell
+python -B -m pytest -q -rs tests/test_llm_client.py tests/test_ontology_real.py tests/test_ontology_inputs_real.py (Get-ChildItem tests/test_rag*.py).FullName
+```
+
+- U7 QA 7b181bb8… 已批准 v2，沿用 v1 重算。terms 被禁，rag/cq 各 7 单元，经 O1 上下文分成 5 块并回查全部 7 单元。拒绝 terms 和 export。
+- c4d032c8… 的 M7 read_verified 分别返回 terms 9、rag 114、cq 82 单元。完整 rag 分成 84 块，MiddleJsonArchiveCache 核验 254 条来源。仅用于离线输入校验。将归档通过工作台 Ledger.register 注册到空临时库，pending v0 尚无审核头，Builds.submit 对 terms、cq 均报 inactive or unreviewed result，构建列表为空。需真实审核通过后按最新版本重新读取。不能直接将 84 块交给 CQ。
+- 工作台 API 目录使用临时账本、六份配对 WB_TRIALS、WB_BENCH 和匹配的 U7 QA WB_TEST_PDF、WB_TEST_ARCHIVE，pytest 63 通过、2 跳过。改用含 extra0、extra1 的 U7 trials，test_versions.py 8 项全过，覆盖单独 M3 和同文档不同摘要。Web 目录 node --test contract.test.mjs 2 项通过。未连接运行中的工作台或测试线上服务。
+
+## O2–O8 建议分工
+
+沿用上表六个阶段目录，测试随阶段独立。以下编号按阶段顺序建议，集成层单独维护。
+
+|任务|目录（相对 src/ontology）|依赖|
+|---|---|---|
+|O2|terms/|O1 terms 材料，模型调用统一走 O0|
+|O3|cq/|O1 cq 材料，O0，检索走 R1–R5 和 Context 双用途校验。独立运行无需 O2|
+|O4|tbox/|O2 Terms、O3 Questions|
+|O5|abox/|O4 TBox 及前序材料|
+|O6|validation/|O4 TBox、O5 ABox 和前序输出，error 阻止导出|
+|O7|export/|O6 Validation 通过及前序输出，校验文件内容与摘要|
+|O8|integration/|注入六个 Handler，衔接工作台当前版本、任务状态、按版本隔离的索引和发布前 results 复验|
+
+各阶段可先依照 Context 和 Output 开发。真实串联验收受审核和上游实际产物约束。本次未生成下游业务结果。
