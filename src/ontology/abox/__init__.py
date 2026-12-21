@@ -21,6 +21,7 @@ qualifier 用原文身份限定词区分同名个体，无则 null。class_index
 facts 的 subject 为本单元 mentions 下标，property_index 为属性下标。
 关系填 target 本单元 mentions 下标，value 为 null。属性值填 value 原文字符串且符合 XSD 词法，target 为 null。
 每条 mention 和 fact 的 quote 是包含名称和别名、限定词或关系双方名称或名称和属性值的连续逐字原文。
+标准中逐项明确列出且可由适用条件唯一定位的系数限值条目是该系数类的具体取值实例。name 取包含适用条件和数值的原文整项，不含项目符号，quote 与 name 一致。只取匹配已有类的条目，不把规范要求当作设备实测值。
 禁止推测、换算、补全、跨单元组合。跳过泛称、定义、假设、示例、否定、歧义和无证据项。\n"""
 
 
@@ -90,9 +91,18 @@ def _batches(materials):
         yield batch
 
 
-def batch_prompt(vocab, batch):
+def _source(row, excerpts):
+    parts = [e.text for e in excerpts if e.citation == row.citation]
+    if parts:
+        if len(parts) != 1 or parts[0] not in row.unit.source_text:
+            raise PermissionError("invalid instance excerpt")
+        return parts[0]
+    return row.unit.source_text
+
+
+def batch_prompt(vocab, batch, excerpts=()):
     return _PROMPT + json.dumps(
-        {**vocab.prompt, "units": [m.unit.source_text for m in batch]},
+        {**vocab.prompt, "units": [_source(m, excerpts) for m in batch]},
         ensure_ascii=False,
         separators=(",", ":"),
     )
@@ -106,6 +116,7 @@ def make_handler(
     model: str = MODELS[0],
     client: LLMClient | None = None,
     source_ids: frozenset[str] | None = None,
+    excerpts=(),
 ) -> Handler:
     """Use an explicitly selected fallback model under a new config_digest."""
     if model not in MODELS:
@@ -134,7 +145,7 @@ def make_handler(
         rows = []
         progress(1)
         for n, batch in enumerate(batches, 1):
-            prompt = batch_prompt(vocab, batch)
+            prompt = batch_prompt(vocab, batch, excerpts)
             key = context.build_id, model, n, fingerprint(prompt)
             if key not in cache:
                 if authorize(context, prompt) is not True:
@@ -149,6 +160,12 @@ def make_handler(
                 response = llm.generate(prompt, Response)
                 if [u.unit for u in response.units] != list(range(len(batch))):
                     raise ValueError("incomplete O5 response")
+                for row, unit in zip(batch, response.units, strict=True):
+                    if any(
+                        x.quote not in _source(row, excerpts)
+                        for x in (*unit.mentions, *unit.facts)
+                    ):
+                        raise PermissionError("quotation outside instance excerpt")
                 cache[key] = response
             rows.extend(zip(batch, cache[key].units))
             progress(1 + 94 * n // len(batches))

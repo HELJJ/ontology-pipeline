@@ -1,6 +1,5 @@
 """Single-use, host-only extraction. No web route, saved credentials or auto-resume."""
 
-import json
 from pathlib import Path
 
 from src.common import llm_client
@@ -63,14 +62,13 @@ def matches_prompt(jobs, ctx, prompt, scope, source_ids):
         return False
     if ctx.stage == "cq":
         parts = cq.select(ctx, scope, CQIndex(jobs, ctx))
-        data = {"topic": scope.topic, "excerpts": [p.text for p in parts]}
-        return prompt == cq.PROMPT + "\n" + json.dumps(data, ensure_ascii=False)
+        return prompt == cq.build_prompt(scope, parts)
     if ctx.stage == "tbox":
         return prompt == tbox._inputs(ctx)[2]
     if ctx.stage == "abox":
         vocab = abox._inputs(ctx)
         return any(
-            prompt == abox.batch_prompt(vocab, batch)
+            prompt == abox.batch_prompt(vocab, batch, scope.cleared)
             for batch in abox._batches(
                 m for m in ctx.materials if m.unit_id in source_ids
             )

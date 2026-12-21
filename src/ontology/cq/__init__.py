@@ -33,6 +33,7 @@ class Excerpt(Record):
 class Scope(Record):
     topic: Text = Field(max_length=100)
     cleared: tuple[Excerpt, ...] = Field(min_length=1, max_length=10)
+    per_excerpt: bool = False
     limit: int = Field(default=10, ge=1, le=50)
 
 
@@ -75,10 +76,29 @@ def select(context: Context, scope: Scope, retriever: Retriever | None):
         return scope.cleared
     hits = retriever.retrieve(scope.topic, limit=scope.limit)
     refs = {ref for hit in hits for ref in context.check_hit(hit.chunk)}
+    if scope.per_excerpt:
+        for part in scope.cleared:
+            if part.citation not in refs:
+                for hit in retriever.retrieve(part.text, limit=scope.limit):
+                    refs.update(context.check_hit(hit.chunk))
+        if any(p.citation not in refs for p in scope.cleared):
+            raise PermissionError("incomplete cleared retrieval")
     selected = tuple(p for p in scope.cleared if p.citation in refs)
     if not selected:
         raise PermissionError("no cleared RAG/CQ intersection")
     return selected
+
+
+def build_prompt(scope, parts):
+    data = {"topic": scope.topic, "excerpts": [p.text for p in parts]}
+    instructions = PROMPT
+    if scope.per_excerpt:
+        instructions += (
+            "\n对每个有充分依据的片段各生成一道问题，按序覆盖。"
+            "术语条目提问其定义，anchor 直接取中文术语名。"
+            "数值条目只问一个具备明确适用条件的原文值，保留条件与限定词。"
+        )
+    return instructions + "\n" + json.dumps(data, ensure_ascii=False)
 
 
 def normalize(text: str):
@@ -159,8 +179,7 @@ class CQHandler:
     def __call__(self, context: Context, progress: Callable[[int], None]) -> Questions:
         parts = select(context, self.scope, self.retriever)
         progress(15)
-        data = {"topic": self.scope.topic, "excerpts": [p.text for p in parts]}
-        prompt = PROMPT + "\n" + json.dumps(data, ensure_ascii=False)
+        prompt = build_prompt(self.scope, parts)
         digest = fingerprint([prompt, [p.citation.model_dump() for p in parts], MODELS])
         path = self.directory / context.build_id / "cq.json"
         if path.exists():

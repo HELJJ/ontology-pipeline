@@ -118,7 +118,9 @@ def config(policy, revision):
                 sorted(policy.instance_sources)
                 if policy.instance_sources is not None
                 else None,
-                policy.client.model_dump(mode="json", include={"timeout", "max_tokens"})
+                policy.client.model_dump(
+                    mode="json", include={"timeout", "max_tokens", "model"}
+                )
                 if policy.client is not None
                 else None,
             ],
@@ -203,8 +205,12 @@ class Workbench:
             for stage in ("tbox", "abox"):
                 if stage == "abox":
                     options["source_ids"] = self.policy.instance_sources
+                    if self.policy.instance_sources is not None:
+                        options["excerpts"] = self.policy.scope.cleared
                 handlers[stage] = self.modules[stage].make_handler(
-                    self.jobs.ledger, **options
+                    self.jobs.ledger,
+                    model=self.policy.client.model if self.policy.client else MODELS[0],
+                    **options,
                 )
         handlers["validation"] = self.modules["validation"].make_handler(
             self.jobs.ledger, self.queries
@@ -256,7 +262,8 @@ class Workbench:
                 and state.request.config_digest == self.digest
                 and ticket == (key, state.stage, state.attempt)
                 and (self.policy.active is None or self.policy.active() is True)
-                and model in (MODELS if state.stage == "cq" else MODELS[:1]),
+                and model in MODELS
+                and (state.stage == "cq" or model == self.policy.client.model),
                 "no permission",
             )
             n = db.execute(

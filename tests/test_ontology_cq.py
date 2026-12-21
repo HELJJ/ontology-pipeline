@@ -85,6 +85,13 @@ def test_intersection(qa):
     index = CQIndex(jobs, ctx)
     assert index.chunk_count == 5
     assert select(ctx, scope, index) == scope.cleared
+    scoped = scope.model_copy(update={"per_excerpt": True})
+    assert select(ctx, scoped, index) == scope.cleared
+    part = scoped.cleared[0]
+    row = next(m for m in ctx.materials if m.citation == part.citation)
+    assert abox._source(row, scoped.cleared) == part.text != row.unit.source_text
+    with pytest.raises(PermissionError, match="invalid instance excerpt"):
+        abox._source(row, scoped.cleared * 2)
     # Revoking RAG on even a different unit must invalidate a whole hit.
     first, *rest = ctx.materials
     restricted = ctx.model_copy(
