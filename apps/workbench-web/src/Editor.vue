@@ -16,6 +16,8 @@ import {
   type Block,
   type Draft,
 } from "./editor/draft";
+import { hasWaiver } from "./ontology/model";
+import { quality } from "./workbench";
 import Reader from "./editor/Reader.vue";
 import TablePreview from "./editor/TablePreview.vue";
 
@@ -58,7 +60,87 @@ const types = [
   "index",
   "aside_text",
 ];
-const purposes = { terms: "术语", rag: "RAG", cq: "CQ" };
+const purposes = { terms: "术语", rag: "RAG", cq: "CQ" } as const;
+type PurposeKey = keyof typeof purposes;
+const purposeKeys: PurposeKey[] = ["terms", "rag", "cq"];
+const waiverActive = computed(() => hasWaiver(props.doc));
+const needsWaiver = computed(
+  () =>
+    props.doc.quality === "FAILED" ||
+    purposeKeys.some((k) => props.doc.gate[k].decision !== "pass"),
+);
+const waiverCandidateItems = computed(() => {
+  const list: string[] = [];
+  for (const issue of props.issues) {
+    if (issue.severity === "FAILED") {
+      list.push(`${issue.code}: ${issue.message}`.slice(0, 200));
+    }
+  }
+  for (const k of purposeKeys) {
+    const g = props.doc.gate[k];
+    if (g.decision !== "pass") {
+      const reasons = g.reasons.filter((r) => r !== "no_ready_units");
+      if (reasons.length) {
+        list.push(
+          `M7 ${purposes[k]}(${gates[g.decision]}): ${reasons.join(", ")}`.slice(
+            0,
+            200,
+          ),
+        );
+      }
+    }
+  }
+  return Array.from(new Set(list));
+});
+const waiverItems = ref<string[]>([]);
+const waiverPurposes = ref<PurposeKey[]>([]);
+const waiverConfirmed = ref(false);
+watch(
+  () => [props.doc.id, props.doc.result_sha256, props.doc.gate_version, props.issues.length],
+  () => {
+    waiverItems.value = [...waiverCandidateItems.value];
+    waiverPurposes.value = purposeKeys.filter(
+      (k) =>
+        props.doc.gate[k].scope.length > 0 &&
+        (props.doc.quality === "FAILED" ||
+          props.doc.gate[k].decision !== "pass"),
+    );
+    waiverConfirmed.value = false;
+  },
+  { immediate: true },
+);
+const canWaive = computed(
+  () =>
+    !disabled.value &&
+    !dirty.value &&
+    !stale.value &&
+    (props.doc.review === "in_review" || props.doc.review === "approved") &&
+    waiverItems.value.length > 0 &&
+    waiverPurposes.value.length > 0 &&
+    waiverConfirmed.value,
+);
+function submitWaiver() {
+  if (!canWaive.value) return;
+  emit("waiver", {
+    result_sha256: props.doc.result_sha256,
+    base_version: props.page.version,
+    actor: actor.value.trim(),
+    reason: reason.value.trim(),
+    items: [...waiverItems.value],
+    purposes: [...waiverPurposes.value],
+    confirmed: true,
+  });
+}
+function submitRevokeWaiver() {
+  if (disabled.value || dirty.value || !waiverActive.value) return;
+  emit("revokeWaiver", {
+    result_sha256: props.doc.result_sha256,
+    base_version: props.page.version,
+    actor: actor.value.trim(),
+    reason: reason.value.trim(),
+    revoke: true,
+  });
+}
 
 function local(b: Block) {
   return drafts.value.get(b.id)?.value ?? b;
@@ -443,7 +525,8 @@ function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
       <div class="card">
         <strong
           >M7 用途决策 · v{{ doc.gate_version
-          }}{{ stale ? "（已过期）" : "" }}</strong
+          }}{{ stale ? "（已过期）" : "" }} · 机器结论
+          {{ stale ? "待重算" : quality[doc.quality] }}</strong
         >
         <p>
           <span
@@ -491,6 +574,112 @@ function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
           @click="submit('in_review')"
           >{{ doc.review === "approved" ? "重新打开" : "开始审核" }}</el-button
         >
+      </div>
+      <div v-if="waiverActive || needsWaiver" class="card waiver-card">
+        <div class="line">
+          <strong>人工豁免放行（带审计）</strong>
+          <el-tag v-if="waiverActive" type="warning" size="small"
+            >人工豁免放行已生效</el-tag
+          >
+        </div>
+        <template v-if="waiverActive && doc.waiver">
+          <p class="waiver-meta">
+            保留原始 M7 机器质检结论（{{ quality[doc.quality] }}），仅放行非排除的就绪语义单元。
+          </p>
+          <p>
+            <b>操作人：</b>{{ doc.waiver.actor }}　<b>时间：</b
+            >{{ new Date(doc.waiver.at).toLocaleString("zh-CN", { hour12: false }) }}
+          </p>
+          <p>
+            <b>绑定版本：</b>v{{ doc.waiver.version }} / M7 v{{
+              doc.waiver.gate_version
+            }}
+            / {{ doc.waiver.result_sha256.slice(0, 12) }}
+          </p>
+          <p><b>豁免理由：</b>{{ doc.waiver.reason }}</p>
+          <p>
+            <b>豁免放行用途：</b>
+            <span v-for="p in doc.waiver.purposes" :key="p">
+              {{ purposes[p] }}（{{ doc.waiver.released[p]?.length ?? 0 }} 个单元）　
+            </span>
+          </p>
+          <div>
+            <b>已核实豁免项：</b>
+            <ul class="waiver-list">
+              <li v-for="item in doc.waiver.items" :key="item">{{ item }}</li>
+            </ul>
+          </div>
+          <el-popconfirm
+            title="确认撤销当前人工豁免？撤销后将恢复严格 M7 阻断。"
+            @confirm="submitRevokeWaiver"
+          >
+            <template #reference>
+              <el-button
+                type="danger"
+                plain
+                :disabled="disabled || dirty"
+                >撤销豁免</el-button
+              >
+            </template>
+          </el-popconfirm>
+        </template>
+        <template v-else>
+          <p class="waiver-meta">
+            如经人工核实具体 M7 失败项/阻断项不影响非排除语义单元使用，可填写上方操作人与必填理由并勾选确认豁免放行。原始 M7 机器质检结果将完整保留；后续保存修订、重算 M5–M7 或重新解析切换版本后，旧豁免自动失效。
+          </p>
+          <div v-if="waiverCandidateItems.length" class="waiver-section">
+            <small>1. 勾选已逐项核实的 M7 失败/阻断项</small>
+            <el-checkbox-group v-model="waiverItems" :disabled="locked || stale">
+              <div v-for="item in waiverCandidateItems" :key="item">
+                <el-checkbox :value="item" :label="item" />
+              </div>
+            </el-checkbox-group>
+          </div>
+          <div class="waiver-section">
+            <small>2. 选择豁免放行用途（仅放行非排除就绪单元）</small>
+            <el-checkbox-group v-model="waiverPurposes" :disabled="locked || stale">
+              <el-checkbox
+                v-for="k in purposeKeys"
+                :key="k"
+                :value="k"
+                :disabled="
+                  !doc.gate[k].scope.length ||
+                  (doc.quality !== 'FAILED' && doc.gate[k].decision === 'pass')
+                "
+                >{{ purposes[k] }}（作用域 {{ doc.gate[k].scope.length }} 单元{{
+                  !doc.gate[k].scope.length
+                    ? " · 无可用单元"
+                    : doc.quality !== "FAILED" && doc.gate[k].decision === "pass"
+                      ? " · M7 已放行"
+                      : ""
+                }}）</el-checkbox
+              >
+            </el-checkbox-group>
+          </div>
+          <div class="waiver-section">
+            <el-checkbox
+              v-model="waiverConfirmed"
+              :disabled="locked || stale"
+              label="我已逐项核实上述 M7 失败/阻断项，确认保留原始机器质检结论并仅放行非排除就绪单元"
+            />
+          </div>
+          <p
+            v-if="doc.review !== 'in_review' && doc.review !== 'approved'"
+            class="review"
+          >
+            请先点击上方“开始审核”后再执行人工豁免放行。
+          </p>
+          <el-popconfirm
+            title="确认记录人工豁免放行？该操作将写入不可变审计事件链。"
+            @confirm="submitWaiver"
+          >
+            <template #reference>
+              <el-button type="warning" :disabled="!canWaive"
+                >确认豁免放行</el-button
+              >
+            </template>
+          </el-popconfirm>
+        </template>
       </div>
     </div>
     <div v-if="dirty" class="foot">
@@ -655,5 +844,27 @@ pre {
   justify-content: space-between;
   border-top: 1px solid #dae3ef;
   padding-top: 9px;
+}
+.waiver-card {
+  background: #fffdf7;
+  border-color: #f0d7a7;
+}
+.waiver-meta {
+  font-size: 13px;
+  color: #6b5324;
+  margin: 6px 0;
+}
+.waiver-section {
+  margin: 8px 0;
+}
+.waiver-section small {
+  display: block;
+  color: #566b86;
+  margin-bottom: 4px;
+}
+.waiver-list {
+  margin: 4px 0 10px;
+  padding-left: 18px;
+  font-size: 13px;
 }
 </style>

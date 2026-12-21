@@ -11,7 +11,6 @@ from zipfile import BadZipFile, ZipFile
 from zlib import error as CompressionError
 
 from fastapi import HTTPException
-
 from ledger import Ledger, State
 from models import Block
 from preparation import load_ready
@@ -80,6 +79,21 @@ def _candidate(row, doc, sample, *, activating=False):
                 or purpose.decision != "pass"
             ):
                 purpose.released = []
+    waiver = (
+        evidence.waiver
+        if (
+            active
+            and doc is not None
+            and evidence
+            and evidence.waiver is not None
+            and evidence.version
+            == evidence.gate_version
+            == evidence.waiver.version
+            == evidence.waiver.gate_version
+            and evidence.waiver.result_sha256 == evidence.result_sha256
+        )
+        else None
+    )
     return Candidate(
         result=NormalizedResult(
             document_id=row["document_id"],
@@ -107,6 +121,7 @@ def _candidate(row, doc, sample, *, activating=False):
         quality=evidence.quality if evidence else None,
         gate_version=evidence.gate_version if evidence else None,
         gate=gate,
+        waiver=waiver,
     )
 
 

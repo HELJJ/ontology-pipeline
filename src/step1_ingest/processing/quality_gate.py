@@ -27,6 +27,7 @@ BOUNDARY = {
 }
 HINTS = {
     "verified_blank_page",
+    "verified_non_body_page",
     "preflight",
     "printed_jump",
     "interleaved_page_number",
@@ -84,6 +85,22 @@ def aggregate(raw):
                 if value not in group[field]:
                     group[field].append(value)
     return list(groups.values())
+
+
+def eligible_waiver_units(units, scope_ids):
+    """Return non-excluded, ready semantic units within scope that satisfy downstream O1 contracts."""
+    scope = set(scope_ids)
+    return [
+        u["id"]
+        for u in units
+        if u["id"] in scope
+        and u["status"] == "ready"
+        and not u.get("review_reasons")
+        and isinstance(u.get("section"), str)
+        and bool(u["section"])
+        and isinstance(u.get("text"), str)
+        and bool(u["text"].strip())
+    ]
 
 
 def decide(units, groups):

@@ -7,24 +7,19 @@ from contextlib import asynccontextmanager
 from functools import wraps
 from pathlib import Path
 
+from asset_store import MAX_BATCH_BYTES, RESERVE_BYTES, AssetStore
 from fastapi import (
-    Response,
     APIRouter,
     BackgroundTasks,
     FastAPI,
     Header,
     HTTPException,
     Query,
+    Response,
 )
 from fastapi.responses import FileResponse, JSONResponse
-
 from ledger import Ledger
-from asset_store import AssetStore, MAX_BATCH_BYTES, RESERVE_BYTES
 from mineru_engine import MinerUEngine
-from parse_scheduler import ParseScheduler
-from preparation import PreparationQueue
-from version_store import VersionStore
-from upload import router as upload_router
 from models import (
     Command,
     Conflict,
@@ -36,12 +31,19 @@ from models import (
     Queue,
     Review,
     Revision,
+    RevokeWaiver,
     Summary,
     Transition,
+    WaiverCommand,
 )
-from samples import load
-from ontology_api import router as ontology_router, Workbench
+from ontology_api import Workbench
+from ontology_api import router as ontology_router
+from parse_scheduler import ParseScheduler
+from preparation import PreparationQueue
 from reading import Reading, illustration, raster, reading
+from samples import load
+from upload import router as upload_router
+from version_store import VersionStore
 
 
 @asynccontextmanager
@@ -164,6 +166,13 @@ def detail(document_id: str) -> Summary:
     for purpose in (summary.gate.terms, summary.gate.rag, summary.gate.cq):
         if stale or summary.quality == "FAILED" or purpose.decision != "pass":
             purpose.released = []
+    if summary.waiver is not None and (
+        stale
+        or summary.waiver.version != summary.version
+        or summary.waiver.gate_version != summary.gate_version
+        or summary.waiver.result_sha256 != summary.result_sha256
+    ):
+        summary.waiver = None
     return summary
 
 
@@ -276,6 +285,16 @@ def patch(document_id: str, body: Patch):
 
 @api.post(route + "/review", response_model=Revision, responses=errors)
 def review(document_id: str, body: Transition):
+    return submit(document_id, body)
+
+
+@api.post(route + "/waiver", response_model=Revision, responses=errors)
+def waiver(document_id: str, body: WaiverCommand):
+    return submit(document_id, body)
+
+
+@api.post(route + "/waiver/revoke", response_model=Revision, responses=errors)
+def revoke_waiver(document_id: str, body: RevokeWaiver):
     return submit(document_id, body)
 
 

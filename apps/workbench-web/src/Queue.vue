@@ -11,6 +11,7 @@ import {
 } from "@element-plus/icons-vue";
 import { read, reviews, gates, type API } from "./contract";
 import { fresh, purposes, quality, writable } from "./workbench";
+import { hasWaiver } from "./ontology/model";
 const store = defineStore("queue", {
   state: () => ({ q: "", review: "", page: 1, size: 10 }),
 })();
@@ -144,7 +145,7 @@ const icons = { terms: Reading, rag: Collection, cq: ChatLineRound };
               }}</el-tag></template
             ></el-table-column
           >
-          <el-table-column label="机器质检" width="98"
+          <el-table-column label="机器质检" width="136"
             ><template #default="{ row }"
               ><span
                 :class="{
@@ -154,6 +155,14 @@ const icons = { terms: Reading, rag: Collection, cq: ChatLineRound };
                 >{{
                   fresh(row) ? quality[(row as Summary).quality] : "已过期"
                 }}</span
+              >
+              <el-tag
+                v-if="hasWaiver(row)"
+                type="warning"
+                size="small"
+                style="margin-left: 4px"
+                :title="`${row.waiver?.actor}：${row.waiver?.reason}`"
+                >人工豁免</el-tag
               ></template
             ></el-table-column
           >

@@ -7,6 +7,7 @@ import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
 import { apiRoot, gates, reviews, type API } from "../contract";
 import { fresh, purposes, quality, writable } from "../workbench";
+import { hasWaiver } from "../ontology/model";
 import { asset, assets, reports, message } from "./client";
 import { sizeLabel, type TaskResults } from "./batch";
 import UploadDrawer from "./UploadDrawer.vue";
@@ -283,7 +284,7 @@ onBeforeUnmount(() => {
               }}</router-link></template
             ></el-table-column
           >
-          <el-table-column label="机器质检" width="100"
+          <el-table-column label="机器质检" width="138"
             ><template #default="{ row }"
               ><span
                 :class="{
@@ -293,6 +294,14 @@ onBeforeUnmount(() => {
                 >{{
                   fresh(row) ? quality[(row as Summary).quality] : "已过期"
                 }}</span
+              >
+              <el-tag
+                v-if="hasWaiver(row)"
+                type="warning"
+                size="small"
+                style="margin-left: 4px"
+                :title="`${row.waiver?.actor}：${row.waiver?.reason}`"
+                >人工豁免</el-tag
               ></template
             ></el-table-column
           >

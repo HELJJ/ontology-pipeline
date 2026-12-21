@@ -620,6 +620,130 @@
         }
       }
     },
+    "/api/v1/documents/{document_id}/waiver": {
+      "post": {
+        "summary": "Waiver",
+        "operationId": "waiver_api_v1_documents__document_id__waiver_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaiverCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revision"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文档、页或任务不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/waiver/revoke": {
+      "post": {
+        "summary": "Revoke Waiver",
+        "operationId": "revoke_waiver_api_v1_documents__document_id__waiver_revoke_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeWaiver"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revision"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文档、页或任务不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/{document_id}/recompute": {
       "post": {
         "summary": "Recompute",
@@ -2518,6 +2642,16 @@
                 "type": "null"
               }
             ]
+          },
+          "waiver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Waiver"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2666,6 +2800,12 @@
                 "$ref": "#/components/schemas/Transition"
               },
               {
+                "$ref": "#/components/schemas/WaiverCommand"
+              },
+              {
+                "$ref": "#/components/schemas/RevokeWaiver"
+              },
+              {
                 "$ref": "#/components/schemas/Command"
               }
             ],
@@ -2676,7 +2816,9 @@
             "enum": [
               "patch",
               "review",
-              "recompute"
+              "recompute",
+              "waiver",
+              "revoke_waiver"
             ],
             "title": "Action"
           },
@@ -3601,6 +3743,47 @@
         ],
         "title": "Revision"
       },
+      "RevokeWaiver": {
+        "properties": {
+          "result_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Result Sha256"
+          },
+          "base_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Version"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Actor"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "revoke": {
+            "type": "boolean",
+            "const": true,
+            "title": "Revoke",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result_sha256",
+          "base_version",
+          "actor",
+          "reason"
+        ],
+        "title": "RevokeWaiver"
+      },
       "RouteDecision": {
         "properties": {
           "requested": {
@@ -3714,6 +3897,16 @@
           "result_sha256": {
             "type": "string",
             "title": "Result Sha256"
+          },
+          "waiver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Waiver"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -3865,6 +4058,162 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Waiver": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Actor"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "items": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Items"
+          },
+          "purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "terms",
+                "rag",
+                "cq"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Purposes"
+          },
+          "released": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "terms",
+                "rag",
+                "cq"
+              ]
+            },
+            "type": "object",
+            "title": "Released"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          },
+          "gate_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Gate Version"
+          },
+          "result_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Result Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "actor",
+          "reason",
+          "at",
+          "items",
+          "purposes",
+          "released",
+          "version",
+          "gate_version",
+          "result_sha256"
+        ],
+        "title": "Waiver"
+      },
+      "WaiverCommand": {
+        "properties": {
+          "result_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Result Sha256"
+          },
+          "base_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Version"
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Actor"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "items": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Items"
+          },
+          "purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "terms",
+                "rag",
+                "cq"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Purposes"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "const": true,
+            "title": "Confirmed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result_sha256",
+          "base_version",
+          "actor",
+          "reason",
+          "items",
+          "purposes",
+          "confirmed"
+        ],
+        "title": "WaiverCommand"
       }
     }
   }

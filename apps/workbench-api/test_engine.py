@@ -5,12 +5,11 @@ import shutil
 from pathlib import Path
 
 import pytest
-from fastapi import HTTPException
-from pydantic import ValidationError
-
 import samples
+from fastapi import HTTPException
 from mineru_engine import MinerUEngine, _finish, normalize
 from mineru_engine_docling import comparison
+from pydantic import ValidationError
 from upload import ParseRequest, engines
 
 
@@ -110,8 +109,22 @@ def test_archive_to_gate(tmp_path, trial):
         expected["blocks"],
         expected["result_sha256"],
     )
-    assert report["status"] == expected["status"]
-    assert gate["purposes"] == expected["gate"]["purposes"]
+    old_failed = [i for i in expected["issues"] if i["severity"] == "FAILED"]
+    relaxed_blank = (
+        old_failed
+        and all(i["code"] == "empty_page" for i in old_failed)
+        and all(i["severity"] != "FAILED" for i in report["issues"])
+        and any(
+            i["code"] in {"verified_blank_page", "verified_non_body_page"}
+            for i in report["issues"]
+        )
+    )
+    if relaxed_blank:
+        assert report["status"] == "WARNING"
+        assert all("empty_page" not in p["reasons"] for p in gate["purposes"].values())
+    else:
+        assert report["status"] == expected["status"]
+        assert gate["purposes"] == expected["gate"]["purposes"]
 
 
 def test_docling_comparison(trial):
