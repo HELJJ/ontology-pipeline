@@ -182,13 +182,17 @@ async function submit(
       await load({ page: page.value!.physical_page, blockId: selected.value });
       if (
         doc.value.version !== revision.version ||
+        doc.value.review !== revision.review ||
+        doc.value.gate_version !== revision.gate_version ||
         doc.value.result_sha256 !== body.result_sha256
       ) {
         error.value = "提交后版本已再次更新，请核对最新内容和本地差异。";
         return;
       }
       message.value =
-        action === "patches" ? "修订已保存" : "人工审核状态已更新";
+        action === "patches"
+          ? "修订已保存"
+          : `人工审核状态已更新 · ${reviews[doc.value.review]} v${doc.value.version}`;
     }
   } catch {
     error.value = needsReload.value

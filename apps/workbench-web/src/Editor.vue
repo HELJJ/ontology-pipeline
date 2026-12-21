@@ -454,7 +454,19 @@ function submit(action: "save" | "recompute" | API["Transition"]["review"]) {
             {{ stale ? "待重算" : gates[doc.gate[key].decision] }}　</span
           >
         </p>
-        <p>人工通过不改变 M7 用途决策。</p>
+        <p>
+          以上为机器质检结果。人工审核 · {{ reviews[doc.review] }}　v{{
+            doc.version
+          }}
+        </p>
+        <p v-if="!readonly && !dirty && doc.review !== 'approved'">
+          <template v-if="doc.review === 'in_review'">
+            核实内容后填写操作人和操作原因，选择“审核通过”并确认，或退回修订。
+          </template>
+          <template v-else>
+            填写操作人和操作原因后点击“开始审核”。进入审核中后，仍需提交审核决定。
+          </template>
+        </p>
         <template v-if="doc.review === 'in_review'">
           <el-popconfirm
             title="确认通过人工审核？"

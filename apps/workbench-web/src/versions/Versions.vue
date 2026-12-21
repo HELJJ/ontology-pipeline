@@ -280,7 +280,7 @@ async function submit() {
             {{ selected.quality ? quality[selected.quality] : "暂无" }}</span
           >
           <span
-            >人工
+            >人工审核 ·
             {{ selected.review ? reviews[selected.review] : "暂无" }}</span
           >
           <router-link
@@ -331,8 +331,14 @@ async function submit() {
             :key="key"
             :title="selected.gate[key].reasons.join(' · ')"
           >
-            {{ label }} 判定 {{ gates[selected.gate[key].decision] }} · 已放行
-            {{ selected.gate[key].released.length }}
+            M7 {{ label }} · {{ gates[selected.gate[key].decision] }}
+            {{ selected.gate[key].released.length }} 个单元
+          </span>
+          <span
+            v-if="selected.active && selected.review !== 'approved'"
+            class="review"
+          >
+            人工审核尚未通过，暂不能构建本体。请进入审核，打开“修订与审核”查看进度。
           </span>
         </template>
         <details>
