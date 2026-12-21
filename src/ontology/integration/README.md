@@ -97,3 +97,7 @@ python -B -m pytest -q -rs (Get-ChildItem tests/test_ontology*.py).FullName test
 3. 仅在本次批准范围内显式调用 `single.extract_once(root, ledger, revision, scope, source_ids, grant=grant, client_factory=...)`。root 为全新私有目录。grant 为本次授权唯一的私有 .active 路径，另存同名 .consumed，保留后者，禁止换路径复用授权。两个文件仅存构建 ID。撤回时移除 .active，后续尝试将被拒绝，已发出的请求无法追回。客户端工厂仅在放行核准后执行，须返回 O0 LLMClient，端点固定 AISJ，自带中等思考配置。每次调用前核对当前放行、逐字提示、阶段与领取次数，计数时再次核对活动标记。预算是 O3 主备各一次、O4 一次及每个 O5 批次一次。计数代表发起尝试，不等同于账单。返回构建状态和分阶段模型计数，结束即失效。
 4. 四阶段提交后在同一构建等待验证，后续均离线。用 `Builds(root / "builds.sqlite", ledger)` 打开，`integration.plans.worksheet(jobs, key)` 枚举全部 CQ、引用单元和候选模式。逐题核对原文及图谱后填写 Decision，给出选择依据。定义可查有覆盖声明的类定义，具体实例或关系查 ABox。候选不自动确认，未能确定查询的题保留 query=None 和原因。用工作表的 build_id 与 graph_digest 构造 Plan，调用 `integration.plans.finish(jobs, plan)`。缺题、重复、跨构建或图摘要变化均拒绝。计划在运行前写入私有 plans 目录。验证报告逐题保存实际查询、匹配三元组及证据，仅接受与问题有共同引用的断言。已查无证据记 missing_evidence，未执行记 unverified 并阻断导出。
 5. O7 只在 O6 通过后暂存并复验，业务验收仍独立。对导出后的真实副本检验三种文件内容和损坏时的拒绝，不在正式目录做破坏性检查。无业务验收不得下载。
+
+## 本地开发预览
+
+在工作树根目录运行 `python -X utf8 -m scripts.preview_ontology_inputs <归档根目录> <原件SHA256> <结果SHA256> <检索词>`。归档根目录含 m3、v2/m6 与 v2/m7。输出含原文，只保留在本地私有目录。预览核对 M7 放行与归档，提取有依据的术语，并在 RAG 与 CQ 双放行单元内检索，返回页码及块路径。无需人工审核，不写工作台账本，不创建正式构建，不发起模型请求。正式流程仍使用 O1。
