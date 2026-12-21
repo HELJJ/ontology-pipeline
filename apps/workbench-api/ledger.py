@@ -61,12 +61,10 @@ class Ledger:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > 2:
                 raise RuntimeError("Unsupported workbench database version")
-            if not version:
-                sql = (
-                    Path(__file__).with_name("migration.sql").read_text(encoding="utf8")
-                )
+            for migration in ("migration.sql", "preparation.sql")[version:]:
+                sql = Path(__file__).with_name(migration).read_text(encoding="utf8")
                 statement = ""
                 for line in sql.splitlines(True):
                     statement += line
@@ -116,6 +114,10 @@ class Ledger:
             "INSERT INTO candidates(document_id,result_sha256,archive_path,task_id) VALUES(?,?,?,?)",
             (*args, str(archive), task_id),
         )
+        if task_id:
+            db.execute(
+                "INSERT INTO preparations(document_id,result_sha256) VALUES(?,?)", args
+            )
         return True
 
     @staticmethod
@@ -185,6 +187,8 @@ class Ledger:
                 )
                 if command.review not in allowed:
                     raise HTTPException(422, "不允许的审核状态转换")
+                if command.review == "approved" and s.gate_version != s.version:
+                    raise HTTPException(422, "当前修订尚未重算，请先完成 M5–M7")
                 s.review = command.review
                 if s.gate_version == s.version:
                     s.gate_version += 1

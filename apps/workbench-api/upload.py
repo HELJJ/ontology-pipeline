@@ -128,7 +128,13 @@ class NormalizedResult(Model):
     error: str | None
 
 
+class Preparation(Model):
+    status: Literal["queued", "running", "ready", "failed"]
+    error: str | None
+
+
 class Candidate(Model):
+    preparation: Preparation | None = None
     result: NormalizedResult
     task_id: Text | None
     created_at: datetime
@@ -329,6 +335,13 @@ def activate(request: Request, document_id: Digest, body: Activate) -> Candidate
 
 
 version = asset + "/versions/{result_sha256}"
+
+
+@router.post(version + "/prepare", status_code=202)
+def retry_preparation(
+    request: Request, document_id: Digest, result_sha256: Digest
+) -> Preparation:
+    return service(request, "preparation").retry(document_id, result_sha256)
 
 
 @router.get(version + "/preview")

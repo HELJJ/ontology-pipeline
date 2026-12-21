@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from ledger import Ledger, State
 from models import Block
+from preparation import load_ready
 from reading import Reading, ReadingBlock
 from rebuild import normalize, ref
 from samples import check, load_one, quarantine, roots
@@ -33,8 +34,9 @@ _EVIDENCE_ERRORS = (
 )
 
 _SELECT = """
-SELECT c.*, a.pages, a.pdf_path, r.result_sha256 IS NOT NULL AS active, h.state
+SELECT c.*, a.pages, a.pdf_path, a.name, p.status AS prep_status, p.error AS prep_error, r.result_sha256 IS NOT NULL AS active, h.state
 FROM candidates c JOIN assets a USING(document_id)
+LEFT JOIN preparations p USING(document_id, result_sha256)
 LEFT JOIN active_results r USING(document_id, result_sha256)
 LEFT JOIN heads h ON h.batch=c.document_id || ':' || c.result_sha256
 """
@@ -87,6 +89,13 @@ def _candidate(row, doc, sample, *, activating=False):
             blocks=sum(len(p.blocks) for p in doc.pages) if doc else 0,
             readable=doc is not None,
             error=None if doc else "解析归档不可读或摘要不一致",
+        ),
+        preparation=(
+            {"status": "failed", "error": "质检证据不可用，请检查归档后重试"}
+            if row["prep_status"] == "ready" and not sample
+            else {"status": row["prep_status"], "error": row["prep_error"]}
+            if row["prep_status"]
+            else None
         ),
         task_id=row["task_id"],
         created_at=datetime.fromisoformat(row["created_at"]).replace(
@@ -157,6 +166,23 @@ class VersionStore:
         key, digest = row["document_id"], row["result_sha256"]
         pdf = Path(row["pdf_path"])
         archive = Path(row["archive_path"])
+        if row["prep_status"]:
+            if row["prep_status"] != "ready":
+                return None
+            try:
+                return load_ready(self.ledger, row)
+            except _EVIDENCE_ERRORS as exc:
+                quarantine("prepared evidence", exc)
+                with self.lock, self.ledger.transaction() as db:
+                    db.execute(
+                        """UPDATE preparations SET status='failed',error='质检证据校验失败，请检查归档后重试'
+                                  WHERE document_id=? AND result_sha256=? AND status='ready'""",
+                        (key, digest),
+                    )
+                    current = self.reviews.get(key)
+                    if current and current[0].result_sha256 == digest:
+                        self.reviews.pop(key)
+                return None
         # Identical ZIPs may be registered from several trial roots. Only one
         # of those roots may contain the complete review evidence.
         locations = [archive.parent.parent] if archive.parent.name == "m3" else []
@@ -206,8 +232,9 @@ class VersionStore:
         digest = body.result_sha256
         row = self._rows(document_id, digest)
         doc = _read(row)
-        sample = self._sample(row)
         with self.lock:
+            row = self._rows(document_id, digest)
+            sample = self._sample(row)
             with self.ledger.transaction() as db:
                 db.row_factory = sqlite3.Row
                 old = db.execute(

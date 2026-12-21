@@ -12,7 +12,7 @@ export class RequestError extends Error {
 
 export async function request<T>(
   path: string,
-  body?: API["ParseRequest"] | API["Activate"],
+  body?: API["ParseRequest"] | API["Activate"] | Record<string, never>,
   signal?: AbortSignal,
 ): Promise<T> {
   if (body && !writable) throw Error("本地只读，无法提交");

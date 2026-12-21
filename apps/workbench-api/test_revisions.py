@@ -176,10 +176,10 @@ def test_transitions_and_conflicts(api, sample):
     with ThreadPoolExecutor(2) as pool:
         assert sorted(pool.map(save, range(2))) == [200, 409]
     assert len(api.get("audit").json()) == 6
-    assert (
-        api.post("review", json=command(6, review="approved")).json()["gate_version"]
-        == 5
-    )
+    assert api.post("review", json=command(6, review="approved")).status_code == 422
+    stale = api.get("http://testserver/api/v1/documents/" + sample[0].id).json()
+    assert stale["gate_version"] == 5 and stale["review"] == "in_review"
+    assert not any(p["released"] for p in stale["gate"].values())
 
 
 def test_restart_and_stale_job(api, sample):

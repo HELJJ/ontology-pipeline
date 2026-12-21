@@ -87,6 +87,12 @@ def load_one(root, run, pdf, key, mode):
     structured = read(base / "m6" / key / "structured.json")
     units = read(base / "m6" / key / "semantic_units.json")
     report = read(base / "m7" / key / "quality_report.json")
+    return assemble(
+        root / "m3" / key, run, pdf, key, mode, cleaned, log, structured, units, report
+    )
+
+
+def assemble(archive, run, pdf, key, mode, cleaned, log, structured, units, report):
     for obj in (log, cleaned, structured, units, report):
         check(
             obj["document_sha256"] == key
@@ -97,7 +103,6 @@ def load_one(root, run, pdf, key, mode):
         and units["cleaner_mode"] == report["gate"]["cleaner_mode"] == mode
     )
 
-    archive = root / "m3" / key
     check(
         sha256((archive / "result.zip").read_bytes()).hexdigest()
         == report["result_sha256"]

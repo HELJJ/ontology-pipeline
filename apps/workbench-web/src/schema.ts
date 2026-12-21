@@ -413,6 +413,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{document_id}/versions/{result_sha256}/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Preparation */
+        post: operations["retry_preparation_api_v1_assets__document_id__versions__result_sha256__prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{document_id}/versions/{result_sha256}/preview": {
         parameters: {
             query?: never;
@@ -586,6 +603,7 @@ export interface components {
         };
         /** Candidate */
         Candidate: {
+            preparation?: components["schemas"]["Preparation"] | null;
             result: components["schemas"]["NormalizedResult"];
             /** Task Id */
             task_id: string | null;
@@ -852,6 +870,16 @@ export interface components {
             reason: string;
             /** Edits */
             edits: (components["schemas"]["Content"] | components["schemas"]["Kind"] | components["schemas"]["Level"] | components["schemas"]["Exclude"])[];
+        };
+        /** Preparation */
+        Preparation: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "ready" | "failed";
+            /** Error */
+            error: string | null;
         };
         /** Purpose */
         Purpose: {
@@ -2116,6 +2144,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Candidate"];
+                };
+            };
+            /** @description 记录不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 版本冲突或状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_preparation_api_v1_assets__document_id__versions__result_sha256__prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                result_sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
                 };
             };
             /** @description 记录不存在 */

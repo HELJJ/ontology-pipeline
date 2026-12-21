@@ -1395,6 +1395,62 @@
         }
       }
     },
+    "/api/v1/assets/{document_id}/versions/{result_sha256}/prepare": {
+      "post": {
+        "summary": "Retry Preparation",
+        "operationId": "retry_preparation_api_v1_assets__document_id__versions__result_sha256__prepare_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "result_sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Result Sha256"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preparation"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "记录不存在"
+          },
+          "409": {
+            "description": "版本冲突或状态不允许"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assets/{document_id}/versions/{result_sha256}/preview": {
       "get": {
         "summary": "Result Preview",
@@ -1958,6 +2014,16 @@
       },
       "Candidate": {
         "properties": {
+          "preparation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Preparation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "result": {
             "$ref": "#/components/schemas/NormalizedResult"
           },
@@ -2829,6 +2895,38 @@
           "edits"
         ],
         "title": "Patch"
+      },
+      "Preparation": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "error"
+        ],
+        "title": "Preparation"
       },
       "Purpose": {
         "properties": {

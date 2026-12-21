@@ -25,7 +25,7 @@ def test_empty_contract(tmp_path, monkeypatch):
         assert client.post("/api/v1/batches").status_code == 422
         assert client.get("/api/v1/assets").status_code == 200
         with main.app.state.ledger.transaction() as db:
-            assert db.execute("PRAGMA user_version").fetchone() == (1,)
+            assert db.execute("PRAGMA user_version").fetchone() == (2,)
             for table in ("assets", "batches", "parse_tasks", "attempts", "candidates"):
                 assert not db.execute(f"SELECT * FROM {table}").fetchall()
 
@@ -33,7 +33,7 @@ def test_empty_contract(tmp_path, monkeypatch):
 def test_newer_database(tmp_path):
     path = tmp_path / "new.sqlite3"
     with sqlite3.connect(path) as db:
-        db.execute("PRAGMA user_version=2")
+        db.execute("PRAGMA user_version=3")
     db.close()
     with pytest.raises(RuntimeError):
         Ledger(path)

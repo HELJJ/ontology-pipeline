@@ -22,6 +22,7 @@ from ledger import Ledger
 from asset_store import AssetStore, MAX_BATCH_BYTES, RESERVE_BYTES
 from mineru_engine import MinerUEngine
 from parse_scheduler import ParseScheduler
+from preparation import PreparationQueue
 from version_store import VersionStore
 from upload import router as upload_router
 from models import (
@@ -66,15 +67,19 @@ async def lifespan(app):
     state.versions = VersionStore(state.ledger, state.storage, state.reviews)
     # Keep paired evidence available when restarting on a different active digest.
     state.versions.registered.update(docs)
+    state.preparation = PreparationQueue(state.ledger, state.versions)
     state.versions.restore()
     state.tasks = ParseScheduler(
         state.ledger, state.storage, state.assets, state.engine
     )
+    state.tasks.on_publish = state.preparation.wake.set
     try:
+        state.preparation.start()
         state.tasks.recover()
         yield
     finally:
         state.tasks.close()
+        state.preparation.close()
 
 
 app = FastAPI(title="解析审核工作台", version="2.0.0", lifespan=lifespan)
@@ -142,6 +147,7 @@ def queue(
 
 
 @api.get(route)
+@snapshot
 def detail(document_id: str) -> Summary:
     summary = app.state.ledger.state(get(document_id)).summary
     stale = summary.gate_version != summary.version

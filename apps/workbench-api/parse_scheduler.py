@@ -144,6 +144,7 @@ class ParseScheduler:
         self._stop = Event()
         self._threads = []
         self._leased = set()
+        self.on_publish = None
 
     def get(self, task_id: str) -> ParseTask:
         with self.ledger.transaction() as db:
@@ -482,3 +483,5 @@ class ParseScheduler:
                 source.rename(target)
             self.ledger.add_candidate(db, doc, digest, archive, lease.id)
             _change(db, current, "succeeded", digest=digest, progress=100)
+        if self.on_publish:
+            self.on_publish()

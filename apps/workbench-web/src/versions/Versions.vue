@@ -46,7 +46,68 @@ const showDialog = computed({
 });
 const controller = new AbortController();
 const { signal } = controller;
-onUnmounted(() => controller.abort());
+let timer: ReturnType<typeof setTimeout> | undefined;
+onUnmounted(() => {
+  clearTimeout(timer);
+  controller.abort();
+});
+
+const prep = computed(() => selected.value?.preparation);
+const preparing = computed(
+  () => prep.value?.status === "queued" || prep.value?.status === "running",
+);
+
+// Refresh metadata only. Keep the reader, current page and selected block mounted.
+function followPreparation() {
+  clearTimeout(timer);
+  if (!preparing.value || signal.aborted) return;
+  const current = target.value;
+  timer = setTimeout(async () => {
+    try {
+      const rows = await request<API["Candidate"][]>(
+        path + "/versions",
+        undefined,
+        signal,
+      );
+      if (signal.aborted || loading.value || current !== target.value) return;
+      const next = rows.find((row) => row.result.result_sha256 === current);
+      if (
+        !next ||
+        (!digest && rows.some((row) => row.active && row !== next)) ||
+        (reading.value && next.version !== reading.value.version)
+      ) {
+        message.value = "版本已变化，请刷新核对";
+        stale.value = true;
+        return;
+      }
+      list.value = rows;
+      followPreparation();
+    } catch {
+      if (!signal.aborted) message.value = "质检进度暂不可用，请刷新";
+    }
+  }, 1500);
+}
+
+async function retryPreparation() {
+  if (!writable || busy.value || prep.value?.status !== "failed") return;
+  busy.value = true;
+  try {
+    const state = await request<API["Preparation"]>(
+      versionPath.value + "/prepare",
+      {},
+      signal,
+    );
+    list.value = list.value.map((row) =>
+      row === selected.value ? { ...row, preparation: state } : row,
+    );
+    message.value = "已重新排队，仅在本机处理";
+    followPreparation();
+  } catch (e) {
+    message.value = String(e);
+  } finally {
+    busy.value = false;
+  }
+}
 
 function go(documentId?: string, result?: string) {
   if (documentId)
@@ -82,6 +143,7 @@ watch(page, () => (block.value = null));
 async function load() {
   if (loading.value) return;
   error.value = "";
+  clearTimeout(timer);
   loading.value = true;
   reading.value = undefined;
   block.value = null;
@@ -112,6 +174,7 @@ async function load() {
     error.value = String(e);
   } finally {
     loading.value = false;
+    followPreparation();
   }
 }
 void load();
@@ -239,6 +302,21 @@ async function submit() {
           >{{ selected.result.pages }} 页 ·
           {{ selected.result.blocks }} 块</span
         >
+        <span v-if="preparing" role="status" class="review">
+          M5–M7 {{ prep?.status === "queued" ? "排队中" : "本地质检中" }} ·
+          可先阅读
+        </span>
+        <template v-else-if="prep?.status === 'failed'">
+          <span role="alert" class="block">{{ prep.error }}</span>
+          <el-button
+            v-if="writable"
+            :disabled="busy"
+            size="small"
+            @click="retryPreparation"
+            >重试本地质检</el-button
+          >
+        </template>
+        <span v-else-if="prep?.status === 'ready'">M5–M7 已完成</span>
         <span v-if="!selected.active">仅预览 · 未启用</span>
         <span v-if="selected.quality === 'FAILED'" class="block"
           >质检失败，禁止发布</span
