@@ -243,6 +243,15 @@ class Ledger:
                     "UPDATE jobs SET job=? WHERE id=?", (job.model_dump_json(), job.id)
                 )
 
+    def archive(self, sample):
+        summary = sample[0]
+        with closing(sqlite3.connect(self.path)) as db:
+            row = db.execute(
+                "SELECT archive_path FROM candidates WHERE document_id=? AND result_sha256=?",
+                (summary.id, summary.result_sha256),
+            ).fetchone()
+        return Path(row[0]) if row else None
+
     def run(self, sample, job_id):
         with self.transaction() as db:
             job = self.job(sample, job_id, db)
@@ -258,7 +267,7 @@ class Ledger:
         if job.status != "running":
             return
         try:
-            artifacts = rebuild(sample, state.overlay)
+            artifacts = rebuild(sample, state.overlay, self.archive(sample))
             report = artifacts["report"]
             state.issues = report_issues(report, sample[2])
             state.printed = [p["printed"] for p in artifacts["units"]["pages"]]

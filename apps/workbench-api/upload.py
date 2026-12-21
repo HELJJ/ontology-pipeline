@@ -225,7 +225,6 @@ router = APIRouter(
     responses={
         404: {"description": "记录不存在"},
         409: {"description": "版本冲突或状态不允许"},
-        501: {"description": "模块尚未接入"},
     },
 )
 
@@ -239,7 +238,12 @@ def engines() -> list[Capability]:
 
 
 @router.post(
-    "/batches", status_code=201, responses={413: {"description": "超出上传限制"}}
+    "/batches",
+    status_code=201,
+    responses={
+        411: {"description": "需要明确上传长度"},
+        413: {"description": "超出上传或磁盘限制"},
+    },
 )
 def upload(
     request: Request, files: Annotated[list[UploadFile], File(min_length=1)]

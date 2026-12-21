@@ -16,9 +16,9 @@ from src.step1_ingest.processing.structure_builder import analyze, ref
 from src.step1_ingest.processing.text_cleaner import clean_with_log
 
 
-def rebuild(sample, overlay):
+def rebuild(sample, overlay, root=None):
     summary, pdf, *_ = sample
-    root = source_dir(summary.id, summary.result_sha256)
+    root = root or source_dir(summary.id, summary.result_sha256)
     check(sha256(pdf.read_bytes()).hexdigest() == summary.id)
     original = normalize(root)
     check(

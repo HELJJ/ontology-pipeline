@@ -1,12 +1,28 @@
+import asyncio
 import json
 import os
+import shutil
+import tempfile
 from contextlib import asynccontextmanager
+from functools import wraps
 from pathlib import Path
 
-from fastapi import Response, APIRouter, BackgroundTasks, FastAPI, Header, HTTPException, Query
+from fastapi import (
+    Response,
+    APIRouter,
+    BackgroundTasks,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+)
 from fastapi.responses import FileResponse, JSONResponse
 
 from ledger import Ledger
+from asset_store import AssetStore, MAX_BATCH_BYTES, RESERVE_BYTES
+from mineru_engine import MinerUEngine
+from parse_scheduler import ParseScheduler
+from version_store import VersionStore
 from upload import router as upload_router
 from models import (
     Command,
@@ -28,15 +44,37 @@ from reading import Reading, illustration, raster, reading
 
 @asynccontextmanager
 async def lifespan(app):
-    home = Path(os.getenv("WB_HOME", Path(__file__).resolve().parents[2] / "data/workbench"))
+    home = Path(
+        os.getenv("WB_HOME", Path(__file__).resolve().parents[2] / "data/workbench")
+    )
     path = Path(os.getenv("WB_DB", home / "ledger.sqlite3"))
     if not path.is_absolute() or not home.is_absolute():
         raise ValueError("WB_HOME and WB_DB must be absolute")
-    app.state.storage = home if os.getenv("WB_HOME") else path.with_suffix(".files")
+    app.state.storage = (
+        path.with_suffix(".files")
+        if os.getenv("WB_DB") and not os.getenv("WB_HOME")
+        else home
+    )
     app.state.ledger = Ledger(path)
     app.state.reviews = app.state.ledger.register(docs)
     app.state.ledger.recover()
-    yield
+    state = app.state
+    state.storage.mkdir(parents=True, exist_ok=True)
+    state.upload_lock = asyncio.Lock()
+    state.assets = AssetStore(state.ledger, state.storage)
+    state.engine = MinerUEngine(state.storage)
+    state.versions = VersionStore(state.ledger, state.storage, state.reviews)
+    # Keep paired evidence available when restarting on a different active digest.
+    state.versions.registered.update(docs)
+    state.versions.restore()
+    state.tasks = ParseScheduler(
+        state.ledger, state.storage, state.assets, state.engine
+    )
+    try:
+        state.tasks.recover()
+        yield
+    finally:
+        state.tasks.close()
 
 
 app = FastAPI(title="解析审核工作台", version="2.0.0", lifespan=lifespan)
@@ -48,7 +86,21 @@ api = APIRouter(
 
 @app.middleware("http")
 async def private_responses(request, call_next):
-    response = await call_next(request)
+    if request.method == "POST" and request.url.path.rstrip("/") == "/api/v1/batches":
+        # Multipart spools before the endpoint runs. Reserve space for both copies.
+        length = request.headers.get("content-length", "")
+        if not length.isdecimal() or len(length) > 12:
+            return JSONResponse({"detail": "需要明确上传长度"}, 411)
+        size = int(length)
+        if size > MAX_BATCH_BYTES + (1 << 20):
+            return JSONResponse({"detail": "超过批次大小限制"}, 413)
+        async with app.state.upload_lock:
+            for path in (tempfile.gettempdir(), app.state.storage):
+                if shutil.disk_usage(path).free < 2 * size + RESERVE_BYTES:
+                    return JSONResponse({"detail": "上传暂存空间不足"}, 413)
+            response = await call_next(request)
+    else:
+        response = await call_next(request)
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -56,14 +108,25 @@ async def private_responses(request, call_next):
 route = "/documents/{document_id}"
 
 
+def snapshot(fn):
+    @wraps(fn)
+    def read(*args, **kwargs):
+        with app.state.versions.lock:
+            return fn(*args, **kwargs)
+
+    return read
+
+
 def get(document_id: str):
-    sample = app.state.reviews.get(document_id)
+    with app.state.versions.lock:
+        sample = app.state.reviews.get(document_id)
     if sample is None:
         raise HTTPException(404, "文档不存在")
     return sample
 
 
 @api.get("/documents")
+@snapshot
 def queue(
     q: str = "",
     review: Review | None = None,
@@ -118,17 +181,28 @@ def page(document_id: str, physical_page: int) -> Page:
 @api.get(route + "/preview")
 def preview(document_id: str) -> Reading:
     sample = get(document_id)
-    return reading(sample, app.state.ledger.state(sample))
+    return reading(
+        sample, app.state.ledger.state(sample), app.state.ledger.archive(sample)
+    )
 
 
-@api.get(route + "/pages/{physical_page}/images/{block_index}", response_class=Response,
-         responses={200: {"content": {"image/webp": {}}}})
+@api.get(
+    route + "/pages/{physical_page}/images/{block_index}",
+    response_class=Response,
+    responses={200: {"content": {"image/webp": {}}}},
+)
 def image(document_id: str, physical_page: int, block_index: int):
-    return illustration(get(document_id), physical_page, block_index)
+    sample = get(document_id)
+    return illustration(
+        sample, physical_page, block_index, app.state.ledger.archive(sample)
+    )
 
 
-@api.get(route + "/pages/{physical_page}/raster", response_class=Response,
-         responses={200: {"content": {"image/png": {}}}})
+@api.get(
+    route + "/pages/{physical_page}/raster",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+)
 def fallback(document_id: str, physical_page: int):
     return raster(get(document_id), physical_page)
 
@@ -147,10 +221,27 @@ def audit(document_id: str) -> list[Event]:
     return app.state.ledger.audit(get(document_id))
 
 
-errors = {409: {"model": Conflict}, 501: {"description": "W0 只读，未启用写入与调度"}}
+errors = {409: {"model": Conflict}}
 
 
+@snapshot
 def submit(document_id, command):
+    if document_id not in app.state.reviews:
+        with app.state.ledger.transaction() as db:
+            active = db.execute(
+                """SELECT coalesce(json_extract(h.state, '$.summary.version'), 0)
+                   FROM active_results r LEFT JOIN heads h
+                   ON h.batch=r.document_id || ':' || r.result_sha256
+                   WHERE r.document_id=?""",
+                (document_id,),
+            ).fetchone()
+            if active:
+                return JSONResponse(
+                    Conflict(
+                        code="version_conflict", current_version=active[0]
+                    ).model_dump(),
+                    409,
+                )
     try:
         return app.state.ledger.submit(get(document_id), command)
     except HTTPException as exc:
@@ -173,6 +264,7 @@ def review(document_id: str, body: Transition):
 
 
 @api.post(route + "/recompute", status_code=202, response_model=Job, responses=errors)
+@snapshot
 def recompute(document_id: str, body: Command, tasks: BackgroundTasks):
     result = submit(document_id, body)
     if isinstance(result, Job):

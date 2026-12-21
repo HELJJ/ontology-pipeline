@@ -128,8 +128,8 @@ class VersionStore:
         self.ledger = ledger
         self.storage = storage
         self.reviews = reviews
-        self._registered = reviews.copy()
-        # U7 can share this lock when taking an active review snapshot.
+        self.registered = reviews.copy()
+        # Shared with the API when taking an active review snapshot.
         self.lock = RLock()
 
     def _rows(self, key=None, digest=None):
@@ -167,7 +167,7 @@ class VersionStore:
                 sample = load_one(root, None, pdf, key, "v2")
                 if sample[0].result_sha256 != digest:
                     continue
-                registered = self._registered.get(key)
+                registered = self.registered.get(key)
                 if registered and registered[0] == sample[0] and registered[1] == pdf:
                     return registered
                 return sample
@@ -187,6 +187,9 @@ class VersionStore:
                 except (HTTPException, *_EVIDENCE_ERRORS) as exc:
                     quarantine("review restore", exc)
             self.reviews.clear()
+            self.reviews.update(
+                {k: restored.pop(k) for k in self.registered if k in restored}
+            )
             self.reviews.update(restored)
 
     def candidates(self, document_id: str) -> list[Candidate]:

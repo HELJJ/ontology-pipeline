@@ -127,12 +127,17 @@ def _change(
 
 class ParseScheduler:
     # Fixed worker slots cover submit through collect, including remote queue time.
-    concurrency = 2
+    concurrency = 1
     poll_interval = 2.0
 
     def __init__(self, ledger: Ledger, storage: Path, assets: Assets, engine: Parser):
         self.ledger = ledger
         self.storage = Path(storage).resolve()
+        # Two full digests plus raw image names exceed legacy MAX_PATH.
+        if self.storage.drive.endswith(":") and not str(self.storage).startswith(
+            "\\\\?\\"
+        ):
+            self.storage = Path("\\\\?\\" + str(self.storage))
         self.assets = assets
         self.engine = engine
         self._condition = Condition()

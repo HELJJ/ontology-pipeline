@@ -42,6 +42,13 @@ async function add(files: FileList | null) {
   try {
     for (const file of incoming) {
       try {
+        if (file.size > 200 * 1024 ** 2) throw Error("单份超过 200 MiB");
+        if (
+          ready.value.length >= 50 ||
+          ready.value.reduce((n, e) => n + e.file.size, file.size) >
+            512 * 1024 ** 2
+        )
+          throw Error("每批限 50 份、512 MiB");
         const id = await fingerprint(file, seen);
         seen.add(id);
         entries.value.push({ file, id, parse: true });
@@ -148,7 +155,9 @@ function reset() {
     >
       <el-icon :size="32"><UploadFilled /></el-icon>
       <strong>拖入 PDF 或点击选择文件</strong>
-      <span class="hint">支持多选，按文件内容去重。无效项不上传。</span>
+      <span class="hint"
+        >每批最多 50 份、512 MiB，单份最多 200 MiB、1000 页。按内容去重。</span
+      >
     </button>
     <div class="line">
       <strong

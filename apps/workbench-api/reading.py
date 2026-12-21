@@ -26,10 +26,12 @@ class Reading(Model):
     pages: list[list[ReadingBlock]]
 
 
-def archive(sample):
+def archive(sample, root=None):
     summary = sample[0]
     try:
-        data = (source_dir(summary.id, summary.result_sha256) / "result.zip").read_bytes()
+        data = (
+            (root or source_dir(summary.id, summary.result_sha256)) / "result.zip"
+        ).read_bytes()
         if sha256(data).hexdigest() != summary.result_sha256:
             raise ValueError()
         return ZipFile(BytesIO(data))
@@ -37,30 +39,34 @@ def archive(sample):
         raise HTTPException(503, "MinerU 归档不可读或摘要不一致") from exc
 
 
-def reading(sample, state):
-    with archive(sample) as z:
+def reading(sample, state, root=None):
+    with archive(sample, root) as z:
         raw = json.loads(z.read("structured_content.json"))["pages"]
         available = set(z.namelist())
     pages = []
     for p, source in zip(sample[2], raw, strict=True):
         original = [b for b in p.blocks if b.source == "mineru"]
         current = [b for b in state.page(p).blocks if b.source == "mineru"]
-        pages.append([
-            ReadingBlock(
-                original=b,
-                revised=c if c != b else None,
-                captions=[x["content"] for x in item.get("captions", [])],
-                footnotes=[x["content"] for x in item.get("footnotes", [])],
-                image=item.get("image_source") in available,
-            )
-            for b, c, item in zip(original, current, source.get("blocks", []), strict=True)
-        ])
+        pages.append(
+            [
+                ReadingBlock(
+                    original=b,
+                    revised=c if c != b else None,
+                    captions=[x["content"] for x in item.get("captions", [])],
+                    footnotes=[x["content"] for x in item.get("footnotes", [])],
+                    image=item.get("image_source") in available,
+                )
+                for b, c, item in zip(
+                    original, current, source.get("blocks", []), strict=True
+                )
+            ]
+        )
     return Reading(version=state.summary.version, pages=pages)
 
 
-def illustration(sample, physical_page, block_index):
+def illustration(sample, physical_page, block_index, root=None):
     # Only use a numeric position in the verified archive. Never resolve a user path.
-    with archive(sample) as z:
+    with archive(sample, root) as z:
         pages = json.loads(z.read("structured_content.json"))["pages"]
         if 1 <= physical_page <= len(pages):
             blocks = pages[physical_page - 1].get("blocks", [])

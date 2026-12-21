@@ -88,7 +88,10 @@ def test_rebuild_and_rollback(api, sample, tmp_path, monkeypatch):
     changes = [edit(block, "excluded", True)]
     assert patch(0, changes) == {"version": 1, "gate_version": 0, "review": "in_review"}
     assert not any(p["released"] for p in detail()["gate"].values())
-    jid = run(api, 1)
+    with monkeypatch.context() as env:
+        env.delenv("WB_TRIALS", raising=False)
+        assert api.get("preview").status_code == 200
+        jid = run(api, 1)
     assert detail()["gate_version"] == 1
     released = detail()["gate"]["rag"]["released"]
     assert set(released) < set(summary.gate.rag.released)
@@ -112,7 +115,7 @@ def test_rebuild_and_rollback(api, sample, tmp_path, monkeypatch):
         ],
     )
     with monkeypatch.context() as env:
-        env.setenv("WB_TRIALS", str(tmp_path))
+        env.setattr(Ledger, "archive", lambda self, sample: tmp_path / "missing")
         run(api, 2, "failed")
     assert detail()["gate_version"] == 1 and api.get("issues").json() == old_issues
     run(api, 2)

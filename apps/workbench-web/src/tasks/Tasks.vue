@@ -188,7 +188,7 @@ async function refresh() {
 }
 
 async function act(t: Task, action: Action) {
-  if (!writable || busy.value || !actions(t.status).includes(action)) return;
+  if (!writable || busy.value || !actions(t.status, t).includes(action)) return;
   stay();
   if (
     action !== "recover" &&
@@ -362,7 +362,7 @@ watch(
             }}</strong>
             <template v-if="writable"
               ><el-button
-                v-for="a in actions(current.status)"
+                v-for="a in actions(current.status, current)"
                 :key="a"
                 :disabled="busy || !!error"
                 @click="act(current, a)"

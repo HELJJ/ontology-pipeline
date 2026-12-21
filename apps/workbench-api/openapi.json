@@ -545,9 +545,6 @@
             },
             "description": "Conflict"
           },
-          "501": {
-            "description": "W0 只读，未启用写入与调度"
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -610,9 +607,6 @@
             },
             "description": "Conflict"
           },
-          "501": {
-            "description": "W0 只读，未启用写入与调度"
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -674,9 +668,6 @@
               }
             },
             "description": "Conflict"
-          },
-          "501": {
-            "description": "W0 只读，未启用写入与调度"
           },
           "422": {
             "description": "Validation Error",
@@ -766,9 +757,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           }
         }
       }
@@ -804,11 +792,11 @@
           "409": {
             "description": "版本冲突或状态不允许"
           },
-          "501": {
-            "description": "模块尚未接入"
+          "411": {
+            "description": "需要明确上传长度"
           },
           "413": {
-            "description": "超出上传限制"
+            "description": "超出上传或磁盘限制"
           },
           "422": {
             "description": "Validation Error",
@@ -854,9 +842,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "422": {
             "description": "Validation Error",
@@ -927,9 +912,6 @@
           "409": {
             "description": "版本冲突或状态不允许"
           },
-          "501": {
-            "description": "模块尚未接入"
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -975,9 +957,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "422": {
             "description": "Validation Error",
@@ -1025,9 +1004,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "206": {
             "content": {
@@ -1083,9 +1059,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "422": {
             "description": "Validation Error",
@@ -1203,9 +1176,6 @@
           "409": {
             "description": "版本冲突或状态不允许"
           },
-          "501": {
-            "description": "模块尚未接入"
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1250,9 +1220,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "422": {
             "description": "Validation Error",
@@ -1309,9 +1276,6 @@
           "409": {
             "description": "版本冲突或状态不允许"
           },
-          "501": {
-            "description": "模块尚未接入"
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1361,9 +1325,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "422": {
             "description": "Validation Error",
@@ -1421,9 +1382,6 @@
           "409": {
             "description": "版本冲突或状态不允许"
           },
-          "501": {
-            "description": "模块尚未接入"
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1479,9 +1437,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "422": {
             "description": "Validation Error",
@@ -1552,9 +1507,6 @@
           },
           "409": {
             "description": "版本冲突或状态不允许"
-          },
-          "501": {
-            "description": "模块尚未接入"
           },
           "422": {
             "description": "Validation Error",

@@ -16,6 +16,7 @@ import pymupdf
 from fastapi import HTTPException, UploadFile
 
 from ledger import Ledger
+from reading import _render_lock
 from upload import Asset, AssetList, Batch, BatchItem
 
 MAX_FILES = 50
@@ -69,9 +70,11 @@ def _stage(upload: UploadFile, path: Path, size: int) -> _Staged:
         os.fsync(out.fileno())
 
     try:
-        with pymupdf.open(path) as doc:
+        with _render_lock, pymupdf.open(path) as doc:
             if not doc.is_pdf or doc.needs_pass or doc.is_repaired:
                 raise _Rejected("PDF 损坏或受密码保护")
+            if not doc.permissions & pymupdf.PDF_PERM_COPY:
+                raise _Rejected("PDF 限制内容提取")
             pages = doc.page_count
             if not 1 <= pages <= MAX_PAGES:
                 raise _Rejected("PDF 页数超出允许范围")

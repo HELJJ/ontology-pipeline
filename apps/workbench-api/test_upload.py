@@ -23,7 +23,7 @@ def test_empty_contract(tmp_path, monkeypatch):
         ] == ["mineru"]
         assert client.get("/api/v1/tasks?limit=101").status_code == 422
         assert client.post("/api/v1/batches").status_code == 422
-        assert client.get("/api/v1/assets").status_code == 501
+        assert client.get("/api/v1/assets").status_code == 200
         with main.app.state.ledger.transaction() as db:
             assert db.execute("PRAGMA user_version").fetchone() == (1,)
             for table in ("assets", "batches", "parse_tasks", "attempts", "candidates"):
@@ -97,7 +97,7 @@ def test_migration_and_digest(tmp_path, monkeypatch):
                     "/api/v1/batches",
                     files=[("files", (pdf.name, f, "application/pdf"))],
                 ).status_code
-                == 501
+                == 201
             )
         ledger = main.app.state.ledger
         assert ledger.register(main.docs).keys() == main.docs.keys()
@@ -165,3 +165,22 @@ def test_readable_without_release(tmp_path):
     if any(p.released for p in (s.gate.terms, s.gate.rag, s.gate.cq)):
         with pytest.raises(ValueError):
             Candidate(**{**row.model_dump(), "gate": s.gate})
+
+
+def test_ingress_before_spooling(tmp_path, monkeypatch):
+    monkeypatch.delenv("WB_TRIALS", raising=False)
+    monkeypatch.delenv("WB_DB", raising=False)
+    monkeypatch.setenv("WB_HOME", str(tmp_path))
+    monkeypatch.setattr(main, "docs", {})
+    with TestClient(main.app) as client:
+        assert len(main.app.state.tasks._threads) == 1
+        assert main.app.state.engine.receipts == tmp_path / "mineru"
+        assert (
+            client.post(
+                "/api/v1/batches", headers={"content-length": str(514 << 20)}
+            ).status_code
+            == 413
+        )
+        monkeypatch.setattr(main, "RESERVE_BYTES", 1 << 62)
+        assert client.post("/api/v1/batches").status_code == 413
+        assert not (tmp_path / "pdf").exists()

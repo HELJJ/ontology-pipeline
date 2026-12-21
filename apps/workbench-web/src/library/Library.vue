@@ -76,7 +76,13 @@ function complete(batch: API["Batch"], results: TaskResults) {
       duration: 5000,
       showClose: true,
     });
-    router.push(versions(item.document_id));
+    const task = results[item.document_id];
+    if (task && !task.error)
+      router.push({
+        name: "tasks",
+        query: { batch_id: batch.id, document_id: item.document_id },
+      });
+    else router.push(versions(item.document_id));
   } else switchView(ids.value.size ? "batch" : "all");
 }
 function dismiss() {

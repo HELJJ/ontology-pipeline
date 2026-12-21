@@ -17,7 +17,14 @@ export function terminal(status: Task["status"]) {
   return ["succeeded", "failed", "cancelled"].includes(status);
 }
 
-export function actions(status: Task["status"]): Action[] {
+export function actions(status: Task["status"], task?: Task): Action[] {
+  if (
+    status === "failed" &&
+    task &&
+    (task.error?.includes("未确认") ||
+      (!task.attempts.at(-1)?.remote_id && task.error !== "无法读取原件"))
+  )
+    return ["recover"];
   if (status === "failed") return ["recover", "retry"];
   if (status === "cancelled") return ["retry"];
   if (status === "succeeded" || status === "cancelling") return [];

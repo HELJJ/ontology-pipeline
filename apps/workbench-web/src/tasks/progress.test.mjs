@@ -5,7 +5,6 @@ import { apiRoot } from "../contract.ts";
 import {
   actions,
   elapsed,
-  HttpError,
   request,
   singleScope,
   stages,
@@ -22,6 +21,10 @@ const spec = JSON.parse(
 const schemas = spec.components.schemas;
 
 test("all frozen stages are labelled and actions respect terminal states", () => {
+  assert.deepEqual(
+    actions("failed", { error: "提交结果未确认", attempts: [] }),
+    ["recover"],
+  );
   const statuses = schemas.ParseTask.properties.status.enum;
   assert.deepEqual(Object.keys(stages), statuses);
   assert.deepEqual(statuses.filter(terminal), [
@@ -42,7 +45,7 @@ test("all frozen stages are labelled and actions respect terminal states", () =>
     ["queued", "submitting", "running", "recovering"],
   );
   assert.deepEqual(
-    new Set(statuses.flatMap(actions)),
+    new Set(statuses.flatMap((s) => actions(s))),
     new Set(schemas.TaskAction.properties.action.enum),
   );
 });
@@ -79,18 +82,13 @@ test("duration handles hour boundaries and inconsistent clocks", () => {
 });
 
 test(
-  "isolated U0 API reports the real unconnected service",
-  {
-    skip: process.env.WB_TEST_U0 !== "1" || process.env.WB_API_PORT !== "8555",
-  },
+  "isolated integrated API lists real tasks",
+  { skip: process.env.WB_API_PORT !== "8557" },
   async () => {
-    const url = "http://127.0.0.1:8555" + apiRoot + taskQuery("", "", 0, 20);
-    await assert.rejects(
-      request(url, new AbortController().signal),
-      (e) =>
-        e instanceof HttpError &&
-        e.status === 501 &&
-        e.message.includes("模块尚未接入"),
+    const url = "http://127.0.0.1:8557" + apiRoot + taskQuery("", "", 0, 20);
+    const result = await request(url, new AbortController().signal);
+    assert.ok(
+      Array.isArray(result.items) && result.total >= result.items.length,
     );
   },
 );
