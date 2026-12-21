@@ -447,7 +447,8 @@ def check_gate(
     return qc
 
 
-def read_verified(directory, quality_report, purpose, doc_dir):
+def _verified_snapshot(directory, quality_report, doc_dir):
+    """Keep decisions and input in one verified snapshot, including legacy replay."""
     doc = Document.model_validate_json((directory / "structured.json").read_bytes())
     artifact = json.loads((directory / "semantic_units.json").read_bytes())
     saved = json.loads(quality_report.read_bytes())
@@ -477,5 +478,10 @@ def read_verified(directory, quality_report, purpose, doc_dir):
         )
     ):
         raise ValueError("M7 evidence or findings do not match structured document")
+    return artifact, saved, gate
+
+
+def read_verified(directory, quality_report, purpose, doc_dir):
+    artifact, _, gate = _verified_snapshot(directory, quality_report, doc_dir)
     released = set(gate["purposes"][purpose]["released"])
     return [u for u in artifact["units"] if u["id"] in released]
