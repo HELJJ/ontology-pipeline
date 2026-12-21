@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
               }}</el-tag></template
             ></el-table-column
           >
-          <el-table-column label="操作" fixed="right" width="170"
+          <el-table-column label="操作" fixed="right" width="222"
             ><template #default="{ row }">
               <a
                 target="_blank"
@@ -380,7 +380,11 @@ onBeforeUnmount(() => {
                 :href="apiRoot + '/assets/' + row.document_id + '/pdf'"
                 >原件</a
               >　<router-link :to="versions(row.document_id)">版本</router-link
-              >　<router-link :to="tasks(row.document_id)">任务</router-link>
+              >　<router-link :to="tasks(row.document_id)">任务</router-link
+              >　<router-link
+                :to="{ path: '/ontology', query: { doc: row.document_id } }"
+                >本体</router-link
+              >
             </template></el-table-column
           >
         </el-table>

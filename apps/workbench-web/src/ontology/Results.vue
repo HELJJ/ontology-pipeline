@@ -14,6 +14,12 @@ import {
 } from "./model";
 const props = defineProps<{ build: Build; rag: boolean; retrieval: boolean }>();
 const url = base + "/" + props.build.build_id;
+const counts: Record<string, string> = {
+  terms: "术语",
+  cq: "CQ",
+  tbox: "TBox",
+  abox: "ABox",
+};
 const tabs = {
   search: "双放行检索",
   terms: "术语表",
@@ -228,6 +234,39 @@ async function download(name: string) {
         :label="title"
     /></el-tabs>
     <template v-if="report">
+      <section
+        v-if="report.reports.queries"
+        style="padding: 12px 16px; background: #eef7f7; border-radius: 8px"
+      >
+        <strong>矿用炮孔钻机 · 原构建 V6</strong>　
+        <span v-for="o in report.outputs.slice(0, 4)" :key="o.stage"
+          >{{ o.items.length }} {{ counts[o.stage] }}　</span
+        >
+        {{ report.reports.triples }} 三元组 ·
+        {{ report.reports.queries_executed }} /
+        {{ report.reports.queries.length }} 查询命中
+        <details style="margin-top: 8px">
+          <summary style="cursor: pointer">逐题查询、答案与原文证据</summary>
+          <details
+            v-for="(q, i) in report.reports.queries"
+            :key="q.query.cq_id"
+            style="margin: 12px 0"
+          >
+            <summary style="cursor: pointer">
+              {{ i + 1 }}. {{ q.question }}
+            </summary>
+            <p>{{ q.answer }}</p>
+            <small>{{ q.selection }}</small>
+            <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{
+              JSON.stringify([q.query, q.answers], null, 2)
+            }}</pre>
+            <el-button
+              @click="show(q.question, report.outputs[1].items[i].evidence)"
+              >查看原文证据</el-button
+            >
+          </details>
+        </details>
+      </section>
       <p
         v-if="tab === 'validation' || tab === 'export' || tab === 'cq'"
         :class="report.reports.validation === 'passed' ? 'pass' : 'block'"
