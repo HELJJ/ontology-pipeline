@@ -22,10 +22,8 @@ const routes = [
   },
   { path: "/review", component: () => import("./Queue.vue") },
   { path: "/review/:id", component: () => import("./Workspace.vue") },
-  ...["rag", "ontology"].map((name) => ({
-    path: "/" + name,
-    component: () => import("./Reserved.vue"),
-  })),
+  { path: "/ontology", component: () => import("./ontology/Studio.vue") },
+  { path: "/rag", component: () => import("./ontology/Studio.vue") },
 ];
 createApp(App)
   .use(createPinia())
