@@ -27,5 +27,29 @@
   "structure": "unverified_missing_tbox_abox",
   "constraints": "unverified_missing_tbox_abox",
   "axiom_evidence": "unverified_missing_axioms",
-  "graph_queries_executed": 0
+  "graph_queries_executed": 0,
+  "graph_queries_answered": 0,
+  "acceptance": "partial",
+  "rechecked_baseline": "0b353c9",
+  "released_units_by_purpose": {"terms": 0, "rag": 7, "cq": 7},
+  "committed_item_counts": {"terms": null, "cq": 1, "tbox": null, "abox": null},
+  "assertions_checked": {"tbox": 0, "abox": 0},
+  "pending_checks": {
+    "structure": {
+      "checks": ["class_and_property_declarations", "term_class_mapping", "cq_coverage", "subclass_cycles", "instance_types"],
+      "requires": ["released_terms", "same_build_terms_cq_tbox_abox"]
+    },
+    "constraints": {
+      "checks": ["domain", "object_range", "datatype_range", "inherited_min_max_cardinality"],
+      "requires": ["same_build_tbox_abox"]
+    },
+    "axiom_evidence": {
+      "checks": ["axiom_citations_and_purposes", "coverage_citation_union", "abox_label_and_literal_grounding"],
+      "requires": ["same_build_terms_cq_tbox_abox", "matching_release_ledger"]
+    },
+    "cq_graph_queries": {
+      "checks": ["explicit_abox_matches_by_cq"],
+      "requires": ["validated_same_build_graph", "confirmed_cq_query_plan"]
+    }
+  }
 }
