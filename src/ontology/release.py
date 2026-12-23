@@ -7,6 +7,7 @@ from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 
+from src.step1_ingest.path_b_rag.context import contexts
 from src.step1_ingest.processing.quality_gate import eligible_waiver_units, fingerprint
 
 from .contracts import Material, Release, Request, Revision, Unit
@@ -233,6 +234,7 @@ def _load(db, rev: Revision):
             for key in eligible:
                 allowed.setdefault(key, []).append(purpose)
     materials = []
+    info = contexts(units, structured, gate)
     for raw in units["units"]:
         if raw["id"] not in allowed:
             continue
@@ -249,7 +251,11 @@ def _load(db, rev: Revision):
             )
         materials.append(
             Material(
-                release=release, unit_id=u.id, unit=u, purposes=tuple(allowed.pop(u.id))
+                release=release,
+                unit_id=u.id,
+                unit=u,
+                rag_context=info.get(u.id) if "rag" in allowed[u.id] else None,
+                purposes=tuple(allowed.pop(u.id)),
             )
         )
     require(not allowed and materials, "missing released units")

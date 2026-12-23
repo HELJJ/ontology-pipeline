@@ -42,7 +42,7 @@ def check_live(test, a, b, c, query):
 
         index = connect()
         chunks = a + b + c
-        vectors = embedder.embed([x.text for x in chunks] + [query])
+        vectors = embedder.embed([x.embed_text for x in chunks] + [query])
         test.assertEqual(len(vectors), 5)
         print("TEI 5 x 1024, requests", embedder.requests, flush=True)
         q = vectors[-1]

@@ -3,7 +3,7 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from .contracts import RagChunk, ReleasedUnit
+from .contracts import RagChunk, ReleasedUnit, adjacent
 
 
 @dataclass(frozen=True)
@@ -22,23 +22,19 @@ class ChunkStats:
     formulas: int
 
 
-def _adjacent(left: ReleasedUnit, right: ReleasedUnit) -> bool:
-    return (
-        right.order == left.order + 1
-        and right.section == left.section
-        and right.section_path == left.section_path
-    )
-
-
 def _metadata(chunk: RagChunk) -> dict:
-    return chunk.model_dump(exclude={"units"})
+    return chunk.model_dump(exclude={"units", "contexts"})
 
 
 def _baseline(released: Sequence[RagChunk]) -> list[ReleasedUnit]:
     units = []
     seen = set()
     for item in released:
-        if len(item.units) != 1 or _metadata(item) != _metadata(released[0]):
+        if (
+            bool(item.contexts) != bool(released[0].contexts)
+            or len(item.units) != 1
+            or _metadata(item) != _metadata(released[0])
+        ):
             raise ValueError(
                 "Expected one unit per baseline chunk from a single snapshot"
             )
@@ -80,42 +76,44 @@ class SectionChunker:
         if not units:
             return ()
         meta = _metadata(released[0])
-        for unit in units:
-            if not self._within_budget(unit.text):
-                raise ValueError(f"Whole unit exceeds token budget: {unit.id}")
+        contexts = tuple(ctx for c in released for ctx in c.contexts)
+
+        def pack(start, end):
+            return RagChunk(
+                **meta, units=units[start:end], contexts=contexts[start:end]
+            )
+
+        for item in released:
+            if not self._within_budget(item.embed_text):
+                raise ValueError(f"Whole unit exceeds token budget: {item.units[0].id}")
 
         chunks = []
         start = fresh = 0
-        text = units[0].text
         for i in range(1, len(units)):
-            adjacent = _adjacent(units[i - 1], units[i])
-            candidate = text + "\n" + units[i].text
-            if (
-                adjacent
-                and len(candidate) <= self.target_chars
-                and self._within_budget(candidate)
-            ):
-                text = candidate
-                continue
+            joined = adjacent(units[i - 1], units[i], contexts[i] if contexts else None)
+            if joined:
+                candidate = pack(start, i + 1)
+                if len(candidate.text) <= self.target_chars and self._within_budget(
+                    candidate.embed_text
+                ):
+                    continue
 
-            chunks.append(RagChunk(**meta, units=units[start:i]))
+            chunks.append(pack(start, i))
             start = i
-            text = units[i].text
-            # Only reuse the fresh suffix, so no unit can occur three times.
-            if adjacent:
-                while start > fresh:
-                    candidate = units[start - 1].text + "\n" + text
-                    overlap = len(candidate) - len(units[i].text) - 1
+            # Only reuse a fresh suffix, and never overlap a normative list.
+            if joined and units[i].role != "normative_reference":
+                while start > fresh and units[start - 1].role != "normative_reference":
+                    candidate = pack(start - 1, i + 1)
+                    overlap = len(candidate.text) - len(units[i].text) - 1
                     if (
                         overlap > self.overlap_chars
-                        or len(candidate) > self.target_chars
-                        or not self._within_budget(candidate)
+                        or len(candidate.text) > self.target_chars
+                        or not self._within_budget(candidate.embed_text)
                     ):
                         break
                     start -= 1
-                    text = candidate
             fresh = i
-        chunks.append(RagChunk(**meta, units=units[start:]))
+        chunks.append(pack(start, len(units)))
         return tuple(chunks)
 
     def audit(
@@ -134,15 +132,24 @@ class SectionChunker:
             if (
                 _metadata(c) != _metadata(released[0])
                 or list(c.units) != units[start:end]
+                or c.contexts
+                != tuple(ctx for item in released[start:end] for ctx in item.contexts)
             ):
                 raise ValueError("Changed evidence or snapshot")
-            if any(not _adjacent(a, b) for a, b in zip(c.units, c.units[1:])):
+            if any(
+                not adjacent(a, b, c.contexts[i] if c.contexts else None)
+                for i, (a, b) in enumerate(zip(c.units, c.units[1:]), 1)
+            ):
                 raise ValueError("Crossed section or order gap")
-            if len("\n".join(u.text for u in units[start:cursor])) > self.overlap_chars:
+            if (
+                any(u.role == "normative_reference" for u in units[start:cursor])
+                or len("\n".join(u.text for u in units[start:cursor]))
+                > self.overlap_chars
+            ):
                 raise ValueError("Excessive overlap")
             if len(c.text) > self.target_chars and len(c.units) > 1:
                 raise ValueError("Oversized merged chunk")
-            if not self._within_budget(c.text):
+            if not self._within_budget(c.embed_text):
                 raise ValueError("Exceeded token budget")
             key = c.chunk_id
             if key in ids:

@@ -243,7 +243,7 @@ def fuse_rrf(
             and query_std_ids
             and mode in ("hybrid", "bm25")
         ):
-            chunk_std_ids = _terms(chunk.text)[1]
+            chunk_std_ids = _terms(chunk.embed_text)[1]
             if query_std_ids & chunk_std_ids:
                 exact_match = True
                 if mode == "hybrid":

@@ -71,6 +71,10 @@ def preview(root: Path, document: str, result: str, query: str):
         hits.append(
             {
                 "text": hit.chunk.text,
+                "embed_text": hit.chunk.embed_text,
+                "document_title": hit.chunk.document_title,
+                "section_titles": hit.chunk.section_titles,
+                "low_weight": hit.chunk.low_weight,
                 "score": hit.score,
                 "units": [u.unit_id for u in citation.units],
                 "sources": [

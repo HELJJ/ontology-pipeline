@@ -1,7 +1,7 @@
 """Offline deterministic R1->R4 integration regression on real V2 trial archives.
 
 Strictly reads only the 12 real PDF V2 archives under E:/trial_ad209/recheck
-(148 pages: 3 pass / 156 units -> 103 chunks, 5 review / 294 units, 4 block / 301 units).
+(148 pages: 3 pass / 156 units -> 67 chunks, 5 review / 294 units, 4 block / 301 units).
 No synthetic business text is constructed and no live 230 credentials are accessed.
 """
 
@@ -422,7 +422,7 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                     chunks_by_doc[key] = packed
                     stats_by_doc[key] = stats
 
-                # Exact real-corpus R2 metrics: 156 units -> 103 chunks, 3 overlaps, 304 bbox, 37 formulas.
+                # Exact real-corpus R2 metrics: 156 units -> 67 chunks, 1 overlap, 304 bbox, 37 formulas.
                 self.assertEqual(
                     [
                         (
@@ -435,21 +435,21 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                         for k in pass_keys
                     ],
                     [
-                        (35, 14, 1, 44, 18),
-                        (114, 84, 2, 252, 19),
+                        (35, 13, 1, 44, 18),
+                        (114, 49, 0, 252, 19),
                         (7, 5, 0, 8, 0),
                     ],
                 )
                 all_chunks = [c for k in pass_keys for c in chunks_by_doc[k]]
-                self.assertEqual(len(all_chunks), 103)
-                self.assertEqual(len({c.chunk_id for c in all_chunks}), 103)
-                self.assertEqual(len({c.text for c in all_chunks}), 103)
-                self.assertEqual(sum(s.overlap_units for s in stats_by_doc.values()), 3)
+                self.assertEqual(len(all_chunks), 67)
+                self.assertEqual(len({c.chunk_id for c in all_chunks}), 67)
+                self.assertEqual(len({c.text for c in all_chunks}), 67)
+                self.assertEqual(sum(s.overlap_units for s in stats_by_doc.values()), 1)
                 self.assertEqual(_collect_evidence_counts(all_chunks), (156, 304, 37))
 
                 # Token budget hard stop: a whole real unit exceeding max_tokens must raise.
                 first_unit_tokens = encoder.count_tokens(
-                    released_by_doc[pass_keys[0]][0].text
+                    released_by_doc[pass_keys[0]][0].embed_text
                 )
                 with self.assertRaisesRegex(ValueError, "Whole unit exceeds"):
                     SectionChunker(
@@ -457,17 +457,17 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                         max_tokens=first_unit_tokens - 1,
                     ).chunk(released_by_doc[pass_keys[0]][:1])
 
-                # R3 cold embedding of all 103 real chunks + 1 duplicate to verify dedup & ordering.
-                all_texts = [c.text for c in all_chunks]
+                # R3 cold embedding of all 67 real chunks + 1 duplicate to verify dedup & ordering.
+                all_texts = [c.embed_text for c in all_chunks]
                 batch_token_counts = encoder.count_batch(all_texts)
-                self.assertEqual(len(batch_token_counts), 103)
+                self.assertEqual(len(batch_token_counts), 67)
                 self.assertLessEqual(max(batch_token_counts), budget)
                 cold_vectors = encoder.embed(all_texts + [all_texts[0]])
-                self.assertEqual(len(cold_vectors), 104)
+                self.assertEqual(len(cold_vectors), 68)
                 self.assertEqual(cold_vectors[0], cold_vectors[-1])
-                chunk_vectors = cold_vectors[:103]
-                self.assertEqual(len(set(chunk_vectors)), 103)
-                self.assertEqual((encoder.cache_hits, encoder.cache_misses), (0, 103))
+                chunk_vectors = cold_vectors[:67]
+                self.assertEqual(len(set(chunk_vectors)), 67)
+                self.assertEqual((encoder.cache_hits, encoder.cache_misses), (0, 67))
                 self.assertGreater(tei.embed_calls, 0)
                 for vec in chunk_vectors:
                     self.assertEqual(len(vec), 1024)
@@ -478,7 +478,7 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                 rows = db.execute(
                     "SELECT model, digest, length(vector) FROM bge_dense_v2"
                 ).fetchall()
-            self.assertEqual(len(rows), 103)
+            self.assertEqual(len(rows), 67)
             self.assertEqual(
                 {(m, d) for m, d, _ in rows},
                 {
@@ -495,8 +495,13 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
             )
             self.assertEqual(warm.embed(all_texts[::-1]), chunk_vectors[::-1])
             self.assertEqual(
-                (warm.cache_hits, warm.cache_misses, warm.requests), (103, 0, 0)
+                (warm.cache_hits, warm.cache_misses, warm.requests), (67, 0, 0)
             )
+
+            # A raw-only query must miss a cache filled with title-prefixed inputs.
+            with self.assertRaisesRegex(ValueError, "bearer"):
+                warm.embed([all_chunks[0].text])
+            self.assertEqual(warm.cache_misses, 1)
 
             # Different revision on the same SQLite DB must not reuse vectors.
             other_rev = TEIEmbedder(
@@ -522,6 +527,23 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                         api_key=OFFLINE_QDRANT_KEY,
                     )
 
+                # An old index uses the same model but raw-text vectors. Do not mix journals.
+                legacy_db = Path(tmp) / "legacy.db"
+                with closing(sqlite3.connect(legacy_db)) as db, db:
+                    db.execute(
+                        "CREATE TABLE binding (id INTEGER PRIMARY KEY, endpoint, model)"
+                    )
+                    db.execute(
+                        "INSERT INTO binding VALUES (1,?,?)",
+                        (QDRANT_230 + "/collections/" + collection, encoder.model),
+                    )
+                with self.assertRaisesRegex(ValueError, "binding mismatch"):
+                    HybridIndex(
+                        legacy_db,
+                        url=QDRANT_230,
+                        collection=collection,
+                        model=encoder.model,
+                    )
                 index: HybridIndexProtocol = open_index()
 
                 # Review packets and raw units must be strictly rejected before persistence.
@@ -549,7 +571,7 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                     chunks_by_doc[pass_keys[0]],
                     [vec_by_id[c.chunk_id] for c in chunks_by_doc[pass_keys[0]]],
                 )
-                self.assertEqual(qdrant.point_count(collection), 103)
+                self.assertEqual(qdrant.point_count(collection), 67)
 
                 # Confirm zero review/block documents exist in SQLite or Qdrant.
                 with closing(sqlite3.connect(index_db)) as db:
@@ -567,13 +589,13 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                 self.assertTrue(
                     stored_docs.isdisjoint(set(review_keys) | set(block_keys))
                 )
-                self.assertEqual(len(stored_chunks), 103)
+                self.assertEqual(len(stored_chunks), 67)
                 # Confirm 156 units, 304 bbox refs, 37 formulas zero-loss after R4 storage.
                 self.assertEqual(
                     _collect_evidence_counts(stored_chunks), (156, 304, 37)
                 )
 
-                # Reopen index and verify full 103-chunk retrieval, self-recall, and exact IDs.
+                # Reopen index and verify full 67-chunk retrieval, self-recall, and exact IDs.
                 reopened = open_index()
 
                 # Pick 1 real chunk from each pass doc (including a formula chunk & standard chunk).
@@ -599,7 +621,7 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                     self.assertEqual(fused[0].chunk.chunk_id, target.chunk_id)
                     self.assertEqual(fused[0].chunk, target)
 
-                # Standard identifiers & Chinese domain queries across all 103 real chunks.
+                # Standard identifiers & Chinese domain queries across all 67 real chunks.
                 for query, literal, expected_doc in [
                     ("GB/T 3766-2001", "GB/T 3766—2001", pass_keys[1]),
                     ("GB 3836.1-2000", "GB 3836.1—2000", pass_keys[1]),
@@ -653,12 +675,12 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                         [],
                     )
 
-                # Incremental document replacement: doc 0 shrinks 14 -> 5 chunks (total 103 -> 94).
+                # Incremental document replacement: doc 0 shrinks 13 -> 5 chunks (total 67 -> 59).
                 partial_doc0 = chunks_by_doc[pass_keys[0]][:5]
                 reopened.upsert(
                     partial_doc0, [vec_by_id[c.chunk_id] for c in partial_doc0]
                 )
-                self.assertEqual(qdrant.point_count(collection), 94)
+                self.assertEqual(qdrant.point_count(collection), 59)
                 dense_doc0, _ = reopened.search_branches(
                     "引水隧洞",
                     encoder.embed(["引水隧洞"])[0],
@@ -674,12 +696,12 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                 qdrant.drop_collection(collection)
                 self.assertEqual(qdrant.point_count(collection), 0)
                 reopened.recover(rebuild=True)
-                self.assertEqual(qdrant.point_count(collection), 94)
+                self.assertEqual(qdrant.point_count(collection), 59)
 
-                # Document withdrawal (idempotent double delete): total 94 -> 89.
+                # Document withdrawal (idempotent double delete): total 59 -> 54.
                 reopened.delete(pass_keys[0])
                 reopened.delete(pass_keys[0])
-                self.assertEqual(qdrant.point_count(collection), 89)
+                self.assertEqual(qdrant.point_count(collection), 54)
                 self.assertEqual(
                     reopened.search(
                         "引水隧洞",
@@ -690,14 +712,14 @@ class RagR1ToR4IntegrationReal(unittest.TestCase):
                     [],
                 )
 
-                # Re-ingest full doc 0 -> restores all 103 chunks and full evidence integrity.
+                # Re-ingest full doc 0 -> restores all 67 chunks and full evidence integrity.
                 reopened.upsert(
                     chunks_by_doc[pass_keys[0]],
                     [vec_by_id[c.chunk_id] for c in chunks_by_doc[pass_keys[0]]],
                 )
-                self.assertEqual(qdrant.point_count(collection), 103)
+                self.assertEqual(qdrant.point_count(collection), 67)
                 final_dense, _ = reopened.search_branches(q_std, q_std_vec, limit=120)
-                self.assertEqual(len(final_dense), 103)
+                self.assertEqual(len(final_dense), 67)
                 self.assertEqual(
                     _collect_evidence_counts([h.chunk for h in final_dense]),
                     (156, 304, 37),

@@ -72,8 +72,8 @@ class Lexical(unittest.TestCase):
             self.skipTest("Integrate R2 a3d185e first")
         corpus = []
         for key, units, count, overlap in [
-            (TUNNEL, 35, 14, 1),
-            (STANDARD, 114, 84, 2),
+            (TUNNEL, 35, 13, 1),
+            (STANDARD, 114, 49, 0),
             (REPORT, 7, 5, 0),
         ]:
             chunks, stats = packed(key)
@@ -87,7 +87,7 @@ class Lexical(unittest.TestCase):
                 (units, units, count, overlap),
             )
             corpus.extend(chunks)
-        self.assertEqual(len({c.chunk_id for c in corpus}), 103)
+        self.assertEqual(len({c.chunk_id for c in corpus}), 67)
         a, b, c = trial_sample()
         self.assertEqual(len({chunk.chunk_id for chunk in a + b + c}), 4)
         self.assertEqual(bm25(QUERY, corpus, limit=1)[0].chunk, a[0])

@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .context import EMBED_VERSION
 from .contracts import Hit, RagChunk
 
 _NAMESPACE = uuid.UUID("d022d987-d13b-42b9-b3d4-88fa77df1711")
@@ -67,7 +68,7 @@ def bm25(query: str, chunks: Sequence[RagChunk], *, limit: int = 30) -> list[Hit
     terms, ids = _terms(query)
     # A dated query requires the same edition for exact priority.
     ids -= {key.split(":")[0] for key in ids if ":" in key}
-    docs = [(_validated(chunk), *_terms(chunk.text)) for chunk in chunks]
+    docs = [(_validated(chunk), *_terms(chunk.embed_text)) for chunk in chunks]
     n = len(docs)
     df = Counter(term for _, tf, _ in docs for term in tf)
     avg = sum(tf.total() for _, tf, _ in docs) / max(n, 1) or 1
@@ -79,6 +80,11 @@ def bm25(query: str, chunks: Sequence[RagChunk], *, limit: int = 30) -> list[Hit
             for t in terms
             if t in tf
         )
+        # Repeated titles should not outrank the same literal in evidence.
+        if query in chunk.document_title and query not in chunk.text:
+            score *= 0.25
+        if chunk.low_weight:
+            score *= 0.5
         if ids & standards:
             matches.append(Hit(chunk=chunk, score=score))
         elif score:
@@ -157,13 +163,15 @@ class HybridIndex:
         self.path = Path(path)
         self.endpoint = url.rstrip("/") + "/collections/" + collection
         self.model = model
+        self._binding_model = f"{model}:{EMBED_VERSION}"
         self._headers = {"api-key": api_key} if api_key else {}
         with self._transaction() as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS binding (id INTEGER PRIMARY KEY, endpoint, model)"
             )
             db.execute(
-                "INSERT OR IGNORE INTO binding VALUES (1,?,?)", (self.endpoint, model)
+                "INSERT OR IGNORE INTO binding VALUES (1,?,?)",
+                (self.endpoint, self._binding_model),
             )
             self._binding(db)
             db.execute(
@@ -174,7 +182,7 @@ class HybridIndex:
     def _binding(self, db):
         if db.execute("SELECT endpoint,model FROM binding WHERE id=1").fetchone() != (
             self.endpoint,
-            self.model,
+            self._binding_model,
         ):
             raise ValueError("Index binding mismatch")
 
@@ -223,6 +231,7 @@ class HybridIndex:
             "cleaner_mode": "v2",
             "decision": "pass",
             "model": self.model,
+            "embed_version": EMBED_VERSION,
         }
 
     def _sync(self, db):
@@ -275,7 +284,7 @@ class HybridIndex:
         snapshot = None
         for raw, vector in zip(chunks, vectors, strict=True):
             chunk = _validated(raw)
-            meta = chunk.model_dump(exclude={"units"})
+            meta = chunk.model_dump(exclude={"units", "contexts"})
             if snapshot is not None and snapshot != meta:
                 raise ValueError("Mixed document snapshots")
             snapshot = meta
@@ -433,6 +442,6 @@ class HybridIndex:
         ids -= {key.split(":")[0] for key in ids if ":" in key}
         if ids:
             for key, chunk in chunks.items():
-                if ids & _terms(chunk.text)[1]:
+                if ids & _terms(chunk.embed_text)[1]:
                     scores[key] += 2 / 61
         return _rank([Hit(chunk=chunks[k], score=v) for k, v in scores.items()], limit)

@@ -51,13 +51,13 @@ class RealPass(unittest.TestCase):
         cls.chunks = load_chunks(
             ROOT / "m6" / KEY, ROOT / "m7" / KEY / "quality_report.json"
         )[:3]
-        cls.texts = [chunk.text for chunk in cls.chunks]
+        cls.texts = [chunk.embed_text for chunk in cls.chunks]
 
     def test_inputs(self):
         self.assertEqual(
             {(c.cleaner_mode, c.decision) for c in self.chunks}, {("v2", "pass")}
         )
-        self.assertEqual([len(t) for t in self.texts], [218, 159, 113])
+        self.assertEqual([len(t) for t in self.texts], [238, 186, 140])
         self.assertEqual(len(set(self.texts)), 3)
         with tempfile.TemporaryDirectory() as tmp:
             client: Embedder = TEIEmbedder(
@@ -81,7 +81,7 @@ class RealPass(unittest.TestCase):
         packed = SectionChunker(
             count_tokens=encoder.count_tokens, max_tokens=budget
         ).chunk(self.chunks)
-        counts = [encoder.count_tokens(c.text) for c in packed]
+        counts = [encoder.count_tokens(c.embed_text) for c in packed]
         self.assertTrue(counts and all(0 < n <= budget for n in counts))
         first = encoder.count_tokens(self.texts[0])
         self.assertGreater(first, 1)
@@ -106,7 +106,7 @@ class RealPass(unittest.TestCase):
         self.assertEqual(limit, 8192)
         long_tables = []
         for key, expected in zip(
-            keys, [(35, 14, 44, 18), (114, 84, 252, 19), (7, 5, 8, 0)]
+            keys, [(35, 13, 44, 18), (114, 49, 252, 19), (7, 5, 8, 0)]
         ):
             doc = load_chunks(
                 ROOT / "m6" / key, ROOT / "m7" / key / "quality_report.json"
@@ -115,10 +115,10 @@ class RealPass(unittest.TestCase):
                 all(c.cleaner_mode == "v2" and c.decision == "pass" for c in doc)
             )
             chunks = SectionChunker().chunk(doc)
-            counts = encoder.count_batch([c.text for c in chunks])
+            counts = encoder.count_batch([c.embed_text for c in chunks])
             self.assertEqual(len(counts), len(chunks))
             self.assertLessEqual(max(counts), limit)
-            by_text = dict(zip((c.text for c in chunks), counts))
+            by_text = dict(zip((c.embed_text for c in chunks), counts))
             stats = SectionChunker(
                 count_tokens=by_text.__getitem__, max_tokens=limit
             ).audit(doc, chunks)

@@ -90,9 +90,9 @@ def _prepare_live_sample(
     )
 
     gb3766 = next(c for c in std_chunks if "GB/T 3766—2001" in c.text)
-    overlap_pair = [c for c in std_chunks if "GB 3836.7" in c.text]
-    selected_std = _dedupe_chunks_by_id([gb3766, *overlap_pair])
-    selected_tunnel = [tunnel_chunks[0]]
+    overlap_pair = [c for c in tunnel_chunks if "涨壳式锚杆" in c.text]
+    selected_std = [gb3766]
+    selected_tunnel = _dedupe_chunks_by_id(overlap_pair)
     selected_report = [report_chunks[0]]
     allowed_reports = {
         STANDARD: std_chunks[0].report_digest,
@@ -362,7 +362,7 @@ class RealRetrieverAcceptance(unittest.TestCase):
         cls.index = _OfflineDualBranchIndex()
         for key in cls.pass_keys:
             doc_chunks = cls.chunks_by_doc[key]
-            vectors = cls.embedder.embed([c.text for c in doc_chunks])
+            vectors = cls.embedder.embed([c.embed_text for c in doc_chunks])
             cls.index.upsert(doc_chunks, vectors)
 
         cls.retriever = create_retriever(
@@ -378,17 +378,17 @@ class RealRetrieverAcceptance(unittest.TestCase):
             [len(self.baseline_by_doc[k]) for k in self.pass_keys], [35, 114, 7]
         )
         self.assertEqual(
-            [len(self.chunks_by_doc[k]) for k in self.pass_keys], [14, 84, 5]
+            [len(self.chunks_by_doc[k]) for k in self.pass_keys], [13, 49, 5]
         )
-        self.assertEqual(len(self.all_chunks), 103)
-        self.assertEqual(len({c.chunk_id for c in self.all_chunks}), 103)
+        self.assertEqual(len(self.all_chunks), 67)
+        self.assertEqual(len({c.chunk_id for c in self.all_chunks}), 67)
 
         # Verify distinct unit/source/bbox/formula/overlap counts across the 3 pass docs
         all_units = {u.id: u for c in self.all_chunks for u in c.units}
         self.assertEqual(len(all_units), 156)
         unit_occurrences = Counter(u.id for c in self.all_chunks for u in c.units)
         overlap_ids = [uid for uid, cnt in unit_occurrences.items() if cnt > 1]
-        self.assertEqual(len(overlap_ids), 3)
+        self.assertEqual(len(overlap_ids), 1)
         all_sources = [s for u in all_units.values() for s in u.sources]
         self.assertEqual(len(all_sources), 304)
         self.assertEqual(sum(s.evidence.bbox is not None for s in all_sources), 304)
@@ -507,8 +507,8 @@ class RealRetrieverAcceptance(unittest.TestCase):
             expected += 1.3 / (20 + top.trace.bm25_rank)
         self.assertAlmostEqual(top.trace.rrf_score, expected, places=12)
 
-    def test_04_three_real_r2_overlap_units_deduplication_and_merging(self):
-        # Identify all 3 real overlap units produced by SectionChunker on the 3 pass docs
+    def test_04_real_r2_overlap_units_deduplication_and_merging(self):
+        # Identify all real overlap units produced by SectionChunker on the 3 pass docs
         unit_to_chunks: dict[str, list[RagChunk]] = {}
         for chunk in self.all_chunks:
             for unit in chunk.units:
@@ -516,9 +516,9 @@ class RealRetrieverAcceptance(unittest.TestCase):
         real_overlaps = {
             uid: chunks for uid, chunks in unit_to_chunks.items() if len(chunks) > 1
         }
-        self.assertEqual(len(real_overlaps), 3)
+        self.assertEqual(len(real_overlaps), 1)
 
-        # Query directly using the real text of each of the 3 overlap units
+        # Query directly using the real text of each of the overlap units
         for uid, sibling_chunks in real_overlaps.items():
             self.assertEqual(len(sibling_chunks), 2)
             overlap_unit = next(u for u in sibling_chunks[0].units if u.id == uid)
@@ -587,7 +587,7 @@ class RealRetrieverAcceptance(unittest.TestCase):
         self.assertEqual(
             self.index.last_dense_candidate_ids, self.index.last_bm25_candidate_ids
         )
-        self.assertEqual(len(self.index.last_dense_candidate_ids), 14)
+        self.assertEqual(len(self.index.last_dense_candidate_ids), 13)
         self.assertTrue(all(h.chunk.document_sha256 == TUNNEL for h in resp_doc.hits))
 
         # 2. Exact section filter & section_path_prefix filter
@@ -654,7 +654,7 @@ class RealRetrieverAcceptance(unittest.TestCase):
             spec["qdrant_must"],
         )
 
-    def test_06_exhaustive_middle_json_provenance_verification_across_all_103_chunks(
+    def test_06_exhaustive_middle_json_provenance_verification_across_all_67_chunks(
         self,
     ):
         cache = MiddleJsonArchiveCache(M3_ROOT)
@@ -805,7 +805,9 @@ class RealRetrieverAcceptance(unittest.TestCase):
         leaky = _LeakyIndex()
         for key in self.pass_keys:
             doc_chunks = self.chunks_by_doc[key]
-            leaky.upsert(doc_chunks, self.embedder.embed([c.text for c in doc_chunks]))
+            leaky.upsert(
+                doc_chunks, self.embedder.embed([c.embed_text for c in doc_chunks])
+            )
         guarded = HybridRetriever(index=leaky, embedder=self.embedder, m3_root=M3_ROOT)
         with self.assertRaisesRegex(ValueError, "RetrievalFilter"):
             guarded.search(
@@ -820,15 +822,15 @@ class RealRetrieverAcceptance(unittest.TestCase):
 
         self.assertEqual(len(overlap_pair), 2)
         self.assertEqual(
-            [len(selected_std), len(selected_tunnel), len(selected_report)], [2, 1, 1]
+            [len(selected_std), len(selected_tunnel), len(selected_report)], [1, 2, 1]
         )
         self.assertEqual(
-            [c.chunk_id for c in selected_std],
+            [c.chunk_id for c in selected_tunnel],
             [c.chunk_id for c in overlap_pair],
         )
         # Confirm order-preserving dedupe by chunk_id on reversed duplicates
         reversed_deduped = _dedupe_chunks_by_id(
-            [overlap_pair[1], gb3766, overlap_pair[0], overlap_pair[1]]
+            [overlap_pair[1], overlap_pair[0], overlap_pair[0], overlap_pair[1]]
         )
         self.assertEqual(
             [c.chunk_id for c in reversed_deduped],
@@ -840,7 +842,7 @@ class RealRetrieverAcceptance(unittest.TestCase):
         live_index = _OfflineDualBranchIndex()
         for doc_chunks in doc_groups:
             live_index.upsert(
-                doc_chunks, live_embedder.embed([c.text for c in doc_chunks])
+                doc_chunks, live_embedder.embed([c.embed_text for c in doc_chunks])
             )
         live_retriever = create_retriever(
             index=live_index,
@@ -856,7 +858,7 @@ class RealRetrieverAcceptance(unittest.TestCase):
         self.assertTrue(resp_std.hits[0].citation.middle_json_verified)
 
         resp_overlap = live_retriever.search(
-            "GB 3836.7 爆炸性气体环境用电气设备 充砂型",
+            "砂岩涌水洞段 涨壳式锚杆",
             limit=5,
             dedupe_strategy="merge_overlap",
         )
@@ -898,7 +900,7 @@ class Live230Integration(unittest.TestCase):
         selected_std, selected_tunnel, selected_report = doc_groups
         self.assertEqual(len(overlap_pair), 2)
         self.assertEqual(
-            [len(selected_std), len(selected_tunnel), len(selected_report)], [2, 1, 1]
+            [len(selected_std), len(selected_tunnel), len(selected_report)], [1, 2, 1]
         )
 
         collection = f"rag_r5_test_{uuid.uuid4().hex}"
@@ -928,7 +930,7 @@ class Live230Integration(unittest.TestCase):
             )
             try:
                 for doc_chunks in (selected_std, selected_tunnel, selected_report):
-                    vecs = embedder.embed([c.text for c in doc_chunks])
+                    vecs = embedder.embed([c.embed_text for c in doc_chunks])
                     index.upsert(doc_chunks, vecs)
 
                 # 1. Standard ID hybrid search + middle_json.json provenance verification
@@ -940,7 +942,7 @@ class Live230Integration(unittest.TestCase):
 
                 # 2. Real overlap unit deduplication on 230
                 resp_overlap = retriever.search(
-                    "GB 3836.7 爆炸性气体环境用电气设备 充砂型",
+                    "砂岩涌水洞段 涨壳式锚杆",
                     limit=5,
                     dedupe_strategy="merge_overlap",
                 )

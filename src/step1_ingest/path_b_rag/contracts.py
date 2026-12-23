@@ -1,14 +1,16 @@
 """Offline RAG handoff. Only the pass path can produce indexable chunks."""
 
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal, Protocol
 
 from pydantic import ConfigDict, Field, NonNegativeInt, PositiveInt, model_validator
 
-from src.common.schemas import Digest, Evidence, Formula, Model
+from src.common.schemas import Digest, Document, Evidence, Formula, Model
 
 from ..processing.quality_gate import _verified_snapshot, fingerprint
+from .context import EMBED_VERSION, UnitContext, contexts
 
 
 class Record(Model):
@@ -59,21 +61,91 @@ class Provenance(Record):
     report_digest: Digest
 
 
+def intro(unit: ReleasedUnit) -> bool:
+    return (
+        unit.role == "body"
+        and len(unit.text) < 25
+        and bool(
+            re.fullmatch(
+                r"(?:下列|以下).*(?:适用于本(?:标准|文件)|如下|要求)[:：。]?",
+                unit.text.strip(),
+            )
+        )
+    )
+
+
+def _short(unit: ReleasedUnit) -> bool:
+    return (
+        unit.role in {"term", "clause"}
+        and len(unit.text) < 150
+        and len(unit.section_path) >= 2
+        and unit.section == unit.sources[0].block
+        and bool(re.fullmatch(r"\d+(?:\.\d+)+", unit.number))
+    )
+
+
+def adjacent(
+    left: ReleasedUnit, right: ReleasedUnit, context: UnitContext | None
+) -> bool:
+    if right.order != left.order + 1 and not (
+        right.order > left.order + 1 and context and context.layout_after == left.id
+    ):
+        return False
+    if not left.section_path or not right.section_path:
+        return False
+    if intro(right):
+        return False
+    if left.section_path == right.section_path and left.section == right.section:
+        return True
+    if not _short(right):
+        return False
+    parent, _, index = right.number.rpartition(".")
+    if intro(left):
+        return (
+            left.section_path == right.section_path[:-1]
+            and left.number == parent
+            and index == "1"
+        )
+    if (
+        not _short(left)
+        or left.section_path[:-1] != right.section_path[:-1]
+        or left.role != right.role
+    ):
+        return False
+    prefix, _, previous = left.number.rpartition(".")
+    return parent == prefix and int(previous) + 1 == int(index)
+
+
 class RagChunk(Provenance):
+    contexts: tuple[UnitContext, ...] = ()
+    embed_version: Literal["titles-v1"] = EMBED_VERSION
     decision: Literal["pass"]
     units: tuple[ReleasedUnit, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
     def aligned(self):
+        if self.contexts and len(self.units) != len(self.contexts):
+            raise ValueError("Missing unit context")
         previous = -1
-        for unit in self.units:
+        for i, unit in enumerate(self.units):
+            context = self.contexts[i] if self.contexts else None
+            if context and (
+                context.unit_id != unit.id
+                or len(context.section_titles) != len(unit.section_path)
+                or context.document_blocks != self.contexts[0].document_blocks
+                or context.document_title != self.contexts[0].document_title
+            ):
+                raise ValueError("Misaligned title context")
             if (
                 unit.order <= previous
                 or unit.review_reasons
                 or not unit.text.strip()
-                or unit.section_path != self.units[0].section_path
+                or (unit.section_path and unit.section != unit.section_path[-1])
+                or (i and not adjacent(self.units[i - 1], unit, context))
             ):
-                raise ValueError("Expected ordered released units within one section")
+                raise ValueError(
+                    "Expected ordered released units with verified boundaries"
+                )
             previous = unit.order
             for source in unit.sources:
                 e = source.evidence
@@ -91,6 +163,46 @@ class RagChunk(Provenance):
     @property
     def text(self) -> str:
         return "\n".join(u.text for u in self.units)
+
+    @property
+    def document_title(self) -> str:
+        return self.contexts[0].document_title if self.contexts else ""
+
+    @property
+    def section_titles(self) -> tuple[str, ...]:
+        return tuple(
+            dict.fromkeys(t for ctx in self.contexts for t in ctx.section_titles if t)
+        )
+
+    @property
+    def embed_text(self) -> str:
+        body = self.text
+        headings = (
+            [self.document_title]
+            if self.document_title and self.document_title not in body
+            else []
+        )
+        headings.extend(
+            title
+            for title in self.section_titles
+            if title not in self.document_title and title not in body
+        )
+        return "\n".join([*headings, body])
+
+    @property
+    def low_weight(self) -> bool:
+        return len(self.units) == 1 and intro(self.units[0])
+
+    def export(self) -> dict:
+        return dict(
+            self.model_dump(mode="json"),
+            chunk_id=self.chunk_id,
+            text=self.text,
+            embed_text=self.embed_text,
+            document_title=self.document_title,
+            section_titles=list(self.section_titles),
+            low_weight=self.low_weight,
+        )
 
     @property
     def chunk_id(self) -> str:
@@ -122,21 +234,32 @@ def _load(directory: Path, report: Path, doc_dir: Path | None, required: str):
         "report_digest": fingerprint(saved),
         "decision": required,
     }
-    return meta, rag, {u["id"]: u for u in artifact["units"]}
+    info = {}
+    if required == "pass":
+        structured = Document.model_validate_json(
+            (directory / "structured.json").read_bytes()
+        ).model_dump(mode="json")
+        if fingerprint(structured) != gate["document_digest"]:
+            raise ValueError("Structured document changed")
+        info = contexts(artifact, structured, gate)
+    return meta, rag, {u["id"]: u for u in artifact["units"]}, info
 
 
 def load_chunks(
     directory: Path, report: Path, *, doc_dir: Path | None = None
 ) -> tuple[RagChunk, ...]:
     """One whole M6 unit per baseline chunk. Fail closed before returning anything."""
-    meta, rag, units = _load(directory, report, doc_dir, "pass")
-    return tuple(RagChunk(**meta, units=(units[key],)) for key in rag["released"])
+    meta, rag, units, info = _load(directory, report, doc_dir, "pass")
+    return tuple(
+        RagChunk(**meta, units=(units[key],), contexts=(info[key],))
+        for key in rag["released"]
+    )
 
 
 def load_review(
     directory: Path, report: Path, *, doc_dir: Path | None = None
 ) -> ReviewPacket:
-    meta, rag, units = _load(directory, report, doc_dir, "review")
+    meta, rag, units, _ = _load(directory, report, doc_dir, "review")
     return ReviewPacket(
         **meta,
         reasons=rag["reasons"],

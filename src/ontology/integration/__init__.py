@@ -351,7 +351,15 @@ class Workbench:
         )
         index = CQIndex(self.jobs, ctx)
         hits = [
-            {"text": h.chunk.text, "score": h.score, "evidence": ctx.check_hit(h.chunk)}
+            {
+                "text": h.chunk.text,
+                "embed_text": h.chunk.embed_text,
+                "document_title": h.chunk.document_title,
+                "section_titles": h.chunk.section_titles,
+                "low_weight": h.chunk.low_weight,
+                "score": h.score,
+                "evidence": ctx.check_hit(h.chunk),
+            }
             for h in index.retrieve(query)
         ]
         self.jobs.results(key)

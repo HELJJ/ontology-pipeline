@@ -72,7 +72,7 @@ class CQIndex:
             chunks.extend(packed)
             if index is not None:
                 self._check()
-                vectors = embedder.embed([c.text for c in packed])
+                vectors = embedder.embed([c.embed_text for c in packed])
                 self._check()
                 index.upsert(packed, vectors)
         if not chunks:

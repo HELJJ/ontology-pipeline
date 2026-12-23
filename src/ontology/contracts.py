@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from src.common.schemas import Digest, Evidence, Formula, Model
+from src.step1_ingest.path_b_rag.context import UnitContext
 from src.step1_ingest.processing.quality_gate import fingerprint
 
 Text = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
@@ -88,6 +89,7 @@ class Citation(Record):
 
 
 class Material(Citation):
+    rag_context: UnitContext | None = None
     unit: Unit
     purposes: tuple[Purpose, ...] = Field(min_length=1)
 
@@ -254,6 +256,7 @@ class Context(Record):
                 decision="pass",
                 **m.release.model_dump(exclude={"version"}),
                 units=(m.unit.model_dump(mode="json"),),
+                contexts=(m.rag_context,) if m.rag_context else (),
             )
             for m in self.materials
             if m.release.document_sha256 == document_sha256
@@ -269,10 +272,11 @@ class Context(Record):
             if "rag" in m.purposes and "cq" in m.purposes
         }
         refs = []
-        for unit in chunk.units:
+        for i, unit in enumerate(chunk.units):
             m = allowed.get((chunk.document_sha256, unit.id))
             if (
                 not m
+                or (chunk.contexts[i] if chunk.contexts else None) != m.rag_context
                 or chunk.version != "1.0"
                 or chunk.decision != "pass"
                 or any(

@@ -32,8 +32,8 @@ class RealChunker(unittest.TestCase):
         for doc, expected in zip(
             self.docs,
             [
-                (35, 14, 1, 1451, 2, 3, 44, 18),
-                (114, 84, 2, 1024, 2, 8, 252, 19),
+                (35, 13, 1, 1451, 2, 3, 44, 18),
+                (114, 49, 0, 1024, 2, 8, 252, 19),
                 (7, 5, 0, 365, 0, 1, 8, 0),
             ],
         ):
@@ -75,8 +75,8 @@ class RealChunker(unittest.TestCase):
             self.assertEqual(
                 [c.chunk_id for c in chunks], [c.chunk_id for c in packer.chunk(doc)]
             )
-        self.assertEqual(len(ids), 103)
-        self.assertEqual(len(texts), 103)
+        self.assertEqual(len(ids), 67)
+        self.assertEqual(len(texts), 67)
 
     def test_overlap_and_boundaries(self):
         for doc in self.docs:
@@ -89,9 +89,110 @@ class RealChunker(unittest.TestCase):
                 self.assertEqual(stats.overlap_units, counts.total() - len(doc))
                 for c in chunks:
                     for a, b in zip(c.units, c.units[1:]):
-                        self.assertEqual(a.order + 1, b.order)
-                        self.assertEqual(a.section_path, b.section_path)
-                        self.assertEqual(a.section, b.section)
+                        if a.order + 1 != b.order:
+                            self.assertIn(
+                                (a.order, b.order), {(22, 28), (43, 46), (67, 70)}
+                            )
+                        if a.section_path != b.section_path:
+                            self.assertEqual(
+                                a.section_path
+                                if a.order == 62
+                                else a.section_path[:-1],
+                                b.section_path[:-1],
+                            )
+                            self.assertLess(len(b.text), 150)
+                    for u in c.units:
+                        if u.role == "normative_reference":
+                            self.assertEqual(counts[u.id], 1)
+
+    def test_title_projection_and_hard_budget(self):
+        titles = [
+            "超长隧洞钻爆法快速开挖施工关键技术研究",
+            "矿用炮孔钻机 安全要求",
+            "广西崇左盛天舜兴矿业有限公司 “11·14”较大爆破事故案例",
+        ]
+        for doc, title in zip(self.docs, titles, strict=True):
+            for c in SectionChunker().chunk(doc):
+                self.assertEqual(c.document_title, title)
+                self.assertTrue(c.embed_text.endswith(c.text))
+                self.assertEqual(c.embed_text.count(title), 1)
+                self.assertEqual(c.export()["embed_text"], c.embed_text)
+                for ctx, u in zip(c.contexts, c.units, strict=True):
+                    self.assertEqual(len(ctx.section_titles), len(u.section_path))
+                    self.assertTrue(all(ctx.section_titles))
+        first = self.docs[0][:1]
+        packer = SectionChunker(count_tokens=len, max_tokens=len(first[0].text))
+        with self.assertRaisesRegex(ValueError, "Whole unit exceeds"):
+            packer.chunk(first)
+        with self.assertRaisesRegex(ValueError, "Exceeded token"):
+            packer.audit(first, first)
+        pair = self.docs[1][:2]
+        merged = SectionChunker().chunk(pair)[0]
+        budget = len(merged.embed_text) - 1
+        self.assertGreaterEqual(budget, len(merged.text))
+        self.assertEqual(
+            SectionChunker(count_tokens=len, max_tokens=budget).chunk(pair), pair
+        )
+
+    def test_layout_bridge_requires_positive_evidence(self):
+        from src.step1_ingest.path_b_rag.context import contexts
+
+        tunnel = self.docs[0]
+        key = tunnel[0].document_sha256
+        base = ROOT / "v2"
+        artifact = json.loads((base / "m6" / key / "semantic_units.json").read_bytes())
+        structured = json.loads((base / "m6" / key / "structured.json").read_bytes())
+        gate = json.loads((base / "m7" / key / "quality_report.json").read_bytes())[
+            "gate"
+        ]
+        by_order = {c.units[0].order: c for c in tunnel}
+
+        def bridge():
+            return contexts(artifact, structured, gate)[
+                by_order[28].units[0].id
+            ].layout_after
+
+        self.assertEqual(bridge(), by_order[22].units[0].id)
+        for mutation in (
+            {"role": "neighbor"},
+            {"role": "navigation"},
+            {"status": "review"},
+            {"text": "下转第84页"},
+            {"review_reasons": ["risk"]},
+        ):
+            original = artifact["units"][25]
+            artifact["units"][25] = dict(original, **mutation)
+            self.assertIsNone(bridge())
+            artifact["units"][25] = original
+        gate["groups"].append({"risk": "medium", "anchor": ["/pages/1/blocks/0"]})
+        self.assertIsNone(bridge())
+        for pair in [(62, 73), (14, 16)]:
+            self.assertEqual(
+                len(SectionChunker().chunk([by_order[n] for n in pair])), 2
+            )
+
+    def test_sibling_mapping_intro_and_lists(self):
+        std = self.docs[1]
+        by_order = {c.units[0].order: c for c in std}
+        chunks = SectionChunker().chunk(std)
+        group = next(c for c in chunks if c.units[0].order == 80)
+        self.assertEqual(
+            [u.number for u in group.units], [f"5.1.{n}" for n in range(1, 9)]
+        )
+        self.assertEqual(group.embed_text.count("5.1.1"), 1)
+        self.assertIn("5.1 一般安全要求", group.embed_text)
+        self.assertTrue(by_order[62].low_weight)
+        self.assertFalse(by_order[170].low_weight)
+        terms = next(c for c in chunks if c.units[0].order == 62)
+        self.assertFalse(terms.low_weight)
+        self.assertEqual(
+            [u.number for u in terms.units[1:]], [f"3.{i}" for i in range(1, 10)]
+        )
+        self.assertEqual(
+            SectionChunker(60, 0).chunk([by_order[62], by_order[63]])[0], by_order[62]
+        )
+        self.assertIn(by_order[177], chunks)
+        self.assertIn(by_order[88], chunks)
 
     def test_reject_bad_input_and_output(self):
         doc, other, _ = self.docs
