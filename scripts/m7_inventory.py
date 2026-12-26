@@ -1,5 +1,6 @@
+import csv
+import json
 from pathlib import Path
-import csv, json, collections
 
 rows = list(csv.DictReader(open("data/m7-batch1/逐篇门禁.csv", encoding="utf-8-sig")))
 
