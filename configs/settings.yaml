@@ -1,11 +1,16 @@
 # Ontology Pipeline 核心配置文件（占位模板，请勿提交真实密钥）
 
+cleaner:
+  mode: legacy  # legacy | v2，M5 命令行 --cleaner-mode 优先
+
 parser:
   backend: "mineru"  # 可选: mineru | docling
   mineru_url: "${PARSER_MINERU_URL}"
   docling_url: "${PARSER_DOCLING_URL}"
   api_key: "${PARSER_API_KEY}"
-  timeout_seconds: 120
+  timeout_seconds: 300
+  max_concurrency: 1
+  get_retries: 2
 
 llm:
   base_url: "${LLM_BASE_URL}"

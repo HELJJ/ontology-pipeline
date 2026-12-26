@@ -1,0 +1,55 @@
+{
+  "build_id": "7fb2227569e4b3b8d3ef20a1f5bd0b10611681f488d3778a94bc3b23b15493ed",
+  "completed": [
+    "cq"
+  ],
+  "revision": {
+    "document_sha256": "7b181bb83664b2ca2617b1965267092e725b087881022718d5fa90f881370ec9",
+    "result_sha256": "09b08fc64d975819bef02909a12d6833620cb0a876276433fad33d19243c654c",
+    "version": 2
+  },
+  "materials": 7,
+  "terms_released": 0,
+  "cq_diagnostics": {
+    "cq-01c383801c1e9581f8e43edfa8324d8f6dc0c34bf99967f51d1048756e87171f": {
+      "status": "unverified",
+      "reason": "no_graph",
+      "matching_units": [
+        "24a203885f834442cf93c1bf51e8dd2972b24d9b70a78b2c4ef812bdcb899729"
+      ],
+      "source_count": 2
+    }
+  },
+  "source_pages": [
+    1,
+    2
+  ],
+  "structure": "unverified_missing_tbox_abox",
+  "constraints": "unverified_missing_tbox_abox",
+  "axiom_evidence": "unverified_missing_axioms",
+  "graph_queries_executed": 0,
+  "graph_queries_answered": 0,
+  "acceptance": "partial",
+  "rechecked_baseline": "0b353c9",
+  "released_units_by_purpose": {"terms": 0, "rag": 7, "cq": 7},
+  "committed_item_counts": {"terms": null, "cq": 1, "tbox": null, "abox": null},
+  "assertions_checked": {"tbox": 0, "abox": 0},
+  "pending_checks": {
+    "structure": {
+      "checks": ["class_and_property_declarations", "term_class_mapping", "cq_coverage", "subclass_cycles", "instance_types"],
+      "requires": ["released_terms", "same_build_terms_cq_tbox_abox"]
+    },
+    "constraints": {
+      "checks": ["domain", "object_range", "datatype_range", "inherited_min_max_cardinality"],
+      "requires": ["same_build_tbox_abox"]
+    },
+    "axiom_evidence": {
+      "checks": ["axiom_citations_and_purposes", "coverage_citation_union", "abox_label_and_literal_grounding"],
+      "requires": ["same_build_terms_cq_tbox_abox", "matching_release_ledger"]
+    },
+    "cq_graph_queries": {
+      "checks": ["explicit_abox_matches_by_cq"],
+      "requires": ["validated_same_build_graph", "confirmed_cq_query_plan"]
+    }
+  }
+}

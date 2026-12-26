@@ -1,0 +1,81 @@
+"""R5 unified entry point for hybrid retrieval and evidence-preserving provenance.
+
+Re-exports all four R5 submodules:
+- R5.1 Query Preprocessor & Filter Builder (`retrieval.query`)
+- R5.2 Dual-Branch Recall & RRF Fusion (`retrieval.fusion`)
+- R5.3 Provenance & Citation Assembler (`retrieval.provenance`)
+- R5.4 Release Guard & Retrieval API (`retrieval.guard`)
+"""
+
+from .contracts import Hit, Retriever
+from .retrieval import (
+    DEFAULT_230_LOCAL_MODEL_ID,
+    DEFAULT_230_REVISION,
+    BranchName,
+    Citation,
+    DedupeStrategy,
+    FusedCandidate,
+    FusionConfig,
+    FusionTrace,
+    HybridRetriever,
+    MiddleJsonArchiveCache,
+    OverlapInfo,
+    QueryFeatures,
+    ReleaseGuard,
+    RetrievalFilter,
+    RetrievalHit,
+    RetrievalQuery,
+    RetrievalResponse,
+    SearchMode,
+    SourceCitation,
+    UnitCitation,
+    assemble_citation,
+    build_filter,
+    create_retriever,
+    deduplicate_overlaps,
+    encode_query,
+    extract_query_features,
+    fuse_rrf,
+    normalize_query_text,
+    preprocess_query,
+    recall_and_fuse,
+    recall_branches,
+    verify_release_and_provenance,
+)
+
+__all__ = [
+    "DEFAULT_230_LOCAL_MODEL_ID",
+    "DEFAULT_230_REVISION",
+    "BranchName",
+    "Citation",
+    "DedupeStrategy",
+    "FusedCandidate",
+    "FusionConfig",
+    "FusionTrace",
+    "Hit",
+    "HybridRetriever",
+    "MiddleJsonArchiveCache",
+    "OverlapInfo",
+    "QueryFeatures",
+    "ReleaseGuard",
+    "RetrievalFilter",
+    "RetrievalHit",
+    "RetrievalQuery",
+    "RetrievalResponse",
+    "Retriever",
+    "SearchMode",
+    "SourceCitation",
+    "UnitCitation",
+    "assemble_citation",
+    "build_filter",
+    "create_retriever",
+    "deduplicate_overlaps",
+    "encode_query",
+    "extract_query_features",
+    "fuse_rrf",
+    "normalize_query_text",
+    "preprocess_query",
+    "recall_and_fuse",
+    "recall_branches",
+    "verify_release_and_provenance",
+]

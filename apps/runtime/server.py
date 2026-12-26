@@ -1,0 +1,81 @@
+from pathlib import Path
+import os, sys, threading, time, traceback, msvcrt
+
+root = Path(__file__).resolve().parent
+sys.stdout = sys.stderr = open(root / "service.log", "a", encoding="utf-8", buffering=1)
+print(
+    time.strftime("%Y-%m-%d %H:%M:%S"),
+    "Starting workbench",
+    os.getpid(),
+    "parent",
+    os.getppid(),
+)
+app = root / "wb-upload"
+port = int(os.getenv("WB_API_PORT", "8546"))
+lock = open(root / "server.lock", "a+b")
+msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+os.chdir(app)
+tmp = root / "temp"
+tmp.mkdir(exist_ok=True)
+for key, folder in [("WB_TRIALS", "trials"), ("WB_BENCH", "bench")]:
+    os.environ.pop(key, None)
+    if (app / folder).is_dir():
+        os.environ[key] = str(app / folder)
+os.environ.update(
+    WB_HOME=str(app / "storage"),
+    WB_DB=str(app / "demo.sqlite"),
+    WB_API_PORT=str(port),
+    TEMP=str(tmp),
+    TMP=str(tmp),
+)
+try:
+    # -I -S excludes user/global packages. Load the release's dependencies.
+    import site
+
+    site.addsitedir(str(app / "env/Lib/site-packages"))
+    sys.path.insert(0, str(app / "apps/workbench-api"))
+    from main import app as api
+    from fastapi.staticfiles import StaticFiles
+    from fastapi.responses import FileResponse
+    import uvicorn
+
+    dist = app / "apps/workbench-web/dist"
+
+    @api.get("/library", include_in_schema=False)
+    @api.get("/library/{rest:path}", include_in_schema=False)
+    @api.get("/tasks", include_in_schema=False)
+    @api.get("/review/{id}", include_in_schema=False)
+    @api.get("/review", include_in_schema=False)
+    @api.get("/rag", include_in_schema=False)
+    @api.get("/ontology", include_in_schema=False)
+    def shell():
+        return FileResponse(dist / "index.html")
+
+    api.mount("/", StaticFiles(directory=dist, html=True))
+    server = uvicorn.Server(uvicorn.Config(api, host="127.0.0.1", port=port))
+    pid = str(os.getpid())
+    pidfile = root / "service.pid"
+    pidfile.write_text(pid)
+    stop = root / "stop.request"
+    stop.unlink(missing_ok=True)
+
+    def monitor():
+        while True:
+            time.sleep(0.25)
+            try:
+                if stop.exists() and stop.read_text() == pid:
+                    print(time.strftime("%Y-%m-%d %H:%M:%S"), "Stop requested", pid)
+                    server.should_exit = True
+                    return
+            except OSError:
+                continue
+
+    threading.Thread(target=monitor, daemon=True).start()
+    try:
+        server.run()
+    finally:
+        print(time.strftime("%Y-%m-%d %H:%M:%S"), "Server exited", pid)
+        pidfile.unlink(missing_ok=True)
+except BaseException:
+    traceback.print_exc()
+    raise

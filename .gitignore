@@ -34,3 +34,8 @@ build/
 dist/
 *.egg-info/
 *.log
+
+node_modules/
+
+# Isolated U7 runtime, business PDFs and browser evidence
+/.u7/
