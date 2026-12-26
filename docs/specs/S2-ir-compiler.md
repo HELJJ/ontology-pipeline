@@ -1,6 +1,6 @@
-# S2 详细规格：本体中间数据模型、仓储与编译器（v1.0 草案）
+# S2 详细规格：本体中间数据模型、仓储与编译器（v1.0 已定）
 
-> **文档状态**：详细规格草案（含已确认决策与待确认设计项）
+> **文档状态**：详细规格已定稿（v1.0，核心设计决策全部确认）
 > **文档路径**：`docs/specs/S2-ir-compiler.md`
 > **上位基线**：`docs/ontology-builder-architecture.md`（v2.0 基线）
 > **对照基线分支（只读核查）**：
@@ -18,17 +18,17 @@ S2 是本体构建模块（`O1–O10`）的基础数据与编译底座，负责�
 
 ### 1.1 决策状态总览
 
-下表严格区分**用户已确认决定**与**讨论建议（待逐条确认）**，工程实施前须先关闭全部【待确认】项：
+以下 S2 核心设计决策均已由用户确认定稿，作为工程实施的刚性基线：
 
 | 编号 | 设计项 | 状态 | 规格约定 |
 | --- | --- | --- | --- |
-| D-S2-01 | 中间数据存储形态 | **【已确认】** | v1 使用 **JSONL 文件**持久化中间数据，所有读写统一封装在仓储接口层（Repository Protocol）内，便于后续平滑切换为数据库。 |
-| D-S2-02 | 人工审核记录隔离 | **【已确认】** | 人工审核记录**独立存储**（与流水线生成的中间产物分离），流水线重跑严禁覆盖或清空历史审核记录。 |
-| D-S2-03 | 骨架与概念审核交互 | **【已确认】** | v1 **不做审核界面**；骨架与概念导出为表格（CSV / XLSX）供人工审核修改，改完后校验并写回 YAML 配置及独立审核记录。 |
-| D-S2-04 | 四层中间数据模型 | **【待确认】** | 采用 `Evidence → Statement → Concept → OntologyElement` 四层模型；**要求类陈述单独建模**（对象、参数、比较符、数值、单位、条件、强弱词、例外、证据 ID）。 |
-| D-S2-05 | Schema 定义与校验工具 | **【待确认】** | 使用 **Pydantic v2** 定义并严格校验全部结构，v1 **不引入 LinkML**。 |
-| D-S2-06 | 证据与标识硬约束 | **【待确认】** | **没有证据不入库**（写入门禁强制校验）；所有 ID **由程序确定性生成**，禁止采用 LLM 自造 ID。 |
-| D-S2-07 | 编译准入与目标格式 | **【待确认】** | **只编译审核通过的元素**；v1 **只编译 TTL（`ontology.ttl`）**，SHACL（`shapes.ttl`）留到 O7，OWL / JSON-LD 正式发布包留到 O10。 |
+| D-S2-01 | 中间数据存储形态 | **【已定】** | v1 使用 **JSONL 文件**持久化中间数据，所有读写统一封装在仓储接口层（Repository Protocol）内，便于后续平滑切换为数据库。 |
+| D-S2-02 | 人工审核记录隔离 | **【已定】** | 人工审核记录**独立存储**（与流水线生成的中间产物分离），流水线重跑严禁覆盖或清空历史审核记录。 |
+| D-S2-03 | 骨架与概念审核交互 | **【已定】** | v1 **不做审核界面**；骨架与概念默认导出 **`.xlsx`**（引入 `openpyxl` 依赖）同时支持 **`.csv`** 供人工审核修改，改完后校验并写回 YAML 配置及独立审核记录。 |
+| D-S2-04 | 四层中间数据模型 | **【已定】** | 采用 `Evidence → Statement → Concept → OntologyElement` 四层模型；**要求类陈述单独建模**（对象、参数、比较符、数值、单位、条件、强弱词、例外、证据 ID，并将**检验方法**与**检验频率**作为可选字段单独列出）。 |
+| D-S2-05 | Schema 定义与校验工具 | **【已定】** | 只使用 **Pydantic v2** 定义并严格校验全部结构，v1 **不引入 LinkML**。 |
+| D-S2-06 | 证据与标识硬约束 | **【已定】** | **没有证据不入库**（写入门禁强制校验）；所有 ID **由程序确定性生成并取 16 位 SHA-256 十六进制哈希**，禁止采用 LLM 自造 ID；IRI 固定采用 `urn:ontology:<project_slug>:<id>`。 |
+| D-S2-07 | 编译准入与目标格式 | **【已定】** | 正式编译**只含审核通过的元素**，调试时可手动开启草稿预览模式（独立输出目录）；v1 **只编译 TTL（`ontology.ttl`）**，TTL **只挂证据引用**，页码与坐标留在证据文件（`ir/evidence.jsonl`）；SHACL（`shapes.ttl`）留到 O7，OWL / JSON-LD 正式发布包留到 O10。 |
 
 ---
 
@@ -87,7 +87,7 @@ src/ontology/support/
 
 ---
 
-## 三、四层中间数据模型规范（Pydantic v2）【待确认】
+## 三、四层中间数据模型规范（Pydantic v2）【已定】
 
 ### 3.1 分层架构与依赖原则
 
@@ -106,30 +106,31 @@ src/ontology/support/
     ▼
 [L4] OntologyElement（本体元素层）   ← 含架构 10 必填字段，作为编译唯一语义源
     │
-    ╠═══ [旁路独立存储] ReviewRecord（审核记录层）【已确认】 ← 重跑不覆盖；决定元素是否允许编译
+    ╠═══ [旁路独立存储] ReviewRecord（审核记录层）【已定】 ← 重跑不覆盖；决定元素是否允许编译
     ▼
-[Compiler] S2 TTL 编译器（v1 仅输出 ontology.ttl）【待确认】
+[Compiler] S2 TTL 编译器（v1 仅输出 ontology.ttl，TTL 仅挂证据引用）【已定】
 ```
 
-### 3.2 全局公共约束【待确认】
+### 3.2 全局公共约束【已定】
 
-1. **Schema 引擎**：全部数据模型继承 `IRRecord(BaseModel)`，配置 `ConfigDict(frozen=True, strict=True, extra="forbid", allow_inf_nan=False)`（沿用 `src/ontology/contracts.py` 与 `src/common/schemas.py`）。v1 **不引入 LinkML**，JSON Schema 直接通过 Pydantic `model_json_schema()` 导出。
+1. **Schema 引擎**：全部数据模型继承 `IRRecord(BaseModel)`，配置 `ConfigDict(frozen=True, strict=True, extra="forbid", allow_inf_nan=False)`（沿用 `src/ontology/contracts.py` 与 `src/common/schemas.py`）。v1 **只使用 Pydantic v2，不引入 LinkML**，JSON Schema 直接通过 Pydantic `model_json_schema()` 导出。
 2. **无证据不入库（硬门禁）**：
    - `Statement`、`Concept`、`OntologyElement`、`UnclassifiedItem` 的 `evidence_ids` 均声明 `min_length=1`；
    - 仓储写入方法（`put_*` / `append_*`）在落盘前必须校验每条 `evidence_id` 在 `EvidenceStore` 中真实存在，缺失则直接抛出 `EvidenceIntegrityError` 并中止写入。
-3. **ID 由程序确定性生成**：
+3. **ID 由程序确定性生成（16 位哈希）与 IRI 规范**：
    - 严禁接受 LLM 返回的任意 ID 作为持久化主键；LLM 输出仅可引用输入槽位序号（沿用 `pearlside/src/evidence_pipeline/model.py` 与 `tbox/compiler.py` 的索引校验做法）；
-   - 所有主键统一使用 `fingerprint()`（SHA-256 规范化 JSON 摘要，取前 16 位十六进制或完整 64 位，见下文待确认点）拼接固定类型前缀生成，确保相同输入重跑产出完全一致的 ID，从而保证独立审核记录稳定挂载：
+   - 所有主键统一使用 `fingerprint(...)[:16]`（SHA-256 规范化 JSON 摘要前 **16 位小写十六进制**）拼接固定类型前缀生成，确保相同输入重跑产出完全一致的 ID、同时兼顾表格人工审阅可读性，从而保证独立审核记录稳定挂载；
+   - 项目内统一 IRI 规则固定为 **`urn:ontology:<project_slug>:<id>`**（例如 `urn:ontology:<项目>:el-cls-<16hex>`、`urn:ontology:<项目>:ev-<16hex>`）：
 
-| 对象类型 | 建议 ID 前缀 | 确定性指纹输入键（规范化后） |
+| 对象类型 | 固定 ID 格式（16 位哈希） | 确定性指纹输入键（规范化后） |
 | --- | --- | --- |
-| `Evidence` | `ev-` | `(document_sha256, result_sha256, parser, locator_key, span_start, span_end, quote_sha256)` |
-| `GeneralStatement` | `stmt-` | `(statement_kind, subject_norm, predicate_norm, object_norm, sorted(evidence_ids))` |
-| `RequirementStatement` | `req-` | `(subject_norm, parameter_norm, comparator, value_norm, unit_norm, modality, conditions_norm, exceptions_norm, sorted(evidence_ids))` |
-| `Concept` | `con-` | `(concept_kind, canonical_label_norm, skeleton_class_id or "unclassified")` |
-| `UnclassifiedItem` | `unc-` | `(candidate_kind, surface_label_norm, sorted(statement_ids))` |
-| `OntologyElement` | `el-cls-` / `el-op-` / `el-dp-` / `el-ax-` | `(element_type, canonical_key, skeleton_version)` |
-| `ReviewRecord` | `rev-` | `(target_type, target_id, reviewed_at_iso, reviewer, sequence_no)` |
+| `Evidence` | `ev-<16hex>` | `(document_sha256, result_sha256, parser, locator_key, span_start, span_end, quote_sha256)` |
+| `GeneralStatement` | `stmt-<16hex>` | `(statement_kind, subject_norm, predicate_norm, object_norm, sorted(evidence_ids))` |
+| `RequirementStatement` | `req-<16hex>` | `(subject_norm, parameter_norm, action_norm, comparator, value_norm, unit_norm, modality, conditions_norm, exceptions_norm, inspection_method_norm, inspection_frequency_norm, sorted(evidence_ids))` |
+| `Concept` | `con-<16hex>` | `(concept_kind, canonical_label_norm, skeleton_anchor_id)` |
+| `UnclassifiedItem` | `unc-<16hex>` | `(candidate_kind, surface_label_norm, sorted(statement_ids))` |
+| `OntologyElement` | `el-cls-<16hex>` / `el-op-<16hex>` / `el-dp-<16hex>` / `el-ax-<16hex>` | `(element_type, canonical_key, skeleton_version)` |
+| `ReviewRecord` | `rev-<16hex>` | `(target_type, target_id, reviewed_at_iso, reviewer, sequence_no)` |
 
 4. **与上位架构 10 个必填基础字段对齐**：上位架构 `docs/ontology-builder-architecture.md` 3.4 节定义的 10 个核心基础字段全部在 `OntologyElement`（L4）完整落地，并在 `Concept`（L3）预先承接核心追溯字段：
 
@@ -176,7 +177,7 @@ src/ontology/support/
 
 ---
 
-### 3.4 L2：Statement（陈述层）【待确认】
+### 3.4 L2：Statement（陈述层）【已定】
 
 陈述层承接 `O1-Deep` 抽取结果，采用判别联合 `Statement = GeneralStatement | RequirementStatement`（按 `statement_type` 判别）。
 
@@ -200,18 +201,18 @@ src/ontology/support/
 | `review_reasons` | `tuple[str, ...]` | 否 | 若 `needs_review`，记录原因（如 `number_not_in_quote`、`ambiguous_table_header`） |
 | `derivation` | `Derivation` | 是 | 模块、规则版本、模型与 Prompt 版本 |
 
-#### 3.4.2 要求类陈述（`RequirementStatement` — 单独建模）【待确认】
+#### 3.4.2 要求类陈述（`RequirementStatement` — 单独建模）【已定】
 
-针对标准规范的**正文要求条款**与**参数/检验表**单独建模，避免 `pearlside` 试跑中出现的“多指标打包成一段自由文本、丢失强弱词/比较符/例外条件”问题：
+针对标准规范的**正文要求条款**与**参数/检验表**单独建模，避免 `pearlside` 试跑中出现的“多指标打包成一段自由文本、丢失强弱词/比较符/例外条件”问题；同时将工程检验表高频出现的**检验方法**与**检验频率**作为独立可选字段显式列出：
 
 | 字段名 | 对应业务要素 | 类型 | 必填 | 约束与语义说明 |
 | --- | --- | --- | --- | --- |
-| `id` | 唯一标识 | `str` | 是 | `req-<hash>`，程序生成 |
+| `id` | 唯一标识 | `str` | 是 | `req-<16hex>`，程序生成 |
 | `statement_type` | 判别字段 | `Literal["requirement"]` | 是 | 固定值 |
 | `rule_id` | 来源规则 | `str` | 是 | 命中的 O2 抽取规则 ID（正文要求条款规则或参数/检验表规则） |
 | `subject` | **对象** | `NonEmptyStr` | 是 | 规范约束施加的适用对象（构件、材料、设备、工序或部位等） |
 | `parameter` | **参数** | `str \| None` | 否 | 被约束的物理量、指标、检验项目或行为特征；纯行为要求（无量化参数）可为 `None` 并填写 `action_requirement` |
-| `action_requirement` | 行为要求（补充） | `str \| None` | 否 | 非数值型条款的行为/配置/检测方法要求；校验约束：`parameter` 与 `action_requirement` 至少一项非空 |
+| `action_requirement` | 行为要求（补充） | `str \| None` | 否 | 非数值型条款的行为/配置要求；校验约束：`parameter` 与 `action_requirement` 至少一项非空 |
 | `comparator` | **比较符** | `Literal["==", "!=", ">", ">=", "<", "<=", "range_closed", "range_open", "tolerance", "enum_in", "boolean", "none"]` | 是 | 标准化比较符；无数值比较的纯行为要求填 `"none"` |
 | `value` | **数值** | `RequirementValue \| None` | 否 | 结构化量值对象（支持单值 `scalar`、区间 `min_value`/`max_value`、允许偏差 `nominal`+`plus_tol`/`minus_tol`、枚举值 `enum_values` 以及 `raw_text` 原文数值串）；当 `comparator != "none"` 时必填 |
 | `unit` | **单位** | `str \| None` | 否 | 归一化标准单位符号（如 SI / 工程通用符号） |
@@ -220,6 +221,8 @@ src/ontology/support/
 | `modality` | **强弱词（分级）** | `Literal["mandatory", "prohibited", "required", "forbidden", "recommended", "discouraged", "optional", "unspecified"]` | 是 | 标准化约束强度等级，对应工程规范用词（必须/严禁/应/不应/宜/不宜/可/未明示） |
 | `modality_raw` | 强弱词原文 | `str \| None` | 否 | 原文逐字出现的强弱词，用于核对零篡改 |
 | `exceptions` | **例外** | `tuple[ExceptionClause, ...]` | 否 | 明确排外/豁免情形列表（每条含 `expression`、`raw_text`、`ref_clause`） |
+| `inspection_method` | **检验方法（可选）** | `str \| None` | 否 | 单独列出的检验/检测方法、仪器手段或试验规程引用；条款或检验表未给出时为 `None` |
+| `inspection_frequency` | **检验频率（可选）** | `str \| None` | 否 | 单独列出的抽检频次、检验批次或检查周期；条款或检验表未给出时为 `None` |
 | `evidence_ids` | **证据 ID** | `tuple[str, ...]` | 是 | `min_length=1`，指向 L1 `Evidence`（表行要求须同时保留表头与附着表注上下文） |
 | `extraction_status` | 抽取核验态 | `Literal["verified", "needs_review"]` | 是 | 程序核验：凡 `value.raw_text` 中的数字或 `modality_raw` 未在绑定 `Evidence.quote` 中出现，强制标为 `needs_review` |
 | `review_reasons` | 复核原因 | `tuple[str, ...]` | 否 | 机审告警编码列表 |
@@ -331,8 +334,11 @@ src/ontology/support/
     imports/                      # 人工回传的已审表格归档（保留原始文件用于审计）
   compiled/
     <build_or_release_id>/
-      ontology.ttl                # v1 主编译输出（仅含审核通过元素）
+      ontology.ttl                # v1 正式编译输出（仅含审核通过元素，TTL 仅挂证据引用）
       compile_manifest.json       # 编译输入摘要、元素计数、过滤统计、TTL SHA-256 与往返校验结果
+    preview/
+      <preview_run_id>/
+        ontology.preview.ttl      # 【仅调试】手动开启 --include-draft-preview 时的草稿预览输出，严禁进正式发布
 ```
 
 ### 4.2 JSONL 读写工程规范
@@ -391,9 +397,9 @@ class OntologyIRRepository(Protocol):
 
 ---
 
-## 五、表格审核导出与回写接口【已确认】
+## 五、表格审核导出与回写接口【已定】
 
-v1 **不做前端审核界面**，由 S2 `tabular_review.py` 提供统一的表格（默认 `.xlsx` 多 Sheet，同时支持 UTF-8-SIG `.csv` 以便纯文本/Git 工具核查）导出与回写能力，服务于 **O2 顶层骨架确认** 与 **O4/O5/O6 概念及待归类审核**：
+v1 **不做前端审核界面**，由 S2 `tabular_review.py` 提供统一的表格导出与回写能力：**默认导出 `.xlsx`（引入轻量 `openpyxl` 依赖，支持多 Sheet、冻结只读列与枚举下拉校验），同时支持 UTF-8-SIG `.csv`**（便于纯文本/Git 核查与脚本处理），服务于 **O2 顶层骨架确认** 与 **O4/O5/O6 概念及待归类审核**：
 
 ### 5.1 表格导出规范
 
@@ -417,14 +423,14 @@ v1 **不做前端审核界面**，由 S2 `tabular_review.py` 提供统一的表�
 
 ---
 
-## 六、编译器规范（v1 仅编译 TTL）【待确认】
+## 六、编译器规范（v1 仅编译 TTL）【已定】
 
-### 6.1 编译范围与前置门禁
+### 6.1 编译范围、正式门禁与调试预览模式
 
-v1 编译器目标收敛为单一标准格式 **`ontology.ttl`（RDF/Turtle）**。以下三条门禁全部通过方可生成编译产物：
+v1 编译器目标收敛为单一标准格式 **`ontology.ttl`（RDF/Turtle）**。正式编译必须全部通过以下三条门禁：
 
-1. **审核门禁（只编译审核通过的元素）**：
-   - 编译器仅从 `OntologyIRRepository.iter_elements(only_approved=True)` 拉取元素；
+1. **审核门禁（正式编译只含审核通过的元素）**：
+   - 正式编译仅从 `OntologyIRRepository.iter_elements(only_approved=True)` 拉取元素；
    - 仅 `review_status in {"approved", "edited", "frozen"}` 的元素进入编译图；`draft`、`pending_review`、`rejected`、`stale_review` 元素一律排除，并在 `compile_manifest.json` 中记录排除清单与数量；
    - 若审核通过的元素引用了**未审核通过的父节点、定义域或值域**（悬空依赖），编译器**报错阻断**（`DanglingUnapprovedDependencyError`），绝不静默生成残缺图。
 2. **证据门禁**：
@@ -434,24 +440,29 @@ v1 编译器目标收敛为单一标准格式 **`ontology.ttl`（RDF/Turtle）**
    - 数据属性值域严格限定于 7 种已支持的 XSD 类型（`xsd:string` / `xsd:integer` / `xsd:decimal` / `xsd:boolean` / `xsd:date` / `xsd:dateTime` / `xsd:anyURI`）；
    - 基数限制非负且 `min <= max`。
 
+**调试草稿预览模式（`--include-draft-preview`）【已定】**：
+- 仅供开发与建模调试阶段手动显式开启，默认关闭；
+- 开启后允许将 `draft` / `pending_review` 元素纳入预览图（仍强制执行“无证据不入库”与无环/XSD 结构校验，`rejected` 元素仍不导出）；
+- 产物固定写入独立目录 `compiled/preview/<preview_run_id>/ontology.preview.ttl`，本体头强制写入 `ont:isDraftPreview "true"^^xsd:boolean`，**严禁写入正式编译目录或参与 O10 发布**。
+
 ### 6.2 底层序列化引擎与 IR → TTL 映射
 
 沿用现有仓库已固定依赖 **`pyoxigraph==0.5.14`**（参考 `src/ontology/export/graph.py` 与 `pyproject.toml`），不引入额外重型依赖。
 
-1. **命名空间与 IRI 约定**：
+1. **命名空间与 IRI 约定【已定】**：
    - 标准前缀：`rdf:`、`rdfs:`、`owl:`、`xsd:`、`skos:`；
-   - 项目命名空间：`ont:`（默认受控 URN 前缀 `urn:ontology:<project_slug>:`，支持在配置中替换为项目正式 HTTP(S) IRI，避免硬编码旧 v1 的 `urn:o4:` / `urn:o7:`）；
-   - 元素 IRI 由程序确定性 ID 映射：`ont:<element.id>`（确保中文标签修订不破坏 IRI 稳定性）。
+   - 项目命名空间：`ont:` 固定映射到 **`urn:ontology:<project_slug>:`**（避免硬编码旧 v1 的 `urn:o4:` / `urn:o7:`）；
+   - 元素 IRI 固定由程序确定性 ID 映射：**`urn:ontology:<project_slug>:<id>`**（即 `ont:<element.id>`，如 `urn:ontology:<项目>:el-cls-<16hex>`），确保中文标签修订不破坏 IRI 稳定性。
 2. **核心三元组映射表**：
 
 | S2 IR 对象 / 字段 | 编译生成的 RDF/Turtle 三元组 |
 | --- | --- |
-| 本体头元数据 | `<ont:ontology/<project_digest>> rdf:type owl:Ontology ; owl:versionInfo "<version>" ; ont:skeletonDigest "<digest>" ; ont:rulesDigest "<digest>" .` |
+| 本体头元数据 | `<urn:ontology:<project_slug>:ontology-<16hex>> rdf:type owl:Ontology ; owl:versionInfo "<version>" ; ont:skeletonDigest "<digest>" ; ont:rulesDigest "<digest>" .` |
 | `ClassElement` | `<iri> rdf:type owl:Class ; rdfs:label "<label>"@zh ; skos:definition "<definition>"@zh ; skos:altLabel "<alias>"@zh ; rdfs:subClassOf <parent_iri> ; owl:disjointWith <other_iri> .` |
 | `ObjectPropertyElement` | `<iri> rdf:type owl:ObjectProperty ; rdfs:label "<label>"@zh ; skos:definition "<definition>"@zh ; rdfs:domain <dom_iri> ; rdfs:range <rng_iri> ; owl:inverseOf <inv_iri> .`（特征按需附加 `owl:SymmetricProperty` / `owl:TransitiveProperty` / `owl:FunctionalProperty`） |
 | `DatatypePropertyElement` | `<iri> rdf:type owl:DatatypeProperty ; rdfs:label "<label>"@zh ; skos:definition "<definition>"@zh ; rdfs:domain <dom_iri> ; rdfs:range <xsd:...> .` |
 | `AxiomElement`（基数约束） | 沿用 `export/graph.py` 模式生成确定性 `owl:Restriction` 节点与 `owl:onProperty` / `owl:minCardinality` / `owl:maxCardinality`（`xsd:nonNegativeInteger`） |
-| 证据溯源绑定 | 每个已编译元素附带 `ont:hasEvidence <ont:evidence/<evidence_id>>`（`ont:hasEvidence` 声明为 `owl:AnnotationProperty`）；对应证据节点记录 `document_sha256`、`unit_id`、`section_path` 与原文定位摘要（详细 `bbox`/`span` 同步索引于 `ir/evidence.jsonl` 或发布期 `evidence_index.json`，保持 TTL 简洁可读）。 |
+| 证据溯源绑定【已定】 | **TTL 只挂证据引用**：每个已编译元素附带 `ont:hasEvidence <urn:ontology:<project_slug>:ev-<16hex>>`（`ont:hasEvidence` 声明为 `owl:AnnotationProperty`）；**不在 TTL 中内嵌页码、`bbox` 坐标、`span` 或原文大 JSON**，全部页码与版面坐标统一留在证据文件 `ir/evidence.jsonl` 中按 `evidence_id` 回查，保持 TTL 简洁可读。 |
 
 3. **确定性与防损坏保障**（沿用 `src/ontology/export/__init__.py`）：
    - 三元组按字典序确定性排序后序列化，保证相同输入字节级（或图同构级）可复现；
@@ -473,22 +484,22 @@ v1 编译器目标收敛为单一标准格式 **`ontology.ttl`（RDF/Turtle）**
 | 验收项 | 真实语料执行方式 | 通过判据 |
 | --- | --- | --- |
 | **V-S2-01 证据落地与无证据拦截** | 从真实解析结果（同时包含 MinerU PDF 与 Docling DOCX 两类真实文档）导入 `Evidence`，并尝试写入一条缺失或伪造 `evidence_id` 的 `Statement` / `OntologyElement` | 合法记录 100% 校验通过且 `source_text[span[0]:span[1]] == quote` 全部匹配；缺失/伪造证据的写入 100% 触发 `EvidenceIntegrityError` 被阻断，JSONL 文件保持原子完好。 |
-| **V-S2-02 要求类陈述结构化保真** | 从真实地方标准/技术指南的正文要求条款与参数/检验表中抽取 `RequirementStatement` 并入库 | 对象、参数/行为、比较符、数值、单位、条件、强弱词、例外、证据 ID 均通过 Pydantic 校验；数值与强弱词未在原文中出现的条目自动标为 `needs_review`；多参数表格行已按参数拆分为原子陈述。 |
-| **V-S2-03 ID 确定性与审核记录防覆盖** | 对同一批真实文档运行生成两遍中间层 JSONL；在两遍之间写入人工 `ReviewRecord`（含 `approved`、`edited`、`rejected`） | 相同输入两次生成的 ID 完全一致；重跑后 `reviews/review_records.jsonl` 字节与条数完好未覆盖；内容未变项保持原审核态，人为改动某元素定义模拟上游变更后该项自动投影为 `stale_review` 且历史审核记录留存。 |
-| **V-S2-04 表格审核导出与回写闭环** | 将基于真实语料生成的骨架/概念导出为审核表格，由人工在表格中做批准、修改与驳回操作后执行回写 | 合法编辑成功回写为升版 YAML + 追加 `review_records.jsonl`；故意篡改只读 `target_id` 或使顶层类超出 8–10 个时回写被拦截并报出精确行号与原因。 |
-| **V-S2-05 仅编译审核通过元素到 TTL** | 准备混合包含 `approved`、`edited`、`pending_review`、`rejected` 状态的真实语料 `OntologyElement` 集合，执行 S2 TTL 编译器 | 输出的 `ontology.ttl` 仅包含 `approved` 与 `edited`（应用修订后）元素；`pending_review` 与 `rejected` 0 条泄露；经 `pyoxigraph` 往返解析三元组 100% 一致；任意编译元素均可沿 `ont:hasEvidence` 回溯至真实文档原件页码/bbox 或 Docling 节点；若某 `approved` 元素依赖未审父类，编译被阻断。 |
+| **V-S2-02 要求类陈述结构化保真** | 从真实地方标准/技术指南的正文要求条款与参数/检验表中抽取 `RequirementStatement` 并入库 | 对象、参数/行为、比较符、数值、单位、条件、强弱词、例外、可选检验方法/检验频率、证据 ID 均通过 Pydantic 校验；数值与强弱词未在原文中出现的条目自动标为 `needs_review`；多参数表格行已按参数拆分为原子陈述。 |
+| **V-S2-03 ID 确定性与审核记录防覆盖** | 对同一批真实文档运行生成两遍中间层 JSONL；在两遍之间写入人工 `ReviewRecord`（含 `approved`、`edited`、`rejected`） | 相同输入两次生成的 16 位哈希 ID 完全一致；重跑后 `reviews/review_records.jsonl` 字节与条数完好未覆盖；内容未变项保持原审核态，人为改动某元素定义模拟上游变更后该项自动投影为 `stale_review` 且历史审核记录留存。 |
+| **V-S2-04 表格审核导出与回写闭环** | 将基于真实语料生成的骨架/概念导出为 `.xlsx`（及 `.csv`）审核表格，由人工在表格中做批准、修改与驳回操作后执行回写 | 合法编辑成功回写为升版 YAML + 追加 `review_records.jsonl`；故意篡改只读 `target_id` 或使顶层类超出 8–10 个时回写被拦截并报出精确行号与原因。 |
+| **V-S2-05 仅编译审核通过元素到 TTL（及预览隔离）** | 准备混合包含 `approved`、`edited`、`pending_review`、`rejected` 状态的真实语料 `OntologyElement` 集合，分别执行正式编译与 `--include-draft-preview` 调试编译 | 正式输出的 `ontology.ttl` 仅包含 `approved` 与 `edited`（应用修订后）元素，`pending_review` 与 `rejected` 0 条泄露；TTL 内仅挂 `ont:hasEvidence` 证据引用且不内嵌 `bbox`/页码，按 ID 可回查 `ir/evidence.jsonl` 至真实原件页码/bbox 或 Docling 节点；经 `pyoxigraph` 往返解析三元组 100% 一致；若 `approved` 元素依赖未审父类则阻断；预览编译仅输出至 `compiled/preview/` 且不污染正式目录。 |
 
 ---
 
-## 八、待用户确认事项清单
+## 八、已确认设计决策归档
 
-以下事项按讨论建议写入本规格，需用户逐项拍板后再进入 S2 编码实施：
+S2 全部待确认项均已由用户确认定稿（无剩余阻塞决策）：
 
-| 序号 | 待确认问题 | 本规格推荐方案 | 备选方案 / 影响说明 |
+| 编号 | 设计事项 | 状态 | 定稿结论 |
 | --- | --- | --- | --- |
-| Q-S2-01 | 四层模型 `Evidence → Statement → Concept → OntologyElement` 及 `RequirementStatement` 9 要素（对象、参数、比较符、数值、单位、条件、强弱词、例外、证据 ID）字段划分是否认可？ | 按第三章结构落地，同时用 `action_requirement` 兼容无数值的纯行为条款 | 若需将“检验方法/频率”从 `conditions` 或 `parameter` 中拆出为独立顶层字段，需在编码前定稿。 |
-| Q-S2-02 | v1 是否确认完全采用 Pydantic v2、不引入 LinkML？ | 确认使用 Pydantic v2（仓库已装 `pydantic`），不引入 LinkML | 减少依赖和双套 Schema 维护成本。 |
-| Q-S2-03 | 程序生成 ID 的哈希长度与项目 IRI 前缀规范 | 建议 `ev-`/`stmt-`/`req-`/`con-`/`el-cls-` + 16 位 SHA-256（或完整 64 位）；IRI 默认 `urn:ontology:<project_slug>:<id>` | 16 位更适合表格人工阅读，64 位与现有 `contracts.py` 长度一致，需确认偏好。 |
-| Q-S2-04 | 编译后的 `ontology.ttl` 中证据溯源详细程度 | 推荐在 TTL 中挂轻量 `ont:hasEvidence <ont:evidence/ev-...>` 及文档/单元摘要，完整 `bbox`/`span` 放 `ir/evidence.jsonl` | 备选：沿用现有 `export/graph.py` 的 `owl:Axiom` 逐条注释化把完整 `bbox` JSON 塞进 TTL（会显著增大 TTL 体积、降低人工可读性）。 |
-| Q-S2-05 | v1 仅编译 TTL、SHACL 留到 O7、OWL/JSON-LD 留到 O10，以及“只编译审核通过元素（含 `approved` + `edited`）”的准入规则是否确认？ | 按第六章执行；对依赖未审父类的元素强制阻断编译 | 若首轮试跑需要“草稿预览模式”（允许导出未审核元素到临时预览 TTL 供检查），需确认是否加显式 `--include-draft-preview` 开关且严禁写入正式编译目录。 |
-| Q-S2-06 | 审核表格默认文件格式偏好 | 推荐默认 `.xlsx`（多 Sheet + 下拉枚举校验 + 冻结只读列），同时支持 `.csv` | 纯 `.csv` 无需 `openpyxl` 依赖、对 Git 友好，但缺少多 Sheet 与下拉约束；需确认是否引入轻量 `openpyxl`。 |
+| Q-S2-01 | 四层模型与 `RequirementStatement` 字段划分 | **已定** | 采用 `Evidence → Statement → Concept → OntologyElement` 四层模型；`RequirementStatement` 单独建模，并将**检验方法（`inspection_method`）与检验频率（`inspection_frequency`）作为可选字段单独列出**。 |
+| Q-S2-02 | Schema 校验工具 | **已定** | 只用 **Pydantic v2**，不引入 LinkML。 |
+| Q-S2-03 | 程序生成 ID 与 IRI 规范 | **已定** | ID 由程序确定性生成并取 **16 位 SHA-256 哈希**；IRI 固定使用 **`urn:ontology:<project_slug>:<id>`**。 |
+| Q-S2-04 | TTL 证据溯源粒度 | **已定** | TTL **只挂证据引用**（`ont:hasEvidence`），页码与 `bbox`/`span` 坐标全部留在证据文件（`ir/evidence.jsonl`）。 |
+| Q-S2-05 | 编译准入、目标格式与调试预览 | **已定** | v1 只编译 TTL（SHACL 留到 O7）；正式编译只含审核通过的元素，调试可手动开启 `--include-draft-preview` 草稿预览（独立输出目录，不进正式发布）。 |
+| Q-S2-06 | 表格审核文件格式 | **已定** | 默认导出 **`.xlsx`**（引入 `openpyxl` 依赖），同时支持 **`.csv`**。 |
