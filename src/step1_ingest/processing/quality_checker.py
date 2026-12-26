@@ -72,6 +72,11 @@ def _source(doc, root, fail):
         fail("source_links", "接续证据与原始声明不一致")
         valid = False
     for page, raw in zip(doc.pages, original.pages):
+        if [f for f in page.quality_flags if f.startswith("image_rotation:")] != [
+            f for f in raw.quality_flags if f.startswith("image_rotation:")
+        ]:
+            fail("source_rotation", f"P{page.physical_page} 旋转标记与原始证据不符")
+            valid = False
         if page.printed_candidates != raw.printed_candidates:
             fail(
                 "source_printed",

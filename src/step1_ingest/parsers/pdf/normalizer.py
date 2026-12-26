@@ -87,17 +87,93 @@ def _fragments(items, parent: Evidence, formulas: list[Formula]):
     return result
 
 
-def _check_text(path, fragments, rendered):
-    # MinerU renders styles, Markdown escaping and math delimiters in structured_content.
-    plain = "".join(f.content or "" for f in fragments)
-    comparable = re.sub(r"</?sup>", "", rendered).replace(r"\~", "~")
-    if any(f.type.startswith("equation") for f in fragments):
-        comparable = comparable.replace("$", "")
-    if plain != comparable and all(f.type == "text" for f in fragments):
-        comparable = comparable.replace(r"\*", "*")
-        if comparable.startswith(r"\- ") and plain.startswith("- "):
-            comparable = comparable[1:]
-    _equal(path, plain, comparable)
+_STYLE_TAGS = {
+    (): ("", ""),
+    ("bold",): ("**", "**"),
+    ("underline",): ("<u>", "</u>"),
+    ("superscript",): ("<sup>", "</sup>"),
+    ("subscript",): ("<sub>", "</sub>"),
+    ("bold", "superscript"): ("<strong><sup>", "</sup></strong>"),
+    ("bold", "underline"): ("<strong><u>", "</u></strong>"),
+}
+
+
+def _check_text(path, items, rendered):
+    """Consume literal source characters and only their declared rendering syntax."""
+    pos = 0
+
+    def consume(token):
+        nonlocal pos
+        if not rendered.startswith(token, pos):
+            raise ValueError(
+                f"{path} at {pos}: expected {token[:60]!r}, got {rendered[pos : pos + 60]!r}"
+            )
+        pos += len(token)
+
+    def match(item, label=False):
+        kind, value = item["type"], item["content"]
+        left, right = _STYLE_TAGS[tuple(item.get("styles", []))]
+        consume(left)
+        if kind == "hyperlink":
+            consume("[")
+            for child in value:
+                match(child, label=True)
+            url = item["url"].replace("(", "%28").replace(")", "%29")
+            consume(f"]({url})")
+        elif kind == "equation_inline":
+            consume(f"${value}$")
+        elif kind == "text":
+            for char in value:
+                if (
+                    char in "~*_`$"
+                    or (label and char in "[]")
+                    or (pos == 0 and value.startswith("- "))
+                ) and rendered.startswith("\\" + char, pos):
+                    consume("\\")
+                consume(char)
+        else:
+            raise ValueError(f"unsupported text fragment: {kind}")
+        consume(right)
+
+    for item in items:
+        match(item.model_dump() if isinstance(item, Fragment) else item)
+    _equal(path + " trailing text", rendered[pos:], "")
+
+
+def _layout_fields(size, blocks):
+    """Rotation keys refer to raw indices (not positions in the block list)."""
+    fields = size.copy()
+    rotations = fields.pop("image_rotations", {})
+    if not isinstance(rotations, dict):
+        raise ValueError("invalid image_rotations")
+    for key, angle in rotations.items():
+        matches = [b for b in blocks if str(b.get("index")) == key]
+        if (
+            len(matches) != 1
+            or type(matches[0]["index"]) is not int
+            or matches[0]["index"] < 0
+            or type(angle) is not int
+            or angle not in (90, 180, 270)
+        ):
+            raise ValueError(f"invalid rotation {key}: {angle}")
+        block = matches[0]
+        kind = block["type"]
+        if kind not in {"image", "table", "chart"}:
+            raise ValueError("rotation on non-image block")
+        bodies = [f for f in block["content"] if f["type"] == kind + "_body"]
+        if (
+            len(bodies) != 1
+            or bodies[0].get("index") != block["index"]
+            or not bodies[0].get("image_path")
+        ):
+            raise ValueError("rotation missing matching crop")
+    if rotations:
+        if "quality_flags" in fields:
+            raise ValueError("unexpected layout flags")
+        fields["quality_flags"] = [
+            f"image_rotation:{key}:{angle}" for key, angle in rotations.items()
+        ]
+    return fields
 
 
 def _block(m, s, ev: Evidence, root, archive):
@@ -141,37 +217,31 @@ def _block(m, s, ev: Evidence, root, archive):
             ("caption", block.captions),
             ("footnote", block.footnotes),
         ):
-            parts = [f for f in fragments if f.type == f"{block.type}_{role}"]
+            parts = [f for f in m["content"] if f["type"] == f"{block.type}_{role}"]
             _equal(role + " count", len(parts), len(annotations))
             for part, annotation in zip(parts, annotations):
-                _equal(role + " bbox", part.evidence.bbox, annotation.bbox)
-                _check_text(role, part.children, annotation.content)
+                _equal(role + " bbox", part["bbox"], list(annotation.bbox))
+                _check_text(role, part["content"], annotation.content)
+    elif block.type == "code" and m.get("sub_type") == "algorithm":
+        _equal("algorithm body", [f.type for f in fragments], ["algorithm_body"])
+        _check_text("algorithm", m["content"][0]["content"], block.content)
     elif block.type == "index":
         lines = []
         for item in m["content"]:
-            line = "".join(part["content"] for part in item["content"]).rstrip()
-            lines.append("- " + line)
+            if (
+                item["type"] != "text"
+                or item.get("styles")
+                or any(
+                    part["type"] != "text" or part.get("styles")
+                    for part in item["content"]
+                )
+            ):
+                raise ValueError("unsupported index style")
+            line = "".join(part["content"] for part in item["content"]).rstrip(" ")
+            lines.append("- " + line.lstrip(" "))
         _equal("index", "\n".join(lines), block.content)
-    elif any(
-        f.type == "hyperlink" or "bold" in f.styles or "underline" in f.styles
-        for f in fragments
-    ):
-        parts = []
-        for item in m["content"]:
-            value = item["content"]
-            if item["type"] == "hyperlink":
-                label = "".join(v["content"] for v in value)
-                url = item["url"].replace("(", "%28").replace(")", "%29")
-                value = f"[{label}]({url})"
-            for style in item.get("styles", []):
-                left, right = {"bold": ("**", "**"), "underline": ("<u>", "</u>")}[
-                    style
-                ]
-                value = left + value + right
-            parts.append(value)
-        _equal("styled text", "".join(parts), block.content.replace(r"\~", "~"))
     else:
-        _check_text("content", fragments, block.content)
+        _check_text("content", m["content"], block.content)
     return block
 
 
@@ -231,6 +301,7 @@ def _pages(middle, structured, record, digest, root, archive):
         path = f"pages/{i}"
         for source in (mp, sp, size):
             _equal(f"{path}/page_idx", source["page_idx"], i)
+        size = _layout_fields(size, mp.get("blocks", []))
         if set(mp) == {"page_idx"} and sp["blocks"] == []:
             # Keep the physical page. M7 still blocks an empty page.
             pages.append(Page(physical_page=i + 1, blocks=[], **size))
