@@ -2,7 +2,8 @@ import csv
 import json
 from pathlib import Path
 
-rows = list(csv.DictReader(open("data/m7-batch1/逐篇门禁.csv", encoding="utf-8-sig")))
+with open("data/m7-batch1/逐篇门禁.csv", encoding="utf-8-sig") as source:
+    rows = list(csv.DictReader(source))
 
 
 def read(p):

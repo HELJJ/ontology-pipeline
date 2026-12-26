@@ -1,5 +1,7 @@
 """Second-batch offline restrictions. These never override the production gate."""
 
+import hashlib
+import itertools
 import re
 import unicodedata
 from collections import defaultdict
@@ -106,6 +108,26 @@ def order_risk(units):
     return False
 
 
+# Only the two complete tables checked cell-by-cell against the original page.
+TABLES = {
+    "41af11716758fc8dda5bb0af283a6da1014bab578784f34722fd8c03ab7167f8": "30fd65ef7a7fd3fd2154efa8b1500d06d1730729a3bf5a37523ad5e0751c2ad0",
+    "27846d40eb091508614878470ad4f8e082229a224d1413f38b15ab28ed61c169": "57b8213dc15785d5aff1836f37d916679963be6103ac8411e18a8be08e9cf2a1",
+}
+
+
+def independent(t, patent):
+    if patent:
+        return bool(
+            re.match(
+                r"^\[\d{4}\]\s*(?:本发明|本实用新型|本申请|目前|现有|一种|在本实施例|本实施例|为了|随着|通常|根据隧道)",
+                t,
+            )
+        )
+    return bool(
+        re.match(r"^(?:\d+(?:\s*\.\s*\d+)+\s|本(?:标准|文件)(?:规定|适用|给出))", t)
+    )
+
+
 def assess(filename, artifact, report, pdf_pages, holds):
     """Evaluate only authenticated local replay inputs; no waiver or release semantics."""
     g = report["gate"]
@@ -119,6 +141,8 @@ def assess(filename, artifact, report, pdf_pages, holds):
         raise ValueError("snapshot mismatch")
     fatal, info = identity(filename, us)
     fatal.update(holds)
+    if any(g["risk"] == "high" for g in report["gate"]["groups"]):
+        fatal.add("高风险")
     if rag["decision"] != "review":
         fatal.add("原阻断" if rag["decision"] == "block" else "原通过另走严格路径")
     if not report["source_verified"]:
@@ -176,7 +200,8 @@ def assess(filename, artifact, report, pdf_pages, holds):
             p = loc["page_idx"] + 1
             if not 1 <= p <= len(pdf_pages):
                 fatal.add("位置越界")
-            bad_pages[p].add(label)
+            if f != "decimal_spacing" or not group["unit_ids"]:
+                bad_pages[p].add(label)
             tainted.add(f"/pages/{p - 1}/blocks/{loc['block_idx']}")
     # A page touched by a split or continuation also loses its incoming/outgoing endpoints.
     flow = [u for u in us if u["id"] in scope]
@@ -184,13 +209,15 @@ def assess(filename, artifact, report, pdf_pages, holds):
         why = reasons[u["id"]]
         pages = {s["physical_page"] for s in u["sources"]}
         for p in pages:
-            why.update(bad_pages[p])
+            why.update(bad_pages.get(p, ()))
         if len(pages) != 1 or page(u) == 1:
             why.add("跨页或封面")
         if u["status"] != "ready" or u["review_reasons"]:
             why.add("M6未就绪")
-        if not u["section_path"] or any(
-            b.startswith("/pages/0/") for b in u["section_path"]
+        if (
+            not u["section_path"]
+            or patent
+            and any(b.startswith("/pages/0/") for b in u["section_path"])
         ):
             why.add("章节缺失或源自封面")
         if (
@@ -201,11 +228,12 @@ def assess(filename, artifact, report, pdf_pages, holds):
         ):
             why.add("隔离页相邻端点")
         t = u["text"].strip()
-        if patent and not re.match(r"^\[\d{4}\]", t):
-            why.add("非独立说明书段落")
+        if u["role"] != "table" and not independent(t, patent):
+            why.add("非独立条款或段落")
         if u["role"] == "table":
             if (
                 table_hold
+                or TABLES.get(u["id"]) != hashlib.sha256(t.encode()).hexdigest()
                 or "续" in t
                 or t.count("<table") != 1
                 or not re.search(r"表\s*\d+\s+\S+", t)
@@ -223,6 +251,17 @@ def assess(filename, artifact, report, pdf_pages, holds):
                 why.add("原页文本未互证")
         if why:
             tainted.update(s["block"] for s in u["sources"])
+    # A rejected split taints both ends, including endpoints across layout blocks.
+    for left, right in itertools.pairwise(flow):
+        if (
+            left["role"] in {"body", "clause"}
+            and not left["text"].rstrip().endswith("。")
+            and left["section"] == right["section"]
+            and not independent(right["text"].strip(), patent)
+        ):
+            for endpoint in (left, right):
+                reasons[endpoint["id"]].add("断句关联")
+                tainted.update(s["block"] for s in endpoint["sources"])
     # Close over shared source blocks and rejected ancestors, including non-RAG headings.
     for u in us:
         if reasons.get(u["id"]) or any(b in tainted for b in u["section_path"]):

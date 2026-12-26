@@ -116,10 +116,9 @@ def adjacent(
     return parent == prefix and int(previous) + 1 == int(index)
 
 
-class RagChunk(Provenance):
+class _Chunk(Provenance):
     contexts: tuple[UnitContext, ...] = ()
     embed_version: Literal["titles-v1"] = EMBED_VERSION
-    decision: Literal["pass"]
     units: tuple[ReleasedUnit, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -207,6 +206,19 @@ class RagChunk(Provenance):
     @property
     def chunk_id(self) -> str:
         return fingerprint(self.model_dump(mode="json"))
+
+
+class RagChunk(_Chunk):
+    decision: Literal["pass"]
+
+
+class TrialChunk(_Chunk):
+    """Isolated R2 only. Cannot validate as a pass or carry context."""
+
+    decision: Literal["trial"]
+    incomplete: Literal[True]
+    contexts: tuple[()] = ()
+    policy_digest: Digest
 
 
 class ReviewPacket(Provenance):

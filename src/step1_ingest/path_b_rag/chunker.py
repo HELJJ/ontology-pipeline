@@ -3,7 +3,7 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from .contracts import RagChunk, ReleasedUnit, adjacent
+from .contracts import RagChunk, ReleasedUnit, TrialChunk, adjacent
 
 
 @dataclass(frozen=True)
@@ -79,9 +79,8 @@ class SectionChunker:
         contexts = tuple(ctx for c in released for ctx in c.contexts)
 
         def pack(start, end):
-            return RagChunk(
-                **meta, units=units[start:end], contexts=contexts[start:end]
-            )
+            factory = TrialChunk if isinstance(released[0], TrialChunk) else RagChunk
+            return factory(**meta, units=units[start:end], contexts=contexts[start:end])
 
         for item in released:
             if not self._within_budget(item.embed_text):
@@ -176,3 +175,45 @@ class SectionChunker:
             with_bbox=sum(s.evidence.bbox is not None for s in sources),
             formulas=sum(len(s.formulas) for s in sources),
         )
+
+
+def trial_chunks(artifact, report, filename, pages, holds):
+    from ..processing.partial_gate import assess
+
+    fatal, _, reasons = assess(filename, artifact, report, pages, holds)
+    if fatal:
+        raise PermissionError(fatal)
+    from ..processing.quality_gate import fingerprint
+
+    gate = report["gate"]
+    rag = gate["purposes"]["rag"]
+    if (
+        rag["decision"] != "review"
+        or set(reasons) != set(rag["scope"])
+        or fingerprint(artifact) != gate["semantic_digest"]
+        or not report["source_verified"]
+    ):
+        raise ValueError("Invalid partial handoff")
+    baseline = []
+    meta = {
+        "version": "1.0",
+        "document_sha256": report["document_sha256"],
+        "result_sha256": report["result_sha256"],
+        "cleaner_mode": gate["cleaner_mode"],
+        "semantic_digest": gate["semantic_digest"],
+        "report_digest": fingerprint(report),
+        "decision": "trial",
+        "incomplete": True,
+        "policy_digest": fingerprint(reasons),
+    }
+    for unit in artifact["units"]:
+        if reasons.get(unit["id"]) == []:
+            baseline.append(TrialChunk(**meta, units=[unit]))
+    chunker = SectionChunker(overlap_chars=0)
+    chunks = chunker.chunk(baseline)
+    chunker.audit(baseline, chunks)
+    if [u.id for c in chunks for u in c.units] != [
+        k for k, v in reasons.items() if not v
+    ]:
+        raise ValueError("Incomplete or reordered selection")
+    return chunks
