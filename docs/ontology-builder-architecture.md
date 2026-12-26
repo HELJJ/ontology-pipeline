@@ -505,7 +505,7 @@ src/ontology/
 | 模块编号 | 模块名称 | 架构状态 | 详细规格文档（规划路径） | 实施状态 | 备注（代码基线与后续细化重点） |
 | --- | --- | --- | --- | --- | --- |
 | **O1** | 全量知识要素摸底 | 总体已定 | `docs/specs/O1-knowledge-inventory.md`（待建） | 未启动（v2） | 需细化 `O1-Lite` / `O1-Deep` 双阶段接口、4 类结构模板与开放抽取 Schema；参考 `feat-ontology-v2-plan` 中 `src/ontology/terms/` |
-| **O2** | 领域边界与种子文档选择 | 总体已定 | `docs/specs/O2-domain-scope-skeleton.md`（待建） | 未启动 | 重点细化 8–10 顶层类小骨架 `v0.x` 规范、抽取规则 YAML Schema 及人工确认门禁流程 |
+| **O2** | 领域边界与种子文档选择 | 详设草案已建（待确认） | [O2-domain-scope-skeleton.md](specs/O2-domain-scope-skeleton.md) | 未启动 | 已细化 O1-Lite v0.1 输入契约、8–10 顶层类骨架、3+1 抽取规则、三份 YAML Schema 与表格审核闭环 |
 | **O3** | 文档驱动 CQ 提炼 | 总体已定 | `docs/specs/O3-competency-questions.md`（待建） | 未启动（v2） | 重点细化 12 类按需生成策略、去重归并及“业务独立验收题”隔离录入与校验机制；参考 `src/ontology/cq/` |
 | **O4** | 本体元素识别与骨架挂载 | 总体已定 | `docs/specs/O4-element-grounding.md`（待建） | 未启动 | 重点细化 5 类工程设计模式护栏判定规则、“待归类”清单 Schema 及 CQ 跨章节断链补盲流程 |
 | **O5** | 概念归一化与语义对齐 | 总体已定 | `docs/specs/O5-concept-normalization.md`（待建） | 未启动 | 重点细化类/对象属性/数据属性分通道 Embedding 聚类阈值、LLM 裁决 Prompt 与证据定义比对规则 |
@@ -515,5 +515,5 @@ src/ontology/
 | **O9** | 本体验证与自动修复 | 总体已定 | `docs/specs/O9-validation-repair.md`（待建） | 未启动（v2） | 重点细化 RDFLib + HermiT/ROBOT 集成、工程陷阱规则清单、CQ 查询计划与自动修复边界；参考 `src/ontology/validation/` |
 | **O10** | 人工审核、版本冻结与发布 | 总体已定 | `docs/specs/O10-review-release.md`（待建） | 未启动（v2） | 重点细化专家审核编辑流、版本 Diff 算法、冻结签批与 8 类发布产物校验规范；参考 `src/ontology/export/` |
 | **S1** | RAG 检索与证据管理 | 总体已定 | `docs/specs/S1-rag-evidence.md`（待建） | 有上游基础 | 复用 `feat-ontology-v2-plan` 的 `src/step1_ingest/path_b_rag/`（R1–R5）与 `src/ontology/release.py`，需封装统一检索与回放契约 |
-| **S2** | 本体中间模型与编译器 | 总体已定 | `docs/specs/S2-ir-compiler.md`（待建） | 有局部基础 | 重点固化 10 必填字段 IR Schema、骨架/规则版本存储，以及 OWL/TTL/SHACL/JSON-LD/LinkML/`rules.json` 编译器 |
+| **S2** | 本体中间模型与编译器 | 详设草案已建（待确认） | [S2-ir-compiler.md](specs/S2-ir-compiler.md) | 有局部基础 | 已细化四层 Pydantic 模型、JSONL 仓储接口、独立审核记录防覆盖、表格审核回写及 v1 TTL 编译器 |
 | **S3** | 流程编排与任务状态管理 | 总体已定 | `docs/specs/S3-orchestrator.md`（待建） | 有局部基础 | 复用并扩展 `src/ontology/builds.py` 三模式状态机，补齐 O1–O10 依赖图、局部重算、历史复用、成本日志与人工恢复 |
