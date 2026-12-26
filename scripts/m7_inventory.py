@@ -2,7 +2,10 @@ import csv
 import json
 from pathlib import Path
 
-with open("data/m7-batch1/逐篇门禁.csv", encoding="utf-8-sig") as source:
+manifest = Path("data/m7-batch1/逐篇门禁.csv")
+if not manifest.exists():
+    manifest = Path("data/m7-batch2/基线索引.csv")
+with manifest.open(encoding="utf-8-sig") as source:
     rows = list(csv.DictReader(source))
 
 
@@ -11,7 +14,10 @@ def read(p):
 
 
 def gate(r):
-    return read("data/m7-audit/final/" + r["编号"] + ".json")["gate"]
+    folder = Path("data/m7-audit/final")
+    if not folder.exists():
+        folder = Path("data/m7-batch2-sandbox/replay")
+    return read(folder / (r["编号"] + ".json"))["gate"]
 
 
 def units(r):
@@ -39,7 +45,8 @@ def inventory(r, g, us):
                 {
                     u["id"]
                     for u in us
-                    if any(s["physical_page"] in pages for s in u["sources"])
+                    if u["id"] in scope
+                    and any(s["physical_page"] in pages for s in u["sources"])
                 }
                 if pages
                 else scope

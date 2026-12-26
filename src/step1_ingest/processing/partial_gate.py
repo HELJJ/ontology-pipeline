@@ -167,6 +167,7 @@ def assess(filename, artifact, report, pdf_pages, holds):
     scope = set(rag["scope"])
     if scope != {u["id"] for u in us if u["role"] in READABLE}:
         raise ValueError("scope mismatch")
+    known_blocks = {s["block"] for u in us for s in u["sources"]}
     table_hold = False
     for group in g["groups"]:
         if group["risk"] == "low":
@@ -202,7 +203,10 @@ def assess(filename, artifact, report, pdf_pages, holds):
                 fatal.add("位置越界")
             if f != "decimal_spacing" or not group["unit_ids"]:
                 bad_pages[p].add(label)
-            tainted.add(f"/pages/{p - 1}/blocks/{loc['block_idx']}")
+            block = f"/pages/{p - 1}/blocks/{loc['block_idx']}"
+            if block not in known_blocks:
+                fatal.add("无法定位风险块")
+            tainted.add(block)
     # A page touched by a split or continuation also loses its incoming/outgoing endpoints.
     flow = [u for u in us if u["id"] in scope]
     for i, u in enumerate(flow):

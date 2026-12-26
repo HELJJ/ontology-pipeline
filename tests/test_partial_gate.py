@@ -112,3 +112,45 @@ def test_isolation():
 def test_orphan():
     assert not independent("距爆区300 m 范围内有省级文物。", False)
     assert not independent("[0026] 3 .通过在阻隔板上连接。", True)
+
+
+def test_unlocated_block():
+    g = {
+        "id": 3,
+        "risk": "medium",
+        "family": "decimal_spacing",
+        "unit_ids": ["4"],
+        "locations": [{"page_idx": 1, "block_idx": 100}],
+    }
+    assert all(verdict(fixture(), [g]).values())
+
+
+def test_trial_export():
+    import json
+    from pathlib import Path
+
+    from pydantic import ValidationError
+
+    from src.step1_ingest.path_b_rag.contracts import RagChunk, TrialChunk
+
+    path = Path("data/m7-batch2-sandbox/local-partial.json")
+    if not path.exists():
+        pytest.skip("Requires local batch")
+    exports = json.loads(path.read_text(encoding="utf8"))
+    seen = set()
+    for raw in exports:
+        fields = {k: raw[k] for k in TrialChunk.model_fields}
+        trial = TrialChunk.model_validate(fields)
+        assert trial.export() == raw and not trial.contexts
+        assert trial.incomplete and trial.text == trial.embed_text
+        with pytest.raises(ValidationError):
+            RagChunk.model_validate(fields)
+        with pytest.raises(ValidationError):
+            TrialChunk.model_validate(
+                dict(fields, contexts=[{"document_title": "隔离标题"}])
+            )
+        for j, u in enumerate(trial.units):
+            assert u.id not in seen
+            assert not j or trial.units[j - 1].order + 1 == u.order
+            seen.add(u.id)
+    assert len(seen) == 262 and len(exports) == 92

@@ -967,8 +967,8 @@
 69,24,missing_section_parent,单元,3,1
 69,25,unresolved_boundary,组,3,1
 69,26,unresolved_boundary,组,4,1
-70,0,unpaired_resume,页,6,26
-70,1,unpaired_resume,页,7,22
+70,0,unpaired_resume,页,6,5
+70,1,unpaired_resume,页,7,0
 70,10,missing_section_parent,组,4,5
 72,2,boundary,组,4,1
 72,3,boundary,组,6,1
@@ -982,8 +982,8 @@
 72,22,unresolved_boundary,组,6,1
 72,23,unresolved_boundary,组,6,1
 72,24,unresolved_boundary,组,7,1
-73,0,unpaired_resume,页,5,22
-73,1,unpaired_resume,页,6,29
+73,0,unpaired_resume,页,5,6
+73,1,unpaired_resume,页,6,0
 73,5,boundary,组,5,1
 73,8,boundary,组,1 2,2
 73,9,continuation_unverified,单元,5,1
@@ -1002,8 +1002,8 @@
 74,15,decimal_spacing,单元,4,1
 74,16,decimal_spacing,单元,4,1
 74,17,decimal_spacing,单元,4,1
-75,0,unpaired_resume,页,4,27
-75,1,unpaired_resume,页,5,36
+75,0,unpaired_resume,页,4,8
+75,1,unpaired_resume,页,5,0
 75,5,boundary,组,3,1
 75,7,boundary,组,4,1
 75,10,continuation_unverified,单元,3,1
@@ -1020,8 +1020,8 @@
 78,9,boundary,组,9 10,2
 78,10,boundary,组,10 11,2
 78,13,section_parent,单元,1,1
-79,0,unpaired_resume,页,3,25
-79,1,unpaired_resume,页,4,26
+79,0,unpaired_resume,页,3,16
+79,1,unpaired_resume,页,4,2
 79,2,boundary,组,1,2
 79,3,boundary,组,3,1
 79,5,boundary,组,3 4,1
