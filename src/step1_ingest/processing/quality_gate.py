@@ -9,7 +9,7 @@ from pathlib import Path
 from src.common.schemas import Document
 from src.step1_ingest.parsers.pdf.normalizer import normalize
 
-from .quality_checker import check_quality
+from .quality_checker import _blank_pages, _report, check_quality
 from .semantic_units import PURPOSES, READABLE, _render, project
 from .structure_builder import FORWARD, RESUME, analyze, ref
 from .text_cleaner import clean_with_log
@@ -387,6 +387,96 @@ def ref_from_dict(e):
     return f"/pages/{e['page_idx']}/blocks/{e['block_idx']}"
 
 
+def _isolated_margins(doc, original, data, review, root):
+    """Only called after exact M5/M6 replay. Keep ambiguous layout failures."""
+    roles = {"header", "footer", "page_number"}
+    used = set(review["membership"])
+    for link in doc.continuations:
+        used.add(ref(link.current))
+        if link.previous:
+            used.add(ref(link.previous))
+        used.update(ref(marker) for marker in link.markers)
+    for u in data["units"]:
+        used.update(u["section_path"])
+    for edge in data["relations"]:
+        used.update([edge["previous"], edge["current"], *edge.get("markers", [])])
+    for page in data["pages"]:
+        used.update(c["block"] for c in page["candidates"] if c["value"])
+    eligible = {
+        u["sources"][0]["block"]
+        for u in data["units"]
+        if u["role"] == "metadata"
+        and u["status"] == "excluded"
+        and len(u["sources"]) == 1
+        and not u["text"]
+        and not u["source_text"]
+        and not u["section"]
+        and not u["review_reasons"]
+    } - used
+    candidates = [
+        p.page_idx
+        for p in doc.pages
+        if p.blocks
+        and all(b.type in roles for b in p.blocks)
+        and any(not b.fragments for b in p.blocks)
+    ]
+    try:
+        blank = _blank_pages(doc, root, candidates)
+    except (ValueError, RuntimeError, OSError):
+        blank = {}
+    isolated = set()
+    for page, raw in zip(doc.pages, original.pages):
+        body = [b.evidence.bbox for b in page.blocks if b.type not in roles]
+        if not body and page.page_idx not in blank:
+            continue
+        for b, source in zip(page.blocks, raw.blocks):
+            key = ref(b.evidence)
+            if (
+                key not in eligible
+                or b.type not in roles
+                or b != source
+                or b.content
+                or b.fragments
+                or b.formulas
+                or b.captions
+                or b.footnotes
+                or b.image_source
+                or b.continues_prev
+                or b.quality_flags
+                or not b.evidence.bbox
+            ):
+                continue
+            x, y, right, bottom = b.evidence.bbox
+            # A masthead can have a taller logo between several text headers.
+            logo = (
+                b.type == "header"
+                and right - x <= 0.15
+                and bottom - y <= 0.08
+                and page.page_idx == 0
+                and sum(
+                    1
+                    for other in page.blocks
+                    if other.type == "header"
+                    and other.content
+                    and other.evidence.bbox
+                    and other.evidence.bbox[3] <= 0.17
+                )
+                >= 3
+            )
+            if not (x < right and bottom > y and (bottom - y <= 0.05 or logo)):
+                continue
+            if not (bottom <= 0.17 if b.type == "header" else y >= 0.88):
+                continue
+            if any(
+                not box
+                or (x < box[2] and right > box[0] and y < box[3] and bottom > box[1])
+                for box in body
+            ):
+                continue
+            isolated.add(key)
+    return isolated
+
+
 def check_gate(
     doc: Document, root: Path | None, artifact: dict | None, mode: str | None = None
 ):
@@ -453,6 +543,23 @@ def check_gate(
                             keys,
                         )
                     )
+    if (
+        original is not None
+        and not errors
+        and any(issue["code"] == "empty_fragments" for issue in qc["issues"])
+    ):
+        isolated = _isolated_margins(doc, original, data, review, root)
+        for issue in qc["issues"]:
+            if (
+                issue["code"] == "empty_fragments"
+                and ref_from_dict(issue["evidence"][0]) in isolated
+            ):
+                issue.update(
+                    severity="WARNING",
+                    code="verified_empty_margin",
+                    message="原始边栏空块，位置已核，独立排除且无正文依赖",
+                )
+        qc = _report(doc, qc["issues"], verified=True)
     gate = inspect_units(structured, data, qc, original, log, errors, review)
     qc["gate"] = {
         "version": "1.0",

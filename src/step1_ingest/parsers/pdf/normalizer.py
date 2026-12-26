@@ -145,7 +145,7 @@ def _layout_fields(size, blocks):
     fields = size.copy()
     rotations = fields.pop("image_rotations", {})
     if not isinstance(rotations, dict):
-        raise ValueError("invalid image_rotations")
+        raise TypeError("invalid image_rotations")
     for key, angle in rotations.items():
         matches = [b for b in blocks if str(b.get("index")) == key]
         if (
@@ -163,6 +163,7 @@ def _layout_fields(size, blocks):
         bodies = [f for f in block["content"] if f["type"] == kind + "_body"]
         if (
             len(bodies) != 1
+            or type(bodies[0].get("index")) is not int
             or bodies[0].get("index") != block["index"]
             or not bodies[0].get("image_path")
         ):

@@ -282,6 +282,7 @@ def _classify_empty_page(page, page_idx, page_count):
 
     # Multiple non-background vector strokes/rects in the body indicate tables or diagrams.
     body_drawings = 0
+    white_rectangles = 0
     for drawing in page.get_drawings():
         r = drawing.get("rect")
         if not r:
@@ -290,11 +291,34 @@ def _classify_empty_page(page, page_idx, page_count):
         if rw >= width * 0.85 and rh >= height * 0.85:
             continue
         if _in_body_rect((r.x0, r.y0, r.x1, r.y1), width, height):
-            body_drawings += 1
-    if body_drawings >= 6:
+            if (
+                drawing.get("type") == "f"
+                and drawing.get("fill") == (1.0, 1.0, 1.0)
+                and drawing.get("fill_opacity") == 1.0
+                and drawing.get("color") is None
+                and len(drawing["items"]) == 1
+                and drawing["items"][0][0] == "re"
+            ):
+                white_rectangles += 1
+            else:
+                body_drawings += 1
+    if body_drawings + white_rectangles >= 6:
+        # Permit only pure white background strips on otherwise empty pages.
+        if (
+            not body_drawings
+            and not body_text
+            and not page.get_images()
+            and not page.annot_xrefs()
+        ):
+            import pymupdf
+
+            raster = page.get_pixmap(dpi=144, colorspace=pymupdf.csGRAY, alpha=False)
+            if min(raster.samples, default=0) >= 250:
+                return ("verified_blank_page", "纯白填充矩形，全页渲染未见正文")
+
         return None
 
-    if is_notice and not page.get_images() and body_drawings <= 2:
+    if is_notice and not page.get_images() and body_drawings + white_rectangles <= 2:
         return ("verified_blank_page", "仅含空白页提示文字，无正文或表格")
 
     import pymupdf
@@ -381,9 +405,10 @@ def _classify_empty_page(page, page_idx, page_count):
     return None
 
 
-def _blank_pages(doc, root):
+def _blank_pages(doc, root, candidates=None):
     """Verify zero-block pages against original PDF bytes and return verified classifications."""
-    candidates = [p.page_idx for p in doc.pages if not p.blocks]
+    if candidates is None:
+        candidates = [p.page_idx for p in doc.pages if not p.blocks]
     if not candidates or root is None:
         return {}
     path = root / "original.pdf"
