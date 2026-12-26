@@ -1,0 +1,1616 @@
+﻿编号,组号,规则,影响范围,物理页,直接影响单元
+1,3,boundary,组,7 8,1
+2,0,boundary,组,9 10,2
+2,3,incomplete_section,组,8 9 10 11,32
+2,4,unresolved_boundary,组,9,1
+2,5,unresolved_boundary,组,10,1
+3,0,boundary,组,29,1
+3,1,boundary,组,30,1
+3,2,boundary,组,32,1
+3,3,boundary,组,33,1
+3,10,continuation_unverified,单元,29,1
+3,11,continuation_unverified,单元,30,1
+3,12,continuation_unverified,单元,32,1
+3,13,continuation_unverified,单元,33,1
+3,16,boundary,组,16 17,1
+3,18,boundary,组,24 25,1
+3,19,continued_table,单元,29,1
+3,20,continued_table,单元,30,1
+3,22,continued_table,单元,32,1
+3,24,continued_table,单元,33,1
+3,25,section_parent,单元,1,1
+3,26,section_parent,单元,1,1
+3,27,unresolved_boundary,组,29,1
+3,28,unverified_continued_table,单元,29,1
+3,29,unresolved_boundary,组,30,1
+3,30,unverified_continued_table,单元,30,1
+3,31,unresolved_boundary,组,32,1
+3,32,unverified_continued_table,单元,32,1
+3,33,unresolved_boundary,组,33,1
+3,34,unverified_continued_table,单元,33,1
+4,1,boundary,组,2,1
+4,4,boundary,组,4,1
+4,5,boundary,组,5,1
+4,7,boundary,组,6,1
+4,8,boundary,组,6,1
+4,9,boundary,组,7,1
+4,10,continuation_unverified,单元,2,1
+4,11,continuation_unverified,单元,4,1
+4,12,continuation_unverified,单元,5,1
+4,13,continuation_unverified,单元,6,1
+4,14,continuation_unverified,单元,6,1
+4,15,continuation_unverified,单元,7,1
+4,21,section_parent,单元,1,1
+4,22,unresolved_boundary,组,2,1
+4,23,unresolved_boundary,组,4,1
+4,24,unresolved_boundary,组,5,1
+4,25,unresolved_boundary,组,6,1
+4,26,unresolved_boundary,组,6,1
+4,27,unresolved_boundary,组,7,1
+5,4,boundary,组,12 13,2
+5,6,section_parent,单元,1,1
+6,1,boundary,组,2,1
+6,3,boundary,组,3,1
+6,6,boundary,组,9,1
+6,8,boundary,组,10,1
+6,10,boundary,组,11,1
+6,11,boundary,组,12,1
+6,13,boundary,组,13,1
+6,14,boundary,组,14,1
+6,17,continuation_unverified,单元,2,1
+6,18,continuation_unverified,单元,3,1
+6,19,continuation_unverified,单元,9,1
+6,20,continuation_unverified,单元,10,1
+6,21,continuation_unverified,单元,11,1
+6,22,continuation_unverified,单元,12,1
+6,23,continuation_unverified,单元,13,1
+6,24,continuation_unverified,单元,14,1
+6,26,boundary,组,5 6,2
+6,27,unresolved_boundary,组,2,1
+6,28,unresolved_boundary,组,3,1
+6,29,unresolved_boundary,组,9,1
+6,30,unresolved_boundary,组,10,1
+6,31,unresolved_boundary,组,11,1
+6,32,unresolved_boundary,组,12,1
+6,33,unresolved_boundary,组,13,1
+6,34,unresolved_boundary,组,14,1
+7,2,boundary,组,4,1
+7,4,boundary,组,6,1
+7,6,boundary,组,8,1
+7,9,continuation_unverified,单元,4,1
+7,10,continuation_unverified,单元,6,1
+7,11,continuation_unverified,单元,8,1
+7,25,missing_section_parent,单元,3,1
+7,26,missing_section_parent,组,3 4,4
+7,27,unresolved_boundary,组,4,1
+7,28,missing_section_parent,组,4 5,7
+7,29,missing_section_parent,组,5,2
+7,30,unresolved_boundary,组,6,1
+7,31,missing_section_parent,组,6 7,8
+7,32,unresolved_boundary,组,8,1
+8,2,boundary,组,9 10,2
+8,3,boundary,组,13 14,2
+8,4,boundary,组,6,1
+8,5,boundary,组,7,1
+8,6,boundary,组,9,1
+8,7,boundary,组,14,1
+8,10,boundary,组,8 9,2
+8,13,boundary,组,16 17,2
+8,14,section_parent,单元,1,1
+8,15,section_parent,单元,1,1
+8,16,incomplete_section,单元,6,1
+8,17,missing_section_parent,组,6,6
+8,18,incomplete_section,单元,6,1
+8,19,incomplete_section,单元,6,1
+8,20,incomplete_section,单元,6,1
+8,21,incomplete_section,单元,6,1
+8,22,incomplete_section,单元,6,1
+8,23,incomplete_section,单元,6,1
+8,24,missing_section_parent,组,6,8
+8,25,incomplete_section,单元,6,1
+8,26,incomplete_section,单元,6,1
+8,27,incomplete_section,单元,6,1
+8,28,incomplete_section,单元,6,1
+8,29,incomplete_section,单元,6,1
+8,30,incomplete_section,单元,6,1
+8,31,incomplete_section,单元,6,1
+8,32,incomplete_section,单元,6,1
+8,33,missing_section_parent,组,6,4
+8,34,incomplete_section,单元,6,1
+8,35,incomplete_section,单元,6,1
+8,36,incomplete_section,单元,6,1
+8,37,incomplete_section,单元,7,1
+8,38,missing_section_parent,组,7,6
+8,39,incomplete_section,单元,7,1
+8,40,incomplete_section,单元,7,1
+8,41,incomplete_section,单元,7,1
+8,42,incomplete_section,单元,7,1
+8,43,incomplete_section,单元,7,1
+8,44,incomplete_section,单元,7,1
+8,45,missing_section_parent,组,7,5
+8,46,incomplete_section,单元,7,1
+8,47,incomplete_section,单元,7,1
+8,48,incomplete_section,单元,7,1
+8,49,incomplete_section,单元,7,1
+8,50,incomplete_section,单元,7,1
+8,51,missing_section_parent,组,7,5
+8,52,incomplete_section,单元,7,1
+8,53,incomplete_section,单元,7,1
+8,54,incomplete_section,单元,7,1
+8,55,incomplete_section,单元,7,1
+8,56,incomplete_section,单元,7,1
+8,57,missing_section_parent,组,7,4
+8,58,incomplete_section,单元,7,1
+8,59,incomplete_section,单元,7,1
+8,60,incomplete_section,单元,7,1
+8,61,incomplete_section,单元,8,1
+8,62,missing_section_parent,组,8,5
+8,63,incomplete_section,单元,8,1
+8,64,incomplete_section,单元,8,1
+8,65,incomplete_section,单元,8,1
+8,66,incomplete_section,单元,8,1
+8,67,incomplete_section,单元,8,1
+8,68,missing_section_parent,组,8,6
+8,69,incomplete_section,单元,8,1
+8,70,incomplete_section,单元,8,1
+8,71,incomplete_section,单元,8,1
+8,72,incomplete_section,单元,8,1
+8,73,incomplete_section,单元,8,1
+8,74,incomplete_section,单元,8,1
+8,75,missing_section_parent,组,8,3
+8,76,incomplete_section,单元,8,1
+8,77,incomplete_section,单元,8,1
+8,78,incomplete_section,单元,8,1
+8,79,missing_section_parent,组,8,7
+8,80,incomplete_section,单元,8,1
+8,81,incomplete_section,单元,8,1
+8,82,incomplete_section,单元,8,1
+8,83,incomplete_section,单元,8,1
+8,84,incomplete_section,单元,8,1
+8,85,incomplete_section,单元,8,1
+8,86,incomplete_section,单元,8,1
+8,87,missing_section_parent,组,8 9,18
+8,88,incomplete_section,单元,8,1
+8,89,incomplete_section,组,8 9,2
+8,90,incomplete_section,单元,9,1
+8,91,incomplete_section,单元,9,1
+8,92,incomplete_section,单元,9,1
+8,93,incomplete_section,单元,9,1
+8,94,incomplete_section,单元,9,1
+8,95,incomplete_section,单元,9,1
+8,96,incomplete_section,单元,9,1
+8,97,incomplete_section,单元,9,1
+8,98,incomplete_section,单元,9,1
+8,99,incomplete_section,单元,9,1
+8,100,incomplete_section,单元,9,1
+8,101,incomplete_section,单元,9,1
+8,102,incomplete_section,单元,9,1
+8,103,incomplete_section,单元,9,1
+8,104,incomplete_section,单元,9,1
+8,105,missing_section_parent,组,9 10 11,34
+8,106,incomplete_section,单元,9,1
+8,107,incomplete_section,单元,9,1
+8,108,incomplete_section,单元,9,1
+8,109,incomplete_section,组,9 10,2
+8,110,unresolved_boundary,组,9,1
+8,111,unresolved_boundary,组,10,1
+8,112,incomplete_section,单元,10,1
+8,113,incomplete_section,单元,10,1
+8,114,incomplete_section,单元,10,1
+8,115,incomplete_section,单元,10,1
+8,116,incomplete_section,单元,10,1
+8,117,incomplete_section,单元,10,1
+8,118,incomplete_section,组,10 11,22
+8,119,incomplete_section,单元,11,1
+8,120,missing_section_parent,组,11,7
+8,121,incomplete_section,单元,11,1
+8,122,incomplete_section,单元,11,1
+8,123,incomplete_section,单元,11,1
+8,124,incomplete_section,单元,11,1
+8,125,incomplete_section,单元,11,1
+8,126,incomplete_section,单元,11,1
+8,127,incomplete_section,单元,11,1
+8,128,missing_section_parent,组,11 12,17
+8,129,incomplete_section,单元,11,1
+8,130,incomplete_section,单元,11,1
+8,131,incomplete_section,单元,11,1
+8,132,incomplete_section,单元,11,1
+8,133,incomplete_section,单元,11,1
+8,134,incomplete_section,单元,11,1
+8,135,incomplete_section,单元,11,1
+8,136,incomplete_section,单元,11,1
+8,137,incomplete_section,单元,11,1
+8,138,incomplete_section,单元,11,1
+8,139,incomplete_section,单元,11,1
+8,140,incomplete_section,单元,11,1
+8,141,incomplete_section,单元,11,1
+8,142,incomplete_section,单元,11 12,1
+8,143,incomplete_section,组,12,2
+8,144,incomplete_section,单元,12,1
+8,145,missing_section_parent,组,12,11
+8,146,incomplete_section,单元,12,1
+8,147,incomplete_section,单元,12,1
+8,148,incomplete_section,单元,12,1
+8,149,incomplete_section,单元,12,1
+8,150,incomplete_section,单元,12,1
+8,151,incomplete_section,单元,12,1
+8,152,incomplete_section,单元,12,1
+8,153,incomplete_section,单元,12,1
+8,154,incomplete_section,单元,12,1
+8,155,incomplete_section,单元,12,1
+8,156,incomplete_section,单元,12,1
+8,157,missing_section_parent,组,12 13 14,31
+8,158,incomplete_section,单元,12,1
+8,159,incomplete_section,单元,12,1
+8,160,incomplete_section,单元,12,1
+8,161,incomplete_section,单元,13,1
+8,162,incomplete_section,单元,13,1
+8,163,incomplete_section,单元,13,1
+8,164,incomplete_section,单元,13,1
+8,165,incomplete_section,单元,13,1
+8,166,incomplete_section,单元,13,1
+8,167,incomplete_section,单元,13,1
+8,168,incomplete_section,单元,13,1
+8,169,incomplete_section,组,13 14,19
+8,170,unresolved_boundary,组,13,1
+8,171,unresolved_boundary,组,14,1
+8,172,incomplete_section,单元,14,1
+8,173,missing_section_parent,组,14,5
+8,174,incomplete_section,单元,14,1
+8,175,incomplete_section,单元,14,1
+8,176,incomplete_section,单元,14,1
+8,177,incomplete_section,单元,14,1
+8,178,incomplete_section,单元,14,1
+8,179,missing_section_parent,组,14,4
+8,180,incomplete_section,单元,14,1
+8,181,incomplete_section,单元,14,1
+8,182,incomplete_section,单元,14,1
+8,183,incomplete_section,单元,14,1
+8,184,missing_section_parent,组,14,5
+8,185,incomplete_section,单元,14,1
+8,186,incomplete_section,单元,14,1
+8,187,incomplete_section,单元,14,1
+8,188,incomplete_section,单元,14,1
+8,189,incomplete_section,单元,14,1
+8,190,missing_section_parent,组,14 15,38
+8,191,incomplete_section,单元,14,1
+8,192,incomplete_section,单元,14,1
+8,193,incomplete_section,单元,14,1
+8,194,incomplete_section,单元,14,1
+8,195,incomplete_section,单元,14,1
+8,196,incomplete_section,单元,14,1
+8,197,incomplete_section,单元,14,1
+8,198,incomplete_section,单元,14,1
+8,199,incomplete_section,单元,15,1
+8,200,incomplete_section,组,15,28
+8,201,incomplete_section,单元,16,1
+8,202,missing_section_parent,组,16,16
+8,203,incomplete_section,单元,16,1
+8,204,incomplete_section,单元,16,1
+8,205,incomplete_section,单元,16,1
+8,206,incomplete_section,单元,16,1
+8,207,incomplete_section,单元,16,1
+8,208,incomplete_section,单元,16,1
+8,209,incomplete_section,单元,16,1
+8,210,incomplete_section,单元,16,1
+8,211,incomplete_section,单元,16,1
+8,212,incomplete_section,单元,16,1
+8,213,incomplete_section,单元,16,1
+8,214,incomplete_section,单元,16,1
+8,215,incomplete_section,单元,16,1
+8,216,incomplete_section,单元,16,1
+8,217,incomplete_section,单元,16,1
+8,218,incomplete_section,单元,16,1
+8,219,missing_section_parent,组,16 17,15
+8,220,incomplete_section,单元,16,1
+8,221,incomplete_section,单元,16,1
+8,222,incomplete_section,单元,16,1
+8,223,incomplete_section,单元,16,1
+8,224,incomplete_section,单元,16,1
+8,225,incomplete_section,组,16 17,2
+8,226,incomplete_section,单元,17,1
+8,227,incomplete_section,单元,17,1
+8,228,incomplete_section,单元,17,1
+8,229,incomplete_section,单元,17,1
+8,230,incomplete_section,单元,17,1
+8,231,incomplete_section,组,17,2
+8,232,incomplete_section,单元,17,1
+8,233,missing_section_parent,组,17 18,21
+8,234,incomplete_section,单元,17,1
+8,235,incomplete_section,单元,17,1
+8,236,incomplete_section,单元,17,1
+8,237,incomplete_section,单元,17,1
+8,238,incomplete_section,单元,17,1
+8,239,incomplete_section,单元,17,1
+8,240,incomplete_section,单元,17,1
+8,241,incomplete_section,组,17 18,13
+8,242,incomplete_section,单元,18,1
+8,243,missing_section_parent,组,18,6
+8,244,incomplete_section,单元,18,1
+8,245,incomplete_section,单元,18,1
+8,246,incomplete_section,单元,18,1
+8,247,incomplete_section,单元,18,1
+8,248,incomplete_section,单元,18,1
+8,249,incomplete_section,单元,18,1
+8,250,missing_section_parent,组,18,8
+8,251,incomplete_section,单元,18,1
+8,252,incomplete_section,单元,18,1
+8,253,incomplete_section,单元,18,1
+8,254,incomplete_section,单元,18,1
+8,255,incomplete_section,单元,18,1
+8,256,incomplete_section,单元,18,1
+8,257,incomplete_section,单元,18,1
+8,258,incomplete_section,单元,18,1
+8,259,missing_section_parent,组,18,4
+8,260,incomplete_section,单元,18,1
+8,261,incomplete_section,单元,18,1
+8,262,incomplete_section,单元,18,1
+9,0,boundary,组,7 8,2
+9,1,boundary,组,10 11,2
+9,2,boundary,组,24 25,2
+9,3,boundary,组,25 26,2
+9,4,boundary,组,26 27,2
+9,5,boundary,组,28 29,2
+9,6,boundary,组,29 30,2
+9,8,boundary,组,21 22,2
+9,9,boundary,组,27 28,2
+9,10,boundary,组,7,1
+9,11,boundary,组,10,1
+9,21,incomplete_section,组,21 22,6
+9,22,unresolved_boundary,组,21,1
+9,23,unresolved_boundary,组,22,1
+10,2,decimal_spacing,单元,5,1
+10,3,decimal_spacing,单元,5,1
+10,4,decimal_spacing,单元,5,1
+10,5,decimal_spacing,单元,5,1
+10,6,decimal_spacing,单元,5,1
+10,7,decimal_spacing,单元,5,1
+10,8,decimal_spacing,单元,5,1
+10,9,decimal_spacing,单元,5,1
+10,10,decimal_spacing,单元,6,1
+10,11,decimal_spacing,单元,6,1
+10,12,decimal_spacing,单元,6,1
+10,13,decimal_spacing,单元,6,1
+10,14,decimal_spacing,单元,6,1
+10,15,decimal_spacing,单元,6,1
+10,16,decimal_spacing,单元,6,1
+10,17,decimal_spacing,单元,6,1
+10,18,decimal_spacing,单元,6,1
+10,19,decimal_spacing,单元,6,1
+10,20,decimal_spacing,单元,7,1
+10,21,decimal_spacing,单元,7,1
+10,22,decimal_spacing,单元,7,1
+10,23,decimal_spacing,单元,7,1
+10,24,decimal_spacing,单元,7,1
+10,25,decimal_spacing,单元,7,1
+10,26,decimal_spacing,单元,7,1
+10,27,decimal_spacing,单元,7,1
+10,28,decimal_spacing,单元,7,1
+10,29,decimal_spacing,单元,7,1
+10,30,decimal_spacing,单元,7,1
+10,31,decimal_spacing,单元,7,1
+10,32,decimal_spacing,单元,7,1
+10,33,decimal_spacing,单元,7,1
+10,34,decimal_spacing,单元,7,1
+10,35,decimal_spacing,单元,8,1
+10,36,decimal_spacing,单元,8,1
+10,37,decimal_spacing,单元,8,1
+10,38,decimal_spacing,单元,8,1
+10,39,decimal_spacing,单元,8,1
+10,40,decimal_spacing,单元,8,1
+11,12,section_parent,单元,1,1
+11,13,section_parent,单元,1,1
+12,0,boundary,组,5 6,2
+12,1,boundary,组,23 24,2
+12,2,boundary,组,24 25,2
+12,3,boundary,组,30 31,2
+12,5,boundary,组,1,2
+12,7,boundary,组,26 27,2
+12,8,boundary,组,27 28,2
+12,9,boundary,组,31 32,2
+12,10,boundary,组,32 33,2
+12,11,boundary,组,2 3,2
+12,12,boundary,组,10 11,2
+12,13,boundary,组,17 18,2
+12,14,boundary,组,21 22,2
+12,15,boundary,组,34 35,2
+12,16,boundary,组,36 37,2
+12,17,boundary,组,38 39,2
+12,18,section_parent,单元,1,1
+12,19,section_parent,单元,1,1
+12,20,unresolved_boundary,组,1,1
+12,21,unresolved_boundary,组,1,1
+12,22,unresolved_boundary,组,27,1
+12,23,unresolved_boundary,组,28,1
+13,2,boundary,组,10,1
+13,3,boundary,组,11,1
+13,4,boundary,组,12,1
+13,6,boundary,组,16,1
+13,7,continuation_unverified,单元,10,1
+13,8,continuation_unverified,单元,11,1
+13,9,continuation_unverified,单元,12,1
+13,10,continuation_unverified,单元,16,1
+13,11,section_parent,单元,1,1
+13,12,section_parent,单元,1,1
+13,13,unresolved_boundary,组,10,1
+13,14,unresolved_boundary,组,11,1
+13,15,unresolved_boundary,组,12,1
+13,16,unresolved_boundary,组,16,1
+15,0,boundary,组,44 45,2
+15,1,boundary,组,47 48,2
+15,2,boundary,组,49 50,2
+15,3,boundary,组,17 18,2
+15,5,boundary,组,27 28,2
+15,6,boundary,组,35 36,2
+15,7,boundary,组,38 39,2
+15,8,boundary,组,50 51,2
+15,10,boundary,组,44,1
+15,11,boundary,组,50,1
+15,17,boundary,组,13 14,1
+15,18,boundary,组,31 32,1
+15,22,boundary,组,53 54,1
+15,23,incomplete_section,组,17 18,2
+15,24,unresolved_boundary,组,17,1
+15,25,unresolved_boundary,组,18,1
+15,26,incomplete_section,组,27 28,5
+15,27,unresolved_boundary,组,27,1
+15,28,unresolved_boundary,组,28,1
+15,29,incomplete_section,组,35 36,2
+15,30,unresolved_boundary,组,35,1
+15,31,unresolved_boundary,组,36,1
+15,32,incomplete_section,组,38 39,2
+15,33,unresolved_boundary,组,38,1
+15,34,unresolved_boundary,组,39,1
+16,4,boundary,组,5,1
+16,5,boundary,组,6,1
+16,7,boundary,组,7,1
+16,8,boundary,组,7,1
+16,11,boundary,组,10,1
+16,13,boundary,组,11,1
+16,14,boundary,组,11,1
+16,17,continuation_unverified,单元,5,1
+16,18,continuation_unverified,单元,6,1
+16,19,continuation_unverified,单元,7,1
+16,20,continuation_unverified,单元,7,1
+16,21,continuation_unverified,单元,10,1
+16,22,continuation_unverified,单元,11,1
+16,23,continuation_unverified,单元,11,1
+16,25,unresolved_boundary,组,5,1
+16,26,unresolved_boundary,组,6,1
+16,27,unresolved_boundary,组,7,1
+16,28,unresolved_boundary,组,7,1
+16,29,unresolved_boundary,组,10,1
+16,30,unresolved_boundary,组,11,1
+16,31,unresolved_boundary,组,11,1
+17,2,boundary,组,3,1
+17,5,boundary,组,5,1
+17,6,boundary,组,6,1
+17,7,boundary,组,6,1
+17,8,boundary,组,7,1
+17,9,boundary,组,7,1
+17,11,boundary,组,10,1
+17,13,boundary,组,11,2
+17,15,boundary,组,13,1
+17,18,continuation_unverified,单元,3,1
+17,19,continuation_unverified,单元,5,1
+17,20,continuation_unverified,单元,6,1
+17,21,continuation_unverified,单元,6,1
+17,22,continuation_unverified,单元,7,1
+17,23,continuation_unverified,单元,7,1
+17,24,continuation_unverified,单元,10,1
+17,25,continuation_unverified,单元,13,1
+17,28,section_parent,单元,1,1
+17,29,unresolved_boundary,组,3,1
+17,30,unresolved_boundary,组,5,1
+17,31,unresolved_boundary,组,6,1
+17,32,unresolved_boundary,组,6,1
+17,33,unresolved_boundary,组,7,1
+17,34,unresolved_boundary,组,7,1
+17,35,unresolved_boundary,组,10,1
+17,36,unresolved_boundary,组,11,1
+17,37,unresolved_boundary,组,11,1
+17,38,unresolved_boundary,组,13,1
+18,0,boundary,组,4,1
+18,2,boundary,组,6,1
+18,3,boundary,组,7,1
+18,4,boundary,组,9,1
+18,5,continuation_unverified,单元,4,1
+18,6,continuation_unverified,单元,6,1
+18,7,continuation_unverified,单元,7,1
+18,8,continuation_unverified,单元,9,1
+18,9,section_parent,单元,1,1
+18,10,section_parent,单元,1,1
+18,11,unresolved_boundary,组,4,1
+18,12,unresolved_boundary,组,6,1
+18,13,unresolved_boundary,组,7,1
+18,14,unresolved_boundary,组,9,1
+19,3,boundary,组,3,1
+19,5,boundary,组,4,1
+19,6,boundary,组,4,1
+19,9,boundary,组,11,1
+19,10,boundary,组,11,1
+19,11,boundary,组,12,1
+19,14,boundary,组,16,1
+19,16,continuation_unverified,单元,3,1
+19,17,continuation_unverified,单元,4,1
+19,18,continuation_unverified,单元,4,1
+19,19,continuation_unverified,单元,11,1
+19,20,continuation_unverified,单元,11,1
+19,21,continuation_unverified,单元,12,1
+19,22,continuation_unverified,单元,16,1
+19,36,section_parent,单元,1,1
+19,37,unresolved_boundary,组,3,1
+19,38,unresolved_boundary,组,4,1
+19,39,unresolved_boundary,组,4,1
+19,40,missing_section_parent,组,9 10,8
+19,41,unresolved_boundary,组,11,1
+19,42,unresolved_boundary,组,11,1
+19,43,unresolved_boundary,组,12,1
+19,44,unresolved_boundary,组,16,1
+21,0,boundary,组,7 8,2
+21,17,section_parent,单元,1,1
+21,18,section_parent,单元,1,1
+21,19,section_parent,单元,1,1
+21,20,section_parent,单元,1,1
+21,21,section_parent,单元,1,1
+21,22,section_parent,单元,1,1
+21,23,section_parent,单元,1,1
+21,24,unresolved_boundary,组,7,1
+21,25,unresolved_boundary,组,8,1
+22,9,boundary,组,2 3,2
+22,16,boundary,组,3 4,2
+22,19,boundary,组,4 5,2
+22,56,section_parent,单元,1,1
+22,57,section_parent,单元,1,1
+22,58,section_parent,单元,1,1
+22,59,section_parent,单元,1,1
+22,60,section_parent,单元,1,1
+22,61,section_parent,单元,1,1
+22,62,section_parent,单元,1,1
+22,63,section_parent,单元,1,1
+22,64,unresolved_boundary,组,2,1
+22,65,unresolved_boundary,组,3,1
+23,0,boundary,组,4 5,2
+23,1,boundary,组,7 8,2
+23,14,section_parent,单元,1,1
+23,15,section_parent,单元,1,1
+23,16,section_parent,单元,1,1
+23,17,section_parent,单元,1,1
+23,18,section_parent,单元,1,1
+23,19,section_parent,单元,1,1
+23,20,section_parent,单元,1,1
+23,21,section_parent,单元,1,1
+23,22,unresolved_boundary,组,4,1
+23,23,unresolved_boundary,组,5,1
+23,24,unresolved_boundary,组,7,1
+23,25,unresolved_boundary,组,8,1
+24,3,boundary,组,3 4,2
+24,8,section_parent,单元,1,1
+24,9,section_parent,单元,1,1
+24,10,section_parent,单元,1,1
+24,11,section_parent,单元,1,1
+24,12,section_parent,单元,1,1
+24,13,section_parent,单元,1,1
+24,14,section_parent,单元,1,1
+24,15,unresolved_boundary,组,3,1
+24,16,unresolved_boundary,组,4,1
+25,1,boundary,组,5 6,2
+25,13,section_parent,单元,1,1
+25,14,section_parent,单元,1,1
+25,15,section_parent,单元,1,1
+25,16,section_parent,单元,1,1
+25,17,section_parent,单元,1,1
+25,18,section_parent,单元,1,1
+25,19,section_parent,单元,1,1
+25,20,section_parent,单元,1,1
+25,21,unresolved_boundary,组,5,1
+25,22,unresolved_boundary,组,6,1
+26,3,section_parent,单元,1,1
+26,4,section_parent,单元,1,1
+26,5,section_parent,单元,1,1
+26,6,section_parent,单元,1,1
+26,7,section_parent,单元,1,1
+26,8,section_parent,单元,1,1
+26,9,section_parent,单元,1,1
+26,10,section_parent,单元,1,1
+26,11,open_condition,单元,2,1
+27,13,section_parent,单元,1,1
+27,14,section_parent,单元,1,1
+27,15,section_parent,单元,1,1
+27,16,section_parent,单元,1,1
+27,17,section_parent,单元,1,1
+27,18,section_parent,单元,1,1
+27,19,section_parent,单元,1,1
+27,20,section_parent,单元,1,1
+28,1,boundary,组,5 6,2
+28,2,boundary,组,6 7,2
+28,3,boundary,组,8 9,2
+28,20,section_parent,单元,1,1
+28,21,section_parent,单元,1,1
+28,22,section_parent,单元,1,1
+28,23,section_parent,单元,1,1
+28,24,section_parent,单元,1,1
+28,25,section_parent,单元,1,1
+28,26,section_parent,单元,1,1
+28,27,section_parent,单元,1,1
+28,28,unresolved_boundary,组,5,1
+28,29,unresolved_boundary,组,6,1
+28,30,unresolved_boundary,组,6,1
+28,31,unresolved_boundary,组,7,1
+28,32,unresolved_boundary,组,8,1
+28,33,unresolved_boundary,组,9,1
+29,5,boundary,组,2 3,2
+29,18,boundary,组,7 8,2
+30,1,boundary,组,5 6,2
+30,17,section_parent,单元,1,1
+30,18,section_parent,单元,1,1
+30,19,section_parent,单元,1,1
+30,20,section_parent,单元,1,1
+30,21,section_parent,单元,1,1
+30,22,section_parent,单元,1,1
+30,23,section_parent,单元,1,1
+30,24,section_parent,单元,1,1
+30,25,unresolved_boundary,组,5,1
+30,26,unresolved_boundary,组,6,1
+31,0,boundary,组,1,2
+31,2,boundary,组,3 4,2
+31,6,section_parent,单元,1,1
+31,7,section_parent,单元,1,1
+31,8,unresolved_boundary,组,1,1
+31,9,section_parent,单元,1,1
+31,10,unresolved_boundary,组,1,1
+31,11,section_parent,单元,1,1
+31,12,section_parent,单元,1,1
+31,13,section_parent,单元,1,1
+31,14,section_parent,单元,1,1
+31,15,unresolved_boundary,组,3,1
+31,16,unresolved_boundary,组,4,1
+32,10,section_parent,单元,1,1
+32,11,section_parent,单元,1,1
+32,12,section_parent,单元,1,1
+32,13,section_parent,单元,1,1
+32,14,section_parent,单元,1,1
+32,15,section_parent,单元,1,1
+32,16,section_parent,单元,1,1
+32,17,section_parent,单元,1,1
+34,7,boundary,组,5 6,2
+34,14,section_parent,单元,1,1
+34,15,section_parent,单元,1,1
+34,16,section_parent,单元,1,1
+34,17,section_parent,单元,1,1
+34,18,section_parent,单元,1,1
+34,19,section_parent,单元,1,1
+34,20,section_parent,单元,1,1
+34,21,section_parent,单元,1,1
+35,1,boundary,组,5 6,2
+35,29,section_parent,单元,1,1
+35,30,section_parent,单元,1,1
+35,31,section_parent,单元,1,1
+35,32,section_parent,单元,1,1
+35,33,section_parent,单元,1,1
+35,34,section_parent,单元,1,1
+35,35,section_parent,单元,1,1
+35,36,section_parent,单元,1,1
+36,0,boundary,组,1,2
+36,41,section_parent,单元,1,1
+36,42,section_parent,单元,1,1
+36,43,unresolved_boundary,组,1,1
+36,44,section_parent,单元,1,1
+36,45,unresolved_boundary,组,1,1
+36,46,section_parent,单元,1,1
+36,47,section_parent,单元,1,1
+36,48,section_parent,单元,1,1
+36,49,section_parent,单元,1,1
+36,50,section_parent,单元,1,1
+36,51,section_parent,单元,1,1
+37,0,boundary,组,2,1
+37,1,boundary,组,3,1
+37,3,boundary,组,5,1
+37,5,boundary,组,5,2
+37,6,continuation_unverified,单元,2,1
+37,7,continuation_unverified,单元,3,1
+37,8,continuation_unverified,单元,5,1
+37,9,boundary,组,2 3,2
+37,14,unresolved_boundary,组,2,1
+37,15,missing_section_parent,组,3,2
+37,16,missing_section_parent,组,3,4
+37,17,unresolved_boundary,组,3,1
+37,18,missing_section_parent,组,4,2
+37,19,unresolved_boundary,组,5,1
+37,20,unresolved_boundary,组,5,1
+37,21,unresolved_boundary,组,5,1
+38,0,boundary,组,2,1
+38,1,boundary,组,3,1
+38,3,boundary,组,5,1
+38,5,boundary,组,5,2
+38,6,continuation_unverified,单元,2,1
+38,7,continuation_unverified,单元,3,1
+38,8,continuation_unverified,单元,5,1
+38,11,boundary,组,2 3,2
+38,19,unresolved_boundary,组,2,1
+38,20,missing_section_parent,组,3,2
+38,21,missing_section_parent,组,3,4
+38,22,unresolved_boundary,组,3,1
+38,23,missing_section_parent,组,4,2
+38,24,unresolved_boundary,组,5,1
+38,25,unresolved_boundary,组,5,1
+38,26,unresolved_boundary,组,5,1
+39,0,boundary,组,19 20,2
+39,1,boundary,组,25 26,2
+39,2,boundary,组,26 27,2
+39,3,boundary,组,27 28,2
+39,4,boundary,组,30 31,2
+39,5,boundary,组,38 39,2
+39,6,boundary,组,39 40,2
+39,7,boundary,组,41 42,2
+39,8,boundary,组,44 45,2
+39,9,boundary,组,46 47,2
+39,10,boundary,组,50 51,2
+39,11,boundary,组,53 54,2
+39,12,boundary,组,54 55,2
+39,13,boundary,组,55 56,2
+39,14,boundary,组,58 59,2
+39,15,boundary,组,60 61,2
+39,16,boundary,组,68 69,2
+39,17,boundary,组,69 70,2
+39,18,boundary,组,70 71,2
+39,19,boundary,组,71 72,2
+39,20,boundary,组,72 73,2
+39,21,boundary,组,73 74,2
+39,22,boundary,组,74 75,2
+39,23,boundary,组,75 76,2
+39,24,boundary,组,76 77,2
+39,25,boundary,组,77 78,2
+39,26,boundary,组,78 79,2
+39,27,boundary,组,79 80,2
+39,28,boundary,组,80 81,2
+39,29,boundary,组,81 82,2
+39,30,boundary,组,49 50,2
+39,31,boundary,组,19,1
+39,32,boundary,组,25,1
+39,33,boundary,组,26,1
+39,34,boundary,组,27,1
+39,35,boundary,组,30,1
+39,36,boundary,组,38,1
+39,37,boundary,组,39,1
+39,38,boundary,组,41,1
+39,39,boundary,组,44,1
+39,40,boundary,组,49,1
+39,41,boundary,组,53,1
+39,42,boundary,组,54,1
+39,43,boundary,组,55,1
+39,44,boundary,组,60,1
+39,46,boundary,组,9 10,1
+39,47,continued_table,单元,14,1
+39,49,continued_table,单元,55,1
+39,51,continued_table,单元,87,1
+39,52,section_parent,单元,1,1
+39,53,section_parent,单元,1,1
+39,54,section_parent,单元,1,1
+39,55,missing_section_parent,单元,8,1
+39,56,incomplete_section,单元,8,1
+39,57,missing_section_parent,单元,8,1
+39,58,incomplete_section,单元,8,1
+39,59,missing_section_parent,单元,8,1
+39,60,incomplete_section,单元,8,1
+39,61,missing_section_parent,单元,8,1
+39,62,incomplete_section,单元,8,1
+39,63,missing_section_parent,单元,8,1
+39,64,incomplete_section,单元,8,1
+39,65,missing_section_parent,单元,8,1
+39,66,incomplete_section,单元,8,1
+39,67,missing_section_parent,单元,8,1
+39,68,incomplete_section,单元,8,1
+39,69,missing_section_parent,单元,8,1
+39,70,incomplete_section,单元,8,1
+39,71,missing_section_parent,单元,8 9,1
+39,72,incomplete_section,单元,9,1
+39,73,missing_section_parent,单元,9,1
+39,74,incomplete_section,单元,9,1
+39,75,missing_section_parent,单元,9,1
+39,76,incomplete_section,单元,9,1
+39,77,missing_section_parent,单元,9,1
+39,78,incomplete_section,单元,9,1
+39,79,unverified_continued_table,单元,14,1
+39,80,unverified_continued_table,单元,55,1
+39,81,unresolved_boundary,组,69,1
+39,82,unverified_continued_table,单元,69,1
+39,83,unresolved_boundary,组,70,1
+39,84,unverified_continued_table,单元,70,1
+39,85,unresolved_boundary,组,71,1
+39,86,unverified_continued_table,单元,71,1
+39,87,unresolved_boundary,组,73,1
+39,88,unverified_continued_table,单元,73,1
+39,89,unresolved_boundary,组,74,1
+39,90,unverified_continued_table,单元,74,1
+39,91,unresolved_boundary,组,75,1
+39,92,unverified_continued_table,单元,75,1
+39,93,unresolved_boundary,组,76,1
+39,94,unverified_continued_table,单元,76,1
+39,95,unresolved_boundary,组,77,1
+39,96,unverified_continued_table,单元,77,1
+39,97,unresolved_boundary,组,79,1
+39,98,unverified_continued_table,单元,79,1
+39,99,unresolved_boundary,组,80,1
+39,100,unverified_continued_table,单元,80,1
+39,101,unresolved_boundary,组,81,1
+39,102,unverified_continued_table,单元,81,1
+39,103,unverified_continued_table,单元,87,1
+41,2,boundary,组,14 15,2
+41,3,boundary,组,14,1
+42,2,boundary,组,3,1
+42,3,boundary,组,3,1
+42,4,boundary,组,4,1
+42,5,boundary,组,5,1
+42,6,boundary,组,6,1
+42,8,boundary,组,8,2
+42,10,boundary,组,9,1
+42,12,boundary,组,5,1
+42,13,continuation_unverified,单元,3,1
+42,14,continuation_unverified,单元,3,1
+42,15,continuation_unverified,单元,4,1
+42,16,continuation_unverified,单元,5,1
+42,17,continuation_unverified,单元,6,1
+42,18,continuation_unverified,单元,9,1
+42,26,unresolved_boundary,组,3,1
+42,27,unresolved_boundary,组,3,1
+42,28,unresolved_boundary,组,4,1
+42,29,unresolved_boundary,组,5,1
+42,30,unresolved_boundary,组,6,1
+42,31,unresolved_boundary,组,7 8,1
+42,32,unresolved_boundary,组,8,1
+42,33,missing_section_parent,组,9,4
+42,34,unresolved_boundary,组,9,1
+44,4,section_parent,单元,1,1
+44,5,section_parent,单元,1,1
+45,2,boundary,组,3,2
+45,4,boundary,组,2 3,2
+45,5,unresolved_boundary,组,3,1
+45,6,unresolved_boundary,组,3,1
+46,2,boundary,组,3,2
+46,3,boundary,组,2 3,2
+46,4,unresolved_boundary,组,3,1
+46,5,unresolved_boundary,组,3,1
+47,1,boundary,组,2 3,2
+47,2,missing_section_parent,组,8,2
+47,3,missing_section_parent,组,9 10,2
+48,1,boundary,组,2 3,2
+48,2,missing_section_parent,组,8,2
+48,3,missing_section_parent,组,9 10,2
+49,1,boundary,组,2 3,2
+49,2,missing_section_parent,组,8,2
+49,3,missing_section_parent,组,9 10,2
+50,1,boundary,组,2 3,2
+50,2,missing_section_parent,组,8,2
+50,3,missing_section_parent,组,9 10,2
+51,1,boundary,组,2 3,2
+51,2,missing_section_parent,组,8,2
+51,3,missing_section_parent,组,9 10,2
+52,0,boundary,组,2 3,2
+52,1,missing_section_parent,组,8,2
+52,2,missing_section_parent,组,8 9,2
+53,2,boundary,组,2 3,2
+53,3,missing_section_parent,组,8,2
+53,4,missing_section_parent,组,8 9,2
+54,1,boundary,组,10 11,2
+54,2,boundary,组,2 3,2
+54,3,missing_section_parent,组,8,2
+54,4,missing_section_parent,组,8 9,2
+54,5,unresolved_boundary,组,10,1
+54,6,unresolved_boundary,组,11,1
+55,2,boundary,组,2 3,2
+55,3,missing_section_parent,组,8,2
+55,4,missing_section_parent,组,8 9,2
+56,2,boundary,组,2 3,2
+56,3,missing_section_parent,组,8,2
+56,4,missing_section_parent,组,8 9,2
+57,1,boundary,组,2 3,2
+57,2,missing_section_parent,组,8,2
+57,3,missing_section_parent,组,9 10,2
+58,1,boundary,组,2 3,2
+58,2,missing_section_parent,组,8,2
+58,3,missing_section_parent,组,9 10,2
+59,2,boundary,组,2 3,2
+59,3,missing_section_parent,组,8 9,3
+59,4,missing_section_parent,组,9 10,2
+60,2,boundary,组,2 3,2
+60,3,missing_section_parent,组,8,2
+60,4,missing_section_parent,组,9 10,2
+61,1,boundary,组,2 3,2
+61,2,missing_section_parent,组,8,2
+61,3,missing_section_parent,组,9 10,2
+62,1,boundary,组,2 3,2
+62,2,missing_section_parent,组,8,2
+62,3,missing_section_parent,组,9 10,2
+63,2,boundary,组,2 3,2
+63,3,missing_section_parent,组,8,2
+63,4,missing_section_parent,组,9 10,2
+64,1,boundary,组,2 3,2
+64,2,missing_section_parent,组,8,2
+64,3,missing_section_parent,组,9 10,2
+65,2,boundary,组,2 3,2
+65,3,missing_section_parent,组,8,2
+65,4,missing_section_parent,组,9 10,2
+66,39,section_parent,单元,1,1
+66,40,section_parent,单元,1,1
+66,41,section_parent,单元,1,1
+66,42,section_parent,单元,1,1
+66,43,section_parent,单元,1,1
+66,44,section_parent,单元,1,1
+66,45,section_parent,单元,1,1
+66,46,section_parent,单元,1,1
+68,0,unpaired_resume,组,6,4
+68,3,boundary,组,3 4,2
+68,6,boundary,组,2,1
+68,7,boundary,组,2,1
+68,8,boundary,组,3,1
+68,9,boundary,组,3,1
+68,12,decimal_spacing,单元,3,1
+68,13,decimal_spacing,单元,4,1
+68,15,missing_section_parent,组,2,6
+68,16,missing_section_parent,组,2 3,8
+68,17,missing_section_parent,组,3,12
+68,18,missing_section_parent,单元,3,1
+68,19,unresolved_boundary,组,3,1
+68,20,unresolved_boundary,组,4,1
+69,0,unpaired_resume,组,6,4
+69,3,boundary,组,3 4,2
+69,6,boundary,组,2,1
+69,7,boundary,组,2,1
+69,8,boundary,组,3,1
+69,9,boundary,组,3,1
+69,14,decimal_spacing,单元,3,1
+69,16,decimal_spacing,单元,4,1
+69,21,missing_section_parent,组,2,6
+69,22,missing_section_parent,组,2 3,8
+69,23,missing_section_parent,组,3,12
+69,24,missing_section_parent,单元,3,1
+69,25,unresolved_boundary,组,3,1
+69,26,unresolved_boundary,组,4,1
+70,0,unpaired_resume,页,6,26
+70,1,unpaired_resume,页,7,22
+70,10,missing_section_parent,组,4,5
+72,2,boundary,组,4,1
+72,3,boundary,组,6,1
+72,4,boundary,组,7,1
+72,7,boundary,组,6,2
+72,8,continuation_unverified,单元,4,1
+72,9,continuation_unverified,单元,6,1
+72,10,continuation_unverified,单元,7,1
+72,20,unresolved_boundary,组,4,1
+72,21,unresolved_boundary,组,6,1
+72,22,unresolved_boundary,组,6,1
+72,23,unresolved_boundary,组,6,1
+72,24,unresolved_boundary,组,7,1
+73,0,unpaired_resume,页,5,22
+73,1,unpaired_resume,页,6,29
+73,5,boundary,组,5,1
+73,8,boundary,组,1 2,2
+73,9,continuation_unverified,单元,5,1
+73,12,decimal_spacing,单元,2,1
+73,15,decimal_spacing,单元,3,1
+73,18,decimal_spacing,单元,4,1
+73,21,decimal_spacing,单元,5,1
+73,31,unresolved_boundary,组,1,1
+73,32,unresolved_boundary,组,2,1
+73,33,unresolved_boundary,组,5,1
+74,6,decimal_spacing,单元,2,1
+74,9,boundary,组,2 3,2
+74,10,decimal_spacing,单元,3,1
+74,11,decimal_spacing,单元,3,1
+74,12,decimal_spacing,单元,3,1
+74,15,decimal_spacing,单元,4,1
+74,16,decimal_spacing,单元,4,1
+74,17,decimal_spacing,单元,4,1
+75,0,unpaired_resume,页,4,27
+75,1,unpaired_resume,页,5,36
+75,5,boundary,组,3,1
+75,7,boundary,组,4,1
+75,10,continuation_unverified,单元,3,1
+75,11,continuation_unverified,单元,4,1
+75,23,missing_section_parent,组,2 3 4,15
+75,24,unresolved_boundary,组,3,1
+75,25,unresolved_boundary,组,4,1
+77,1,boundary,组,2 3,2
+77,37,unresolved_boundary,组,2,1
+77,38,unresolved_boundary,组,3,1
+78,6,boundary,组,16 17,2
+78,7,boundary,组,20 21,2
+78,8,boundary,组,21 22,2
+78,9,boundary,组,9 10,2
+78,10,boundary,组,10 11,2
+78,13,section_parent,单元,1,1
+79,0,unpaired_resume,页,3,25
+79,1,unpaired_resume,页,4,26
+79,2,boundary,组,1,2
+79,3,boundary,组,3,1
+79,5,boundary,组,3 4,1
+79,7,continuation_unverified,单元,3,1
+79,19,unresolved_boundary,组,1,1
+79,20,unresolved_boundary,组,1,1
+79,21,unresolved_boundary,组,3,1
+79,22,unresolved_boundary,组,4,1
+80,1,boundary,组,5,1
+80,2,boundary,组,5,1
+80,3,boundary,组,6,1
+80,4,boundary,组,7,1
+80,5,boundary,组,8,1
+80,6,continuation_unverified,单元,5,1
+80,7,continuation_unverified,单元,5,1
+80,8,continuation_unverified,单元,6,1
+80,9,continuation_unverified,单元,7,1
+80,10,continuation_unverified,单元,8,1
+80,11,boundary,组,1 2,2
+80,13,unresolved_boundary,组,5,1
+80,14,unresolved_boundary,组,5,1
+80,15,unresolved_boundary,组,6,1
+80,16,unresolved_boundary,组,7,1
+80,17,unresolved_boundary,组,8,1
+82,6,boundary,组,16,1
+82,8,continuation_unverified,单元,16,1
+82,12,section_parent,单元,1,1
+82,13,unresolved_boundary,组,16,1
+83,2,boundary,组,6,1
+83,3,boundary,组,10,1
+83,5,continuation_unverified,单元,6,1
+83,6,continuation_unverified,单元,10,1
+83,8,boundary,组,6 7,2
+83,9,decimal_spacing,单元,7,1
+83,10,boundary,组,7 8,2
+83,12,decimal_spacing,单元,9,1
+83,13,decimal_spacing,单元,9,1
+83,14,decimal_spacing,单元,10,1
+83,15,decimal_spacing,单元,10,1
+83,16,decimal_spacing,单元,10,1
+83,17,decimal_spacing,单元,11,1
+83,18,decimal_spacing,单元,11,1
+83,19,unresolved_boundary,组,6,1
+83,20,unresolved_boundary,组,10,1
+84,4,boundary,组,3,2
+84,10,boundary,组,6,1
+84,12,boundary,组,7,1
+84,14,boundary,组,8,1
+84,17,boundary,组,10,2
+84,19,boundary,组,11,1
+84,23,boundary,组,8,2
+84,24,continuation_unverified,单元,6,1
+84,25,continuation_unverified,单元,7,1
+84,26,continuation_unverified,单元,8,1
+84,27,continuation_unverified,单元,11,1
+84,40,unresolved_boundary,组,3,1
+84,41,unresolved_boundary,组,3,1
+84,42,unresolved_boundary,组,6,1
+84,43,unresolved_boundary,组,7,1
+84,44,unresolved_boundary,组,8,1
+84,45,unresolved_boundary,组,8,1
+84,46,unresolved_boundary,组,8,1
+84,47,unresolved_boundary,组,9 10,1
+84,48,unresolved_boundary,组,10,1
+84,49,unresolved_boundary,组,11,1
+85,3,boundary,组,3,1
+85,5,boundary,组,4,1
+85,6,boundary,组,4,1
+85,8,boundary,组,6,1
+85,10,boundary,组,7,1
+85,11,boundary,组,8,1
+85,13,boundary,组,10,1
+85,14,boundary,组,11,1
+85,16,boundary,组,12,1
+85,18,boundary,组,13,1
+85,20,boundary,组,14,1
+85,22,continuation_unverified,单元,3,1
+85,23,continuation_unverified,单元,4,1
+85,24,continuation_unverified,单元,4,1
+85,25,continuation_unverified,单元,6,1
+85,26,continuation_unverified,单元,7,1
+85,27,continuation_unverified,单元,8,1
+85,28,continuation_unverified,单元,10,1
+85,29,continuation_unverified,单元,11,1
+85,30,continuation_unverified,单元,12,1
+85,31,continuation_unverified,单元,13,1
+85,32,continuation_unverified,单元,14,1
+85,34,unresolved_boundary,组,3,1
+85,35,unresolved_boundary,组,4,1
+85,36,unresolved_boundary,组,4,1
+85,37,unresolved_boundary,组,6,1
+85,38,unresolved_boundary,组,7,1
+85,39,unresolved_boundary,组,8,1
+85,40,unresolved_boundary,组,10,1
+85,41,unresolved_boundary,组,11,1
+85,42,unresolved_boundary,组,12,1
+85,43,unresolved_boundary,组,13,1
+85,44,unresolved_boundary,组,14,1
+86,0,boundary,组,1,2
+86,1,boundary,组,2,2
+86,5,boundary,组,5 6,2
+86,32,boundary,组,14 15,2
+86,48,section_parent,单元,1,1
+86,49,section_parent,单元,1,1
+86,50,section_parent,单元,1,1
+86,51,section_parent,单元,1,1
+86,52,section_parent,单元,1,1
+86,53,section_parent,单元,1,1
+86,54,section_parent,单元,1,1
+86,55,section_parent,单元,1,1
+86,56,unresolved_boundary,组,1,1
+86,57,unresolved_boundary,组,1,1
+86,58,unresolved_boundary,组,2,1
+86,59,unresolved_boundary,组,2,1
+86,60,unresolved_boundary,组,5,1
+86,61,unresolved_boundary,组,6,1
+87,11,section_parent,单元,1,1
+88,11,decimal_spacing,单元,4,1
+88,12,decimal_spacing,单元,4,1
+88,14,decimal_spacing,单元,5,1
+88,15,decimal_spacing,单元,5,1
+90,1,boundary,组,3,1
+90,2,boundary,组,3,1
+90,3,boundary,组,3 4,2
+90,4,continuation_unverified,单元,3,1
+90,5,continuation_unverified,单元,3,1
+90,8,special_character,单元,1,1
+90,9,special_character,单元,1,1
+90,10,special_character,单元,1,1
+90,11,special_character,单元,1,1
+90,12,special_character,单元,1,1
+90,13,special_character,单元,1,1
+90,15,special_character,单元,2,1
+90,16,special_character,单元,2,1
+90,17,special_character,单元,2,1
+90,18,special_character,单元,2,1
+90,19,special_character,单元,2,1
+90,20,special_character,单元,2,1
+90,21,special_character,单元,2,1
+90,22,special_character,单元,2,1
+90,23,special_character,单元,2,1
+90,24,special_character,单元,2,1
+90,25,special_character,单元,3,1
+90,26,special_character,单元,3,1
+90,27,special_character,单元,3,1
+90,28,special_character,单元,3,1
+90,29,special_character,单元,3,1
+90,30,special_character,单元,3,1
+90,32,special_character,单元,4,1
+90,33,special_character,单元,4,1
+90,34,special_character,单元,4,1
+90,44,special_character,单元,4,1
+90,45,special_character,单元,4,1
+90,46,special_character,单元,4,1
+90,47,special_character,单元,4,1
+90,48,unresolved_boundary,组,3,1
+90,49,unresolved_boundary,组,3,1
+90,50,unresolved_boundary,组,3,1
+90,51,unresolved_boundary,组,4,1
+91,3,boundary,组,3 4,2
+91,11,unresolved_boundary,组,3,1
+91,12,unresolved_boundary,组,4,1
+91,13,missing_section_parent,组,4,9
+93,0,unpaired_resume,单元,4,1
+93,5,boundary,组,3 4,1
+93,7,boundary,组,3 4,2
+93,10,decimal_spacing,单元,1,1
+93,13,decimal_spacing,单元,3,1
+93,14,decimal_spacing,单元,3,1
+93,24,unresolved_boundary,组,3,1
+93,25,unresolved_boundary,组,4,1
+94,1,boundary,组,2,1
+94,5,continuation_unverified,单元,2,1
+94,8,decimal_spacing,单元,2,1
+94,23,unresolved_boundary,组,2,1
+95,1,boundary,组,4 5,2
+95,2,boundary,组,4,1
+95,4,boundary,组,8 9,2
+96,4,boundary,组,6,1
+96,5,continuation_unverified,单元,6,1
+96,11,boundary,组,3 4,2
+96,12,decimal_spacing,单元,4,1
+96,14,decimal_spacing,单元,5,1
+96,22,unresolved_boundary,组,6,1
+97,4,boundary,组,6,1
+97,5,continuation_unverified,单元,6,1
+97,11,boundary,组,3 4,2
+97,12,decimal_spacing,单元,4,1
+97,14,decimal_spacing,单元,5,1
+97,22,unresolved_boundary,组,6,1
+98,5,boundary,组,7,1
+98,8,boundary,组,6,2
+98,9,continuation_unverified,单元,7,1
+98,10,boundary,组,1 2,2
+98,11,boundary,组,7 8,2
+98,12,missing_section_parent,单元,4,1
+98,13,missing_section_parent,单元,5,1
+98,15,unresolved_boundary,组,7,1
+99,10,boundary,组,1 2,2
+99,11,boundary,组,6 7,2
+100,1,boundary,组,2,1
+100,3,boundary,组,5,1
+100,5,boundary,组,6,1
+100,7,boundary,组,7,1
+100,10,boundary,组,9,1
+100,11,boundary,组,9,1
+100,12,boundary,组,10,1
+100,13,boundary,组,10,1
+100,14,boundary,组,11,1
+100,15,boundary,组,12,1
+100,16,boundary,组,13,1
+100,18,boundary,组,14,1
+100,19,boundary,组,14,1
+100,20,boundary,组,15,1
+100,21,boundary,组,15,1
+100,22,boundary,组,16,1
+100,23,continuation_unverified,单元,2,1
+100,24,continuation_unverified,单元,5,1
+100,25,continuation_unverified,单元,6,1
+100,26,continuation_unverified,单元,7,1
+100,27,continuation_unverified,单元,9,1
+100,28,continuation_unverified,单元,9,1
+100,29,continuation_unverified,单元,10,1
+100,30,continuation_unverified,单元,10,1
+100,31,continuation_unverified,单元,11,1
+100,32,continuation_unverified,单元,12,1
+100,33,continuation_unverified,单元,13,1
+100,34,continuation_unverified,单元,14,1
+100,35,continuation_unverified,单元,14,1
+100,36,continuation_unverified,单元,15,1
+100,37,continuation_unverified,单元,15,1
+100,38,continuation_unverified,单元,16,1
+100,41,unresolved_boundary,组,2,1
+100,42,unresolved_boundary,组,5,1
+100,43,unresolved_boundary,组,6,1
+100,44,unresolved_boundary,组,7,1
+100,45,unresolved_boundary,组,9,1
+100,46,unresolved_boundary,组,9,1
+100,47,unresolved_boundary,组,10,1
+100,48,unresolved_boundary,组,10,1
+100,49,unresolved_boundary,组,11,1
+100,50,unresolved_boundary,组,12,1
+100,51,unresolved_boundary,组,13,1
+100,52,unresolved_boundary,组,14,1
+100,53,unresolved_boundary,组,14,1
+100,54,unresolved_boundary,组,15,1
+100,55,unresolved_boundary,组,15,1
+100,56,unresolved_boundary,组,16,1
+102,1,boundary,组,4 5,2
+102,2,decimal_spacing,单元,4,1
+102,3,decimal_spacing,单元,4,1
+102,8,unresolved_boundary,组,4,1
+102,9,unresolved_boundary,组,5,1
+105,1,boundary,组,2,2
+105,3,boundary,组,3,2
+105,5,boundary,组,4,2
+105,12,boundary,组,7,2
+105,21,boundary,组,4,1
+105,34,unresolved_boundary,组,2,1
+105,35,unresolved_boundary,组,2 3,1
+105,36,unresolved_boundary,组,3,1
+105,37,unresolved_boundary,组,3 4,1
+105,38,unresolved_boundary,组,4,1
+105,39,unresolved_boundary,组,6 7,1
+105,40,unresolved_boundary,组,7,1
+106,21,decimal_spacing,单元,5,1
+106,28,decimal_spacing,单元,8,1
+110,0,boundary,组,2,1
+110,2,boundary,组,3,1
+110,6,boundary,组,3,1
+110,7,continuation_unverified,单元,2,1
+110,8,continuation_unverified,单元,3,1
+110,13,boundary,组,4 5,2
+110,16,unresolved_boundary,组,2,1
+110,17,unresolved_boundary,组,3,1
+111,0,boundary,组,9 10,2
+111,1,section_parent,单元,1,1
+111,2,unresolved_boundary,组,9,1
+111,3,unresolved_boundary,组,10,1
+112,0,boundary,组,1,2
+112,8,unresolved_boundary,组,1,1
+112,9,unresolved_boundary,组,1,1
+113,2,boundary,组,3,1
+113,4,boundary,组,5,1
+113,6,continuation_unverified,单元,3,1
+113,7,continuation_unverified,单元,5,1
+113,12,boundary,组,5 6,1
+113,13,unresolved_boundary,组,3,1
+113,14,unresolved_boundary,组,5,1
+114,2,boundary,组,3,1
+114,4,boundary,组,5,1
+114,6,continuation_unverified,单元,3,1
+114,7,continuation_unverified,单元,5,1
+114,12,boundary,组,5 6,1
+114,13,unresolved_boundary,组,3,1
+114,14,unresolved_boundary,组,5,1
+115,0,boundary,组,3,1
+115,4,continuation_unverified,单元,3,1
+115,6,unresolved_boundary,组,3,1
+116,21,boundary,组,69 70,2
+116,33,boundary,组,38 39,2
+116,34,boundary,组,64 65,2
+116,36,boundary,组,77 78,2
+116,37,boundary,组,83 84,2
+116,38,boundary,组,122 123,2
+116,39,boundary,组,8,1
+116,40,boundary,组,52,1
+116,41,boundary,组,93,1
+116,43,boundary,组,1 2,2
+116,136,boundary,组,94 95,2
+116,144,boundary,组,101 102,2
+116,180,missing_section_parent,单元,8,1
+116,181,missing_section_parent,组,10,6
+116,182,missing_section_parent,单元,11,1
+116,183,missing_section_parent,组,12 13 14,7
+116,184,missing_section_parent,单元,14,1
+116,185,missing_section_parent,组,17 18,4
+116,186,missing_section_parent,组,18 19,7
+116,187,missing_section_parent,组,20 21 22 23,23
+116,188,missing_section_parent,组,26 27 28,20
+116,189,missing_section_parent,组,28 29,2
+116,190,missing_section_parent,组,30 31,4
+116,191,missing_section_parent,组,31 32,2
+116,192,missing_section_parent,组,32 33,2
+116,193,missing_section_parent,组,33 34,2
+116,194,missing_section_parent,单元,34,1
+116,195,missing_section_parent,组,35 36,4
+116,196,missing_section_parent,组,37,3
+116,197,missing_section_parent,组,37 38 39 40,33
+116,198,unresolved_boundary,组,38,1
+116,199,unresolved_boundary,组,39,1
+116,201,missing_section_parent,组,52 53 54,10
+116,202,unresolved_boundary,组,64,1
+116,203,unresolved_boundary,组,65,1
+116,204,missing_section_parent,单元,66 67,1
+116,205,missing_section_parent,组,70 71,7
+116,206,missing_section_parent,组,72,4
+116,207,missing_section_parent,组,72 73,2
+116,208,unresolved_boundary,组,77,1
+116,209,unresolved_boundary,组,78,1
+116,210,missing_section_parent,组,83 84,7
+116,211,unresolved_boundary,组,83,1
+116,212,unresolved_boundary,组,84,1
+116,213,missing_section_parent,组,92 93 94 95 96 97 98 99,102
+116,214,missing_section_parent,组,99 100 101,6
+116,215,missing_section_parent,组,102 103 104 105,13
+116,218,missing_section_parent,组,119 120,7
+116,219,missing_section_parent,组,121 122 123,15
+116,220,unresolved_boundary,组,122,1
+116,221,unresolved_boundary,组,123,1
+116,222,missing_section_parent,组,123,5
+117,2,boundary,组,4,2
+117,4,boundary,组,5,1
+117,8,boundary,组,7,2
+117,11,continuation_unverified,单元,5,1
+117,14,boundary,组,1 2,2
+117,16,decimal_spacing,单元,3,1
+117,21,unresolved_boundary,组,3 4,1
+117,22,unresolved_boundary,组,4,1
+117,23,unresolved_boundary,组,5,1
+117,24,unresolved_boundary,组,6 7,1
+117,25,unresolved_boundary,组,7,1
+118,1,boundary,组,2,1
+118,2,boundary,组,3,1
+118,4,boundary,组,4,1
+118,5,boundary,组,5,1
+118,7,boundary,组,10,1
+118,9,continuation_unverified,单元,2,1
+118,10,continuation_unverified,单元,3,1
+118,11,continuation_unverified,单元,4,1
+118,12,continuation_unverified,单元,5,1
+118,13,continuation_unverified,单元,10,1
+118,14,unresolved_boundary,组,2,1
+118,15,unresolved_boundary,组,3,1
+118,16,unresolved_boundary,组,4,1
+118,17,unresolved_boundary,组,5,1
+118,18,unresolved_boundary,组,10,1
+120,0,boundary,组,2,1
+120,1,boundary,组,3,1
+120,2,boundary,组,4 5,1
+120,3,continuation_unverified,单元,2,1
+120,4,continuation_unverified,单元,3,1
+120,5,unresolved_boundary,组,2,1
+120,6,unresolved_boundary,组,3,1
+120,7,unresolved_boundary,组,4,1
+121,3,boundary,组,3,1
+121,4,boundary,组,4,1
+121,5,continuation_unverified,单元,3,1
+121,6,continuation_unverified,单元,4,1
+121,14,unresolved_boundary,组,3,1
+121,15,unresolved_boundary,组,4,1
+123,1,boundary,组,3,1
+123,3,continuation_unverified,单元,3,1
+123,5,decimal_spacing,单元,2,1
+123,8,unresolved_boundary,组,3,1
+124,1,boundary,组,2,2
+124,2,boundary,组,3,1
+124,9,boundary,组,8,2
+124,10,boundary,组,5,1
+124,11,boundary,组,7,1
+124,12,continuation_unverified,单元,3,1
+124,17,decimal_spacing,单元,2,1
+124,23,decimal_spacing,单元,8,1
+124,32,unresolved_boundary,组,1 2,1
+124,33,unresolved_boundary,组,2,1
+124,34,unresolved_boundary,组,3,1
+124,35,missing_section_parent,组,4,2
+124,36,missing_section_parent,单元,5,1
+124,37,missing_section_parent,组,5,2
+124,38,missing_section_parent,组,5 6,4
+124,39,missing_section_parent,组,6 7,2
+124,40,unresolved_boundary,组,8,1
+124,41,unresolved_boundary,组,8,1
+125,1,boundary,组,2,2
+125,2,boundary,组,3,1
+125,9,boundary,组,8,2
+125,10,boundary,组,5,1
+125,11,boundary,组,7,1
+125,12,continuation_unverified,单元,3,1
+125,17,decimal_spacing,单元,2,1
+125,23,decimal_spacing,单元,8,1
+125,32,unresolved_boundary,组,1 2,1
+125,33,unresolved_boundary,组,2,1
+125,34,unresolved_boundary,组,3,1
+125,35,missing_section_parent,组,4,2
+125,36,missing_section_parent,单元,5,1
+125,37,missing_section_parent,组,5,2
+125,38,missing_section_parent,组,5 6,4
+125,39,missing_section_parent,组,6 7,2
+125,40,unresolved_boundary,组,8,1
+125,41,unresolved_boundary,组,8,1
+127,9,section_parent,单元,1,1
+128,2,decimal_spacing,单元,1,1
+128,4,decimal_spacing,单元,1,1
+128,5,boundary,组,1 2,2
+128,6,special_character,单元,2,1
+128,7,decimal_spacing,单元,2,1
+128,8,decimal_spacing,单元,2,1
+128,9,decimal_spacing,单元,2,1
+128,10,decimal_spacing,单元,2,1
+128,25,missing_section_parent,单元,3,1
+129,4,boundary,组,3,1
+129,10,boundary,组,10,2
+129,11,boundary,组,10,2
+129,14,boundary,组,13,1
+129,16,boundary,组,14,2
+129,17,boundary,组,16,1
+129,18,boundary,组,16,1
+129,22,continuation_unverified,单元,3,1
+129,23,continuation_unverified,单元,13,1
+129,24,continuation_unverified,单元,16,1
+129,25,continuation_unverified,单元,16,1
+129,26,boundary,组,17 18,2
+129,27,unresolved_boundary,组,3,1
+129,28,unresolved_boundary,组,10,1
+129,29,unresolved_boundary,组,10,1
+129,30,unresolved_boundary,组,10,1
+129,31,unresolved_boundary,组,10,1
+129,32,unresolved_boundary,组,13,1
+129,33,unresolved_boundary,组,14,1
+129,34,unresolved_boundary,组,14,1
+129,35,unresolved_boundary,组,16,1
+129,36,unresolved_boundary,组,16,1
+131,5,boundary,组,4 5,2
+131,6,section_parent,单元,1,1
+131,7,missing_section_parent,组,11 12 13 14,3
+132,4,boundary,组,4,1
+132,5,boundary,组,4,1
+132,6,boundary,组,4,2
+132,7,boundary,组,5,1
+132,10,boundary,组,6,1
+132,15,boundary,组,6 7,2
+132,16,continuation_unverified,单元,4,1
+132,17,continuation_unverified,单元,4,1
+132,18,continuation_unverified,单元,5,1
+132,19,continuation_unverified,单元,6,1
+132,31,unresolved_boundary,组,4,1
+132,32,unresolved_boundary,组,4,1
+132,33,unresolved_boundary,组,4,1
+132,34,unresolved_boundary,组,4,1
+132,35,unresolved_boundary,组,5,1
+132,36,unresolved_boundary,组,6,1
+132,37,unresolved_boundary,组,6,1
+132,38,unresolved_boundary,组,7,1
+133,3,boundary,组,3,1
+133,5,boundary,组,4,1
+133,6,boundary,组,5,1
+133,8,boundary,组,6,2
+133,9,boundary,组,7,1
+133,12,boundary,组,9,1
+133,13,boundary,组,9,2
+133,16,boundary,组,11,1
+133,17,continuation_unverified,单元,3,1
+133,18,continuation_unverified,单元,4,1
+133,19,continuation_unverified,单元,5,1
+133,20,continuation_unverified,单元,7,1
+133,21,continuation_unverified,单元,9,1
+133,22,continuation_unverified,单元,11,1
+133,24,unresolved_boundary,组,3,1
+133,25,unresolved_boundary,组,4,1
+133,26,unresolved_boundary,组,5,1
+133,27,unresolved_boundary,组,6,1
+133,28,unresolved_boundary,组,6,1
+133,29,unresolved_boundary,组,7,1
+133,30,unresolved_boundary,组,9,1
+133,31,unresolved_boundary,组,9,1
+133,32,unresolved_boundary,组,11,1
+135,1,boundary,组,4,1
+135,2,boundary,组,5,1
+135,3,boundary,组,7,1
+135,4,boundary,组,11,1
+135,5,boundary,组,12,1
+135,6,boundary,组,13,1
+135,7,boundary,组,15,1
+135,8,boundary,组,16,1
+135,9,boundary,组,18,1
+135,11,boundary,组,3 4,2
+135,12,continuation_unverified,单元,4,1
+135,13,continuation_unverified,单元,5,1
+135,14,continuation_unverified,单元,7,1
+135,15,continuation_unverified,单元,11,1
+135,16,continuation_unverified,单元,12,1
+135,17,continuation_unverified,单元,13,1
+135,18,continuation_unverified,单元,15,1
+135,19,continuation_unverified,单元,16,1
+135,20,continuation_unverified,单元,18,1
+135,22,unresolved_boundary,组,4,1
+135,23,unresolved_boundary,组,5,1
+135,24,unresolved_boundary,组,7,1
+135,25,unresolved_boundary,组,11,1
+135,26,unresolved_boundary,组,12,1
+135,27,unresolved_boundary,组,13,1
+135,28,unresolved_boundary,组,15,1
+135,29,unresolved_boundary,组,16,1
+135,30,unresolved_boundary,组,18,1
+136,13,boundary,组,7 8,2
+136,19,decimal_spacing,单元,13,1
+137,1,boundary,组,6 7,2
+137,22,section_parent,单元,1,1
+137,23,section_parent,单元,1,1
+137,24,section_parent,单元,1,1
+137,25,section_parent,单元,1,1
+137,26,section_parent,单元,1,1
+137,27,section_parent,单元,1,1
+137,28,section_parent,单元,1,1
+137,29,section_parent,单元,1,1
+137,30,section_parent,单元,1,1
+137,31,unresolved_boundary,组,6,1
+137,32,unresolved_boundary,组,7,1
+138,4,boundary,组,1 2,2
+138,5,decimal_spacing,单元,2,1
+138,7,decimal_spacing,单元,3,1
+139,1,boundary,组,10 11,2
+139,2,boundary,组,12 13,2
+139,3,boundary,组,10,1
+139,4,boundary,组,12,1
+140,0,boundary,组,3,2
+140,3,section_parent,单元,1,1
+140,4,section_parent,单元,1,1
+140,5,unresolved_boundary,组,3,1
+140,6,unresolved_boundary,组,3,1
+140,7,missing_section_parent,组,15 16,7
+140,8,missing_section_parent,组,16,8
+140,9,missing_section_parent,组,16,2
+140,11,missing_section_parent,组,16 17,8
+141,19,section_parent,单元,1,1
+141,20,section_parent,单元,1,1
+141,21,section_parent,单元,1,1
+141,22,section_parent,单元,1,1
+141,23,section_parent,单元,1,1
+141,24,section_parent,单元,1,1
+141,25,section_parent,单元,1,1
+143,2,boundary,组,4,1
+143,4,boundary,组,3,2
+143,5,boundary,组,3,1
+143,6,continuation_unverified,单元,4,1
+143,15,open_condition,单元,4,1
+143,16,unresolved_boundary,组,4,1
+146,2,boundary,组,4,1
+146,6,continuation_unverified,单元,4,1
+146,9,boundary,组,1 2,2
+146,10,decimal_spacing,单元,2,1
+146,12,decimal_spacing,单元,3,1
+146,14,decimal_spacing,单元,4,1
+146,19,unresolved_boundary,组,4,1
+147,2,boundary,组,4,1
+147,6,continuation_unverified,单元,4,1
+147,8,boundary,组,1 2,2
+147,9,decimal_spacing,单元,2,1
+147,10,decimal_spacing,单元,3,1
+147,11,decimal_spacing,单元,4,1
+147,14,unresolved_boundary,组,4,1
