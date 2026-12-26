@@ -11,6 +11,7 @@ from zipfile import BadZipFile, ZipFile
 from zlib import error as CompressionError
 
 from fastapi import HTTPException
+
 from ledger import Ledger, State
 from models import Block
 from preparation import load_ready
@@ -137,7 +138,9 @@ def _entry(block, overlay):
         level=block.level,
         bbox=block.evidence.bbox,
     )
-    revised = original.model_copy(update=overlay.get(path, {}))
+    revised = original.model_copy(
+        update={k: v for k, v in overlay.get(path, {}).items() if k != "structure"}
+    )
     return ReadingBlock(
         original=original,
         revised=revised if revised != original else None,

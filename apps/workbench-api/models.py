@@ -133,7 +133,20 @@ class Exclude(Model):
     value: bool
 
 
-Edit = Annotated[Content | Kind | Level | Exclude, Field(discriminator="field")]
+class Binding(Model):
+    kind: Literal["cover", "term", "folio", "clause"]
+    following: list[Pointer] = Field(max_length=26)
+
+
+class Structure(Model):
+    block_id: Pointer
+    field: Literal["structure"]
+    value: Binding | None
+
+
+Edit = Annotated[
+    Content | Kind | Level | Exclude | Structure, Field(discriminator="field")
+]
 
 
 class Patch(Command):

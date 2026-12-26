@@ -2392,6 +2392,36 @@
         ],
         "title": "BatchItem"
       },
+      "Binding": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "term",
+              "folio",
+              "clause"
+            ],
+            "title": "Kind"
+          },
+          "following": {
+            "items": {
+              "type": "string",
+              "pattern": "^/pages/[0-9]+/blocks/[0-9]+$"
+            },
+            "type": "array",
+            "maxItems": 26,
+            "title": "Following"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "following"
+        ],
+        "title": "Binding"
+      },
       "Block": {
         "properties": {
           "id": {
@@ -2847,6 +2877,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Exclude"
+                },
+                {
+                  "$ref": "#/components/schemas/Structure"
                 }
               ],
               "discriminator": {
@@ -2855,6 +2888,7 @@
                   "content": "#/components/schemas/Content",
                   "excluded": "#/components/schemas/Exclude",
                   "level": "#/components/schemas/Level",
+                  "structure": "#/components/schemas/Structure",
                   "type": "#/components/schemas/Kind"
                 }
               }
@@ -3447,6 +3481,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Exclude"
+                },
+                {
+                  "$ref": "#/components/schemas/Structure"
                 }
               ],
               "discriminator": {
@@ -3455,6 +3492,7 @@
                   "content": "#/components/schemas/Content",
                   "excluded": "#/components/schemas/Exclude",
                   "level": "#/components/schemas/Level",
+                  "structure": "#/components/schemas/Structure",
                   "type": "#/components/schemas/Kind"
                 }
               }
@@ -3843,6 +3881,38 @@
           "query"
         ],
         "title": "SearchInput"
+      },
+      "Structure": {
+        "properties": {
+          "block_id": {
+            "type": "string",
+            "pattern": "^/pages/[0-9]+/blocks/[0-9]+$",
+            "title": "Block Id"
+          },
+          "field": {
+            "type": "string",
+            "const": "structure",
+            "title": "Field"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Binding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "block_id",
+          "field",
+          "value"
+        ],
+        "title": "Structure"
       },
       "Summary": {
         "properties": {

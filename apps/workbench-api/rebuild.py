@@ -15,11 +15,14 @@ from src.step1_ingest.processing.semantic_units import project
 from src.step1_ingest.processing.structure_builder import analyze, ref
 from src.step1_ingest.processing.text_cleaner import clean_with_log
 
+from structure_revision import revise
+
 
 def rebuild(sample, overlay, root=None):
     summary, pdf, *_ = sample
     root = root or source_dir(summary.id, summary.result_sha256)
-    check(sha256(pdf.read_bytes()).hexdigest() == summary.id)
+    pdf_bytes = pdf.read_bytes()
+    check(sha256(pdf_bytes).hexdigest() == summary.id)
     original = normalize(root)
     check(
         original.document_sha256 == summary.id
@@ -55,6 +58,12 @@ def rebuild(sample, overlay, root=None):
     # Keep both M7 source checks against the *original*, including numeric/negation drift.
     report = check_quality(structured, root)
     check(not any(i["code"] == "source_unreadable" for i in report["issues"]))
+    bindings = {k: v["structure"] for k, v in overlay.items() if "structure" in v}
+    extra = {}
+    if bindings and report["source_verified"] and report["status"] != "FAILED":
+        report, extra["structure"] = revise(
+            pdf_bytes, original, structured, units, report, bindings, review
+        )
     report["gate"] = {
         "version": "1.0",
         "cleaner_mode": "v2",
@@ -63,6 +72,7 @@ def rebuild(sample, overlay, root=None):
         **inspect_units(structured, units, report, original, log, review=review),
     }
     return {
+        **extra,
         "overlay": overlay,
         "cleaned": cleaned.model_dump(mode="json"),
         "log": log,

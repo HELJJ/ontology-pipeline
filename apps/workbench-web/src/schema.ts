@@ -735,6 +735,16 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** Binding */
+        Binding: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cover" | "term" | "folio" | "clause";
+            /** Following */
+            following: string[];
+        };
         /** Block */
         Block: {
             /** Id */
@@ -870,7 +880,7 @@ export interface components {
             /** Job Id */
             job_id: string | null;
             /** Before */
-            before: (components["schemas"]["Content"] | components["schemas"]["Kind"] | components["schemas"]["Level"] | components["schemas"]["Exclude"])[];
+            before: (components["schemas"]["Content"] | components["schemas"]["Kind"] | components["schemas"]["Level"] | components["schemas"]["Exclude"] | components["schemas"]["Structure"])[];
         };
         /** Exclude */
         Exclude: {
@@ -1060,7 +1070,7 @@ export interface components {
             /** Reason */
             reason: string;
             /** Edits */
-            edits: (components["schemas"]["Content"] | components["schemas"]["Kind"] | components["schemas"]["Level"] | components["schemas"]["Exclude"])[];
+            edits: (components["schemas"]["Content"] | components["schemas"]["Kind"] | components["schemas"]["Level"] | components["schemas"]["Exclude"] | components["schemas"]["Structure"])[];
         };
         /** PlanInput */
         PlanInput: {
@@ -1193,6 +1203,17 @@ export interface components {
         SearchInput: {
             /** Query */
             query: string;
+        };
+        /** Structure */
+        Structure: {
+            /** Block Id */
+            block_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            field: "structure";
+            value: components["schemas"]["Binding"] | null;
         };
         /** Summary */
         Summary: {
