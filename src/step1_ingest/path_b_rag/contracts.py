@@ -52,6 +52,26 @@ class ReleasedUnit(Unit):
     status: Literal["ready"]
 
 
+TRIAL_POLICY_HINTS = frozenset({"missing_section_parent"})
+
+
+class TrialUnit(Unit):
+    """Unit admitted into offline trial chunks; allows only digested policy hints."""
+
+    @model_validator(mode="after")
+    def trial_ready(self):
+        if self.status == "ready" and not self.review_reasons:
+            return self
+        if (
+            self.status == "review"
+            and self.review_reasons
+            and set(self.review_reasons) <= TRIAL_POLICY_HINTS
+            and self.section_path
+        ):
+            return self
+        raise ValueError("Unit carries undigested review reasons")
+
+
 class Provenance(Record):
     version: Literal["1.0"]
     document_sha256: Digest
@@ -137,7 +157,13 @@ class _Chunk(Provenance):
                 raise ValueError("Misaligned title context")
             if (
                 unit.order <= previous
-                or unit.review_reasons
+                or (
+                    unit.review_reasons
+                    and not (
+                        isinstance(self, TrialChunk)
+                        and set(unit.review_reasons) <= TRIAL_POLICY_HINTS
+                    )
+                )
                 or not unit.text.strip()
                 or (unit.section_path and unit.section != unit.section_path[-1])
                 or (i and not adjacent(self.units[i - 1], unit, context))
@@ -218,6 +244,7 @@ class TrialChunk(_Chunk):
     decision: Literal["trial"]
     incomplete: Literal[True]
     contexts: tuple[()] = ()
+    units: tuple[TrialUnit, ...] = Field(min_length=1)
     policy_digest: Digest
 
 

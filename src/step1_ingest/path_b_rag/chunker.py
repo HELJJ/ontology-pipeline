@@ -183,10 +183,103 @@ def p0_chunks(artifact, report, filename, pages):
     return _trial_pack(artifact, report, assess(filename, artifact, report, pages))
 
 
+def p1_chunks(artifact, report, filename, pages, *, stage="P1-B3", target_chars=800):
+    from ..processing.p1_gate import assess_with_groups
+
+    fatal, _, reasons, atomic_groups = assess_with_groups(
+        filename, artifact, report, pages, stage=stage
+    )
+    if fatal:
+        raise PermissionError(fatal)
+    return _trial_pack_atomic(
+        artifact, report, reasons, atomic_groups, target_chars=target_chars
+    )
+
+
 def trial_chunks(artifact, report, filename, pages, holds):
     from ..processing.partial_gate import assess
 
-    return _trial_pack(artifact, report, assess(filename, artifact, report, pages, holds))
+    return _trial_pack(
+        artifact, report, assess(filename, artifact, report, pages, holds)
+    )
+
+
+def _trial_pack_atomic(artifact, report, reasons, atomic_groups, *, target_chars=800):
+    from ..processing.quality_gate import fingerprint
+
+    gate = report["gate"]
+    rag = gate["purposes"]["rag"]
+    if (
+        rag["decision"] != "review"
+        or set(reasons) != set(rag["scope"])
+        or fingerprint(artifact) != gate["semantic_digest"]
+        or not report["source_verified"]
+    ):
+        raise ValueError("Invalid partial handoff")
+    meta = {
+        "version": "1.0",
+        "document_sha256": report["document_sha256"],
+        "result_sha256": report["result_sha256"],
+        "cleaner_mode": gate["cleaner_mode"],
+        "semantic_digest": gate["semantic_digest"],
+        "report_digest": fingerprint(report),
+        "decision": "trial",
+        "incomplete": True,
+        "policy_digest": fingerprint(reasons),
+    }
+    admitted = [
+        TrialChunk(**meta, units=[unit])
+        for unit in artifact["units"]
+        if reasons.get(unit["id"]) == []
+    ]
+    if not admitted:
+        return ()
+
+    # Map each atomic group's member IDs to its contiguous block of admitted units.
+    group_map: dict[str, tuple[str, ...]] = {}
+    for grp in atomic_groups:
+        for uid in grp:
+            group_map[uid] = grp
+
+    units = [c.units[0] for c in admitted]
+    blocks: list[list[int]] = []
+    i = 0
+    while i < len(units):
+        uid = units[i].id
+        if uid in group_map:
+            grp = group_map[uid]
+            end = i + len(grp)
+            if tuple(u.id for u in units[i:end]) != grp:
+                raise ValueError("Broken atomic list group alignment")
+            blocks.append(list(range(i, end)))
+            i = end
+        else:
+            blocks.append([i])
+            i += 1
+
+    chunks: list[TrialChunk] = []
+    cur: list[int] = list(blocks[0])
+    for blk in blocks[1:]:
+        can_join = adjacent(units[cur[-1]], units[blk[0]], None)
+        if can_join:
+            cand = TrialChunk(**meta, units=[units[j] for j in cur + blk])
+            if len(cand.text) <= target_chars:
+                cur.extend(blk)
+                continue
+        chunks.append(TrialChunk(**meta, units=[units[j] for j in cur]))
+        cur = list(blk)
+    chunks.append(TrialChunk(**meta, units=[units[j] for j in cur]))
+
+    # Strict audit: exact coverage, zero overlap, monotonic order, and intact atomic groups.
+    seen_ids = [u.id for c in chunks for u in c.units]
+    expected_ids = [k for k, v in reasons.items() if not v]
+    if seen_ids != expected_ids:
+        raise ValueError("Incomplete or reordered selection")
+    chunk_by_uid = {u.id: c.chunk_id for c in chunks for u in c.units}
+    for grp in atomic_groups:
+        if len({chunk_by_uid[uid] for uid in grp}) != 1:
+            raise ValueError("Atomic list group split across chunks")
+    return tuple(chunks)
 
 
 def _trial_pack(artifact, report, result):
