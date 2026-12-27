@@ -196,6 +196,29 @@ def p1_chunks(artifact, report, filename, pages, *, stage="P1-B3", target_chars=
     )
 
 
+def p2_chunks(
+    artifact,
+    report,
+    filename,
+    pages,
+    *,
+    stage="P2-SCAN",
+    target_chars=800,
+    ocr_doc=None,
+    evidence=None,
+):
+    from ..processing.p2_gate import assess_with_groups
+
+    fatal, _, reasons, atomic_groups = assess_with_groups(
+        filename, artifact, report, pages, stage=stage, ocr_doc=ocr_doc, evidence=evidence
+    )
+    if fatal:
+        raise PermissionError(fatal)
+    return _trial_pack_atomic(
+        artifact, report, reasons, atomic_groups, target_chars=target_chars
+    )
+
+
 def trial_chunks(artifact, report, filename, pages, holds):
     from ..processing.partial_gate import assess
 

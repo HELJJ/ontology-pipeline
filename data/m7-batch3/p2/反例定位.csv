@@ -1,0 +1,247 @@
+﻿编号,项号,专项判定,位置,同位M7组,整篇防线,P1命中,P2命中
+1,V2,真实漏解析,P1B2,无同位风险组,原件封面文本未互证、封面地方标准残缺、封面编号粘连或破损、封面编号缺失或多义、文件编号冲突、阅读顺序或坐标待核、页眉编号缺失或冲突,0,0
+1,V3,真实漏解析,P1B3,无同位风险组,原件封面文本未互证、封面地方标准残缺、封面编号粘连或破损、封面编号缺失或多义、文件编号冲突、阅读顺序或坐标待核、页眉编号缺失或冲突,0,0
+6,3,清洗重构缺陷,P3B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+6,20,清洗重构缺陷,P3B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+6,34,真实漏解析,P1B4,verified_empty_margin,未决断点正文失配,0,0
+6,37,清洗重构缺陷,P3B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+9,0,真实错识别,P7B22 P8B1,boundary,封面乱码、续表关系未明,0,0
+9,3,真实错识别,P25B4 P26B1,boundary,封面乱码、续表关系未明,0,0
+9,12,真实错识别,P8B1 P7B22,boundary,封面乱码、续表关系未明,0,0
+9,15,真实错识别,P26B1 P25B4,boundary,封面乱码、续表关系未明,0,0
+9,19,真实错识别,P1B2,special_character,封面乱码、续表关系未明,0,0
+9,20,真实错识别,P8B1,boundary,封面乱码、续表关系未明,0,0
+9,29,真实错识别,P26B1,boundary,封面乱码、续表关系未明,0,0
+9,37,真实错识别,P8B1,boundary,封面乱码、续表关系未明,0,0
+9,38,真实错识别,P8B1,boundary,封面乱码、续表关系未明,0,0
+9,53,真实错识别,P25B4,boundary,封面乱码、续表关系未明,0,0
+9,54,真实错识别,P26B1,boundary,封面乱码、续表关系未明,0,0
+9,55,真实错识别,P26B1,boundary,封面乱码、续表关系未明,0,0
+12,9,真实错识别,P31B2 P32B0,boundary,原件封面文本未互证、文件名与封面题名未互证、正文题名未互证、阅读顺序或坐标待核、页眉编号缺失或冲突,0,0
+12,32,真实错识别,P1B6,boundary、unresolved_boundary,原件封面文本未互证、文件名与封面题名未互证、正文题名未互证、阅读顺序或坐标待核、页眉编号缺失或冲突,0,0
+12,45,真实错识别,P31B2,boundary,原件封面文本未互证、文件名与封面题名未互证、正文题名未互证、阅读顺序或坐标待核、页眉编号缺失或冲突,0,0
+12,46,真实错识别,P32B0,boundary,原件封面文本未互证、文件名与封面题名未互证、正文题名未互证、阅读顺序或坐标待核、页眉编号缺失或冲突,0,0
+13,6,清洗重构缺陷,P16B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+13,13,清洗重构缺陷,P16B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+13,19,清洗重构缺陷,P16B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+16,4,清洗重构缺陷,P5B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+16,21,清洗重构缺陷,P5B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+16,35,清洗重构缺陷,P5B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+17,11,清洗重构缺陷,P10B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+17,29,清洗重构缺陷,P10B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+17,45,清洗重构缺陷,P10B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+17,46,清洗重构缺陷,P11B4,boundary、unresolved_boundary,未决断点正文失配,0,0
+26,12,清洗重构缺陷,P2B3,open_condition,未闭合条件或异常字符,0,0
+28,34,清洗重构缺陷,P6B21,boundary、unresolved_boundary,未决断点正文失配,0,0
+39,10,真实错识别,P50B16 P51B1,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,12,证据不足,P54B7 P55B1,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,55,真实错识别,P51B1 P50B16,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,57,证据不足,P55B1 P54B7,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,90,真实错识别,P51B1,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,92,证据不足,P55B1,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,112,真实错识别,P87B1,continued_table、unverified_continued_table,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,197,真实错识别,P50B16,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,198,真实错识别,P51B1,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,199,真实错识别,P51B1,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,203,证据不足,P55B1,boundary,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+39,242,真实错识别,P87B1,continued_table、unverified_continued_table,文件名与封面题名未互证、正文题名未互证、续表关系未明、阅读顺序或坐标待核,0,0
+42,6,清洗重构缺陷,P6B12,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+42,19,清洗重构缺陷,P6B12,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+42,36,清洗重构缺陷,P6B12,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+43,22,清洗重构缺陷,P8B2 P8B3 P8B4,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+43,23,清洗重构缺陷,P8B2 P8B3 P8B4,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+43,24,清洗重构缺陷,P8B5 P8B6 P8B7,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+43,25,清洗重构缺陷,P8B5 P8B6 P8B7,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+43,26,清洗重构缺陷,P8B8 P8B9 P8B10,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+43,27,清洗重构缺陷,P8B8 P8B9 P8B10,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+43,28,清洗重构缺陷,P8B11 P8B12 P8B13,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+43,29,清洗重构缺陷,P8B11 P8B12 P8B13,ambiguous_term、boundary,原阻断、封面编号缺失或多义、无法界定:ambiguous_term、页眉编号缺失或冲突、高风险,0,0
+68,53,真实错识别,P4B3,boundary、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+69,59,真实错识别,P4B3,boundary、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+72,3,清洗重构缺陷,P6B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+72,11,清洗重构缺陷,P6B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+72,25,清洗重构缺陷,P6B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+83,2,真实错识别,P6B14,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+83,7,真实错识别,P6B14,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+83,22,真实错识别,P6B14,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+84,10,清洗重构缺陷,P6B6,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+84,34,清洗重构缺陷,P6B6,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+84,61,清洗重构缺陷,P6B6,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+90,7,真实错识别,P1B5,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,8,真实错识别,P1B6,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,9,真实错识别,P1B7,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,10,真实错识别,P1B12,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,11,真实错识别,P1B14,boundary、special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,12,真实错识别,P1B15,boundary、special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,13,真实错识别,P1B18,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,14,真实错识别,P1B20,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,15,真实错识别,P1B22,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,16,真实错识别,P2B3,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,17,真实错识别,P2B4,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,18,真实错识别,P2B5,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,19,真实错识别,P2B8,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,20,真实错识别,P2B10,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,21,真实错识别,P2B12,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,22,真实错识别,P2B14,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,23,真实错识别,P2B15,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,24,真实错识别,P2B16,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,25,真实错识别,P2B17,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,26,真实错识别,P3B6,boundary、continuation_unverified、special_character、unresolved_boundary,未决断点正文失配、未闭合条件或异常字符,0,0
+90,27,真实错识别,P3B7,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,28,真实错识别,P3B9,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,29,真实错识别,P3B10,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,30,真实错识别,P3B14,boundary、continuation_unverified、special_character、unresolved_boundary,未决断点正文失配、未闭合条件或异常字符,0,0
+90,31,真实错识别,P3B15,boundary、special_character、unresolved_boundary,未决断点正文失配、未闭合条件或异常字符,0,0
+90,34,真实错识别,P4B8,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,35,真实错识别,P4B10,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,36,真实错识别,P4B11,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,37,真实错识别,P4B13,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,38,真实错识别,P4B14,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,39,真实错识别,P4B15,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,40,真实错识别,P4B16,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,41,真实错识别,P4B17,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,42,真实错识别,P4B18,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,43,真实错识别,P4B19,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,44,真实错识别,P4B20,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,45,真实错识别,P4B21,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,46,真实错识别,P4B23,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,47,真实错识别,P4B24,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,48,真实错识别,P4B25,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,49,真实错识别,P4B26,special_character,未决断点正文失配、未闭合条件或异常字符,0,0
+90,52,清洗重构缺陷,P3B15,boundary、special_character、unresolved_boundary,未决断点正文失配、未闭合条件或异常字符,0,0
+92,14,真实错识别,P1B0,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,15,真实错识别,P1B7,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,16,真实错识别,P1B8,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,17,真实错识别,P1B13,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,18,真实错识别,P1B14,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,19,真实错识别,P2B3,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,20,真实错识别,P2B5,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,21,真实错识别,P2B6,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,22,真实错识别,P2B8,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,23,真实错识别,P2B10,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,24,真实错识别,P2B11,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,25,真实错识别,P2B12,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,26,真实错识别,P2B13,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,27,真实错识别,P2B14,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,28,真实错识别,P2B15,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,29,真实错识别,P2B16,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,30,真实错识别,P2B18,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,31,真实错识别,P2B19,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,32,真实错识别,P3B3,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,33,真实错识别,P3B6,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,34,真实错识别,P3B7,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,35,真实错识别,P3B8,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,36,真实错识别,P3B9,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,37,真实错识别,P3B10,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,38,真实错识别,P3B11,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,39,真实错识别,P3B13,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,40,真实错识别,P3B14,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,41,真实错识别,P3B15,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,42,真实错识别,P3B16,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,43,真实错识别,P3B17,boundary、special_character、unresolved_boundary,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,45,真实错识别,P4B3,boundary、special_character、unresolved_boundary,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,46,真实错识别,P4B4,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,47,真实错识别,P4B5,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,48,真实错识别,P4B7,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,49,真实错识别,P4B8,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,50,真实错识别,P4B9,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,51,真实错识别,P4B13,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,52,真实错识别,P4B14,boundary、special_character、unresolved_boundary,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,54,真实错识别,P5B3,boundary、special_character、unresolved_boundary,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,55,真实错识别,P5B8,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,56,真实错识别,P5B10,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,57,真实错识别,P5B12,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,58,真实错识别,P5B13,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,59,真实错识别,P5B14,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,60,真实错识别,P5B18,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,62,真实错识别,P6B3,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,63,真实错识别,P6B4,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,64,真实错识别,P6B7,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,65,真实错识别,P6B8,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,66,真实错识别,P6B9,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,67,真实错识别,P6B10,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,68,真实错识别,P6B11,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,69,真实错识别,P6B12,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,70,真实错识别,P6B13,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,71,真实错识别,P6B14,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,72,真实错识别,P6B15,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,73,真实错识别,P7B5,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,74,真实错识别,P7B6,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,75,真实错识别,P7B7,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,76,真实错识别,P7B8,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,77,真实错识别,P7B9,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,78,真实错识别,P7B11,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,79,真实错识别,P7B12,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,80,真实错识别,P7B14,boundary、special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,81,真实错识别,P7B15,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,82,真实错识别,P7B16,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,83,真实错识别,P7B18,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,84,真实错识别,P7B19,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,85,真实错识别,P7B20,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,86,真实错识别,P7B21,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,87,真实错识别,P7B22,special_character,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+92,89,真实错识别,P3B17,boundary、special_character、unresolved_boundary,原阻断、无法界定:empty_fragments、未决断点正文失配、未闭合条件或异常字符、高风险,0,0
+95,1,真实错识别,P4B11 P5B3,boundary,续表关系未明、阅读顺序或坐标待核,0,0
+95,4,真实错识别,P5B3 P4B11,boundary,续表关系未明、阅读顺序或坐标待核,0,0
+95,6,真实错识别,P5B3,boundary,续表关系未明、阅读顺序或坐标待核,0,0
+95,10,真实错识别,P5B3,boundary,续表关系未明、阅读顺序或坐标待核,0,0
+95,11,真实错识别,P5B3,boundary,续表关系未明、阅读顺序或坐标待核,0,0
+100,13,清洗重构缺陷,P10B10,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+100,14,清洗重构缺陷,P11B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+100,36,清洗重构缺陷,P10B10,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+100,37,清洗重构缺陷,P11B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+100,55,清洗重构缺陷,P10B10,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+100,56,清洗重构缺陷,P11B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+101,27,清洗重构缺陷,P5B2 P5B3 P5B4,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,28,清洗重构缺陷,P5B2 P5B3 P5B4,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,29,清洗重构缺陷,P5B5 P5B6 P5B7,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,30,清洗重构缺陷,P5B5 P5B6 P5B7,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,31,清洗重构缺陷,P5B8 P5B10 P5B11,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,32,清洗重构缺陷,P5B8 P5B10 P5B11,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,33,清洗重构缺陷,P5B12 P5B13 P5B14,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,34,清洗重构缺陷,P5B12 P5B13 P5B14,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,35,清洗重构缺陷,P5B15 P5B16 P5B17,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+101,36,清洗重构缺陷,P5B15 P5B16 P5B17,ambiguous_term、boundary,原件封面文本未互证、原阻断、文件名与封面题名未互证、无法界定:ambiguous_term、正文题名未互证、页眉题名待核、高风险,0,0
+111,3,清洗重构缺陷,P9B9,boundary、unresolved_boundary,封面编号缺失或多义、文件名与封面题名未互证、未决断点正文失配、正文题名未互证、纯扫描件非标准体裁待核、缺少独立双引擎OCR核验、页眉编号缺失或冲突、页眉题名待核,0,0
+111,4,清洗重构缺陷,P10B3,boundary、unresolved_boundary,封面编号缺失或多义、文件名与封面题名未互证、未决断点正文失配、正文题名未互证、纯扫描件非标准体裁待核、缺少独立双引擎OCR核验、页眉编号缺失或冲突、页眉题名待核,0,0
+113,4,清洗重构缺陷,P5B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+113,10,清洗重构缺陷,P5B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+113,18,清洗重构缺陷,P5B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+114,4,清洗重构缺陷,P5B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+114,10,清洗重构缺陷,P5B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+114,18,清洗重构缺陷,P5B4,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配、阅读顺序或坐标待核,0,0
+117,4,清洗重构缺陷,P5B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+117,15,清洗重构缺陷,P5B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+117,33,清洗重构缺陷,P5B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+122,17,清洗重构缺陷,P8B9 P8B10 P8B11 P8B12,ambiguous_term、boundary,原阻断、封面地方标准残缺、无法界定:ambiguous_term、高风险,0,0
+122,18,清洗重构缺陷,P8B9 P8B10 P8B11 P8B12,ambiguous_term、boundary,原阻断、封面地方标准残缺、无法界定:ambiguous_term、高风险,0,0
+122,19,清洗重构缺陷,P8B13 P8B14 P8B15 P8B16,ambiguous_term、boundary,原阻断、封面地方标准残缺、无法界定:ambiguous_term、高风险,0,0
+122,20,清洗重构缺陷,P8B13 P8B14 P8B15 P8B16,ambiguous_term、boundary,原阻断、封面地方标准残缺、无法界定:ambiguous_term、高风险,0,0
+122,21,清洗重构缺陷,P9B1 P9B2 P9B3 P9B4,ambiguous_term、boundary,原阻断、封面地方标准残缺、无法界定:ambiguous_term、高风险,0,0
+122,22,清洗重构缺陷,P9B1 P9B2 P9B3 P9B4,ambiguous_term、boundary,原阻断、封面地方标准残缺、无法界定:ambiguous_term、高风险,0,0
+124,67,清洗重构缺陷,P8B3,boundary、decimal_spacing、unresolved_boundary,未决断点正文失配,0,0
+125,67,清洗重构缺陷,P8B3,boundary、decimal_spacing、unresolved_boundary,未决断点正文失配,0,0
+128,7,真实错识别,P2B14,special_character,未闭合条件或异常字符,0,0
+133,5,清洗重构缺陷,P4B12,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+133,9,清洗重构缺陷,P7B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+133,22,清洗重构缺陷,P4B12,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+133,26,清洗重构缺陷,P7B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+133,36,清洗重构缺陷,P4B12,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+133,38,清洗重构缺陷,P6B5,boundary、unresolved_boundary,未决断点正文失配,0,0
+133,40,清洗重构缺陷,P7B5,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+135,1,清洗重构缺陷,P4B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+135,13,清洗重构缺陷,P4B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+135,26,清洗重构缺陷,P4B3,boundary、continuation_unverified、unresolved_boundary,未决断点正文失配,0,0
+143,20,清洗重构缺陷,P4B3,open_condition,未闭合条件或异常字符,0,0
+145,15,清洗重构缺陷,P5B10 P5B11 P5B12,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,16,清洗重构缺陷,P5B10 P5B11 P5B12,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,17,清洗重构缺陷,P5B13 P5B14 P5B15,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,18,清洗重构缺陷,P5B13 P5B14 P5B15,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,19,清洗重构缺陷,P5B16 P5B17 P5B18,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,20,清洗重构缺陷,P5B16 P5B17 P5B18,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,21,清洗重构缺陷,P5B19 P5B20 P5B21,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,22,清洗重构缺陷,P5B19 P5B20 P5B21,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,23,清洗重构缺陷,P5B22 P5B23 P5B24,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,24,清洗重构缺陷,P5B22 P5B23 P5B24,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,25,清洗重构缺陷,P5B25 P5B26 P5B28,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
+145,26,清洗重构缺陷,P5B25 P5B26 P5B28,ambiguous_term、boundary,原阻断、封面标准类别与原件冲突、无法界定:ambiguous_term、高风险,0,0
