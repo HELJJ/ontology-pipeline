@@ -1,0 +1,335 @@
+"""Trial-only local survey of pinned parsed units. No frozen O1 input implied."""
+
+import re
+from collections import Counter, defaultdict
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from src.common.schemas import Digest
+
+from ..support.ir.base import IRRecord, Text, fingerprint, identifier
+from .archive import PILOT
+
+MODAL = r"必须|严禁|不得|不应|不宜|应(?!用|力|急|变|对)|宜|可(?!靠|能)"
+SIGNALS = {
+    "modality": MODAL,
+    "condition": r"当[^。；]{1,50}?时|在[^。；]{1,40}?条件下|适用于|按[^。；]{1,25}?划分",
+    "exception": r"除[^。；]{1,40}?外|不适用于|下列情况除外",
+}
+REF = r"(?:JTG|JGJ|GB|DB\d+|TB)(?:/T)?\s*[A-Z]?\d+(?:[./]\d+)*(?:[—-]\d{4})?"
+TYPES = {
+    "地方标准": "standard_local",
+    "技术指南": "technical_guide",
+    "工序说明": "process_doc",
+    "案例汇编": "case_collection",
+}
+
+
+class Kind(IRRecord):
+    filename: Text
+    document_type: Literal[
+        "standard_local", "technical_guide", "process_doc", "case_collection"
+    ]
+    genre: Text
+    basis: Text
+    confidence: float = Field(ge=0, le=1)
+
+
+class Version(IRRecord):
+    standard_code: str | None
+    year: int | None
+    currency: Literal["unknown"]
+    duplicates: list[str]
+    near_duplicates: list[str]
+    replacement_clues: list[str]
+
+
+class Section(IRRecord):
+    section_id: Text
+    section_path: list[Text]
+    level: int
+    pages: list[int]
+    unit_count: int
+    characters: int
+    tables: int
+    zones: list[Text]
+    unit_ids: list[Text]
+
+
+class Quality(IRRecord):
+    parser: Literal["mineru", "docling"]
+    m7_status: Literal["WARNING", "FAILED", "UNCHECKED", "PASS"]
+    result_sha256: Digest
+    gate_reasons: dict[str, list[str]]
+    empty_pages: list[int]
+    waiver_ref: str | None
+    image: int
+    equation: int
+    unverified_continuations: int | None
+    unresolved_boundaries: int | None
+
+
+class Header(IRRecord):
+    unit_id: Text
+    section_path: list[str]
+    caption: Text
+    headers: list[str]
+    notes: list[str]
+    is_continued: bool
+    no_th_only_td: bool
+    merged_cells_complex: bool
+    parent_id: str | None
+    needs_review: bool
+
+
+class Words(IRRecord):
+    terms: list[dict[str, str]]
+    aliases: list[dict[str, str]]
+    tf: dict[str, int]
+    header_tf: dict[str, int]
+    before: int
+    after: int
+
+
+class References(IRRecord):
+    citations: list[dict[str, str | bool]]
+    missing_from_corpus: list[str]
+
+
+DIMENSIONS = (
+    "document_types",
+    "versions_and_duplicates",
+    "sections_and_zones",
+    "table_headers",
+    "terms_and_keywords",
+    "parse_quality",
+    "normative_references",
+    "condition_exception_signals",
+)
+
+
+class Lite(IRRecord):
+    schema_version: Literal["0.1"]
+    status: Literal["trial_input_unfrozen"]
+    generated_at: datetime
+    corpus_digest: Digest
+    document_types: dict[Digest, Kind]
+    versions_and_duplicates: dict[Digest, Version]
+    sections_and_zones: dict[Digest, list[Section]]
+    table_headers: dict[Digest, list[Header]]
+    terms_and_keywords: dict[Digest, Words]
+    parse_quality: dict[Digest, Quality]
+    normative_references: dict[Digest, References]
+    condition_exception_signals: dict[Digest, dict[str, dict[str, list[str]]]]
+    corpus_tf: dict[str, int]
+    corpus_df: dict[str, int]
+
+    @model_validator(mode="after")
+    def complete(self):
+        for field in DIMENSIONS:
+            if set(getattr(self, field)) != {d["document_id"] for d in PILOT}:
+                raise ValueError(field)
+        for d in PILOT:
+            k = d["document_id"]
+            q = self.parse_quality[k]
+            if (
+                q.result_sha256 != d["result_sha256"]
+                or q.m7_status != (d["M7"] or "UNCHECKED")
+                or sum(s.unit_count for s in self.sections_and_zones[k]) != d["count"]
+            ):
+                raise ValueError("inconsistent trial input")
+        return self
+
+
+def zone(e):
+    title = "".join(e.section_path[0].split())
+    if title == "卷首":
+        return "front_matter"
+    if e.parser == "docling":
+        return (
+            "case_record"
+            if e.fact_status == "case_pending_verification"
+            else "process_procedure"
+        )
+    if title.startswith("附录"):
+        return "appendix"
+    if not title[0].isdigit():
+        return "front_matter"
+    if "规范性引用文件" in title:
+        return "normative_refs"
+    if "术语和定义" in title:
+        return "terms_definitions"
+    if "范围" in title:
+        return "scope"
+    if re.search("质量检测|检验|验收|实测项目", e.section_path[-1]):
+        return "inspection_acceptance"
+    return "technical_requirements"
+
+
+def tokens(text):
+    clean = re.sub("<[^>]*>", " ", text)
+    return Counter(re.findall(r"(?=([\u4e00-\u9fff]{2}))", clean))
+
+
+def survey(records, stats, when):
+    fields = {k: {} for k in DIMENSIONS}
+    tf, df = Counter(), Counter()
+    codes = {
+        re.sub(r"\s", "", d["standard"].split("—")[0]) for d in PILOT if "standard" in d
+    }
+    for d in PILOT:
+        k = d["document_id"]
+        rows = [e for e in records if e.document_sha256 == k]
+        fields["document_types"][k] = Kind(
+            filename=d["name"],
+            genre=d["genre"],
+            document_type=TYPES[d["genre"]],
+            basis=d.get("standard", d["name"]),
+            confidence=1.0,
+        )
+        code = d.get("standard")
+        fields["versions_and_duplicates"][k] = Version(
+            standard_code=code,
+            year=int(code[-4:]) if code else None,
+            currency="unknown",
+            duplicates=[],
+            near_duplicates=[
+                x["name"]
+                for x in PILOT
+                if x != d
+                and re.sub(r"\d+", "", x["name"]) == re.sub(r"\d+", "", d["name"])
+            ],
+            replacement_clues=[
+                e.unit_id for e in rows if re.search("代替.*[0-9]{4}|替代标准", e.quote)
+            ],
+        )
+        fields["parse_quality"][k] = Quality(
+            parser=d["parser"].lower(),
+            result_sha256=d["result_sha256"],
+            m7_status=d["M7"] or "UNCHECKED",
+            gate_reasons=d.get("gate", {}),
+            empty_pages=d.get("empty", []),
+            waiver_ref="O2 §7.1 v5" if d.get("version") == 5 else None,
+            unverified_continuations=None,
+            unresolved_boundaries=None,
+            **stats[k],
+        )
+        groups = defaultdict(list)
+        tables, terms, aliases, refs = [], [], [], []
+        signals = {name: defaultdict(list) for name in SIGNALS}
+        words, headers = Counter(), Counter()
+        parents = {}
+        for i, e in enumerate(rows):
+            groups[e.section_path].append(e)
+            text = e.quote
+            if t := e.table_context:
+                number = re.match(r"表\s*([A-Z0-9.]+)", t.caption)[1]
+                tables.append(
+                    Header(
+                        unit_id=e.unit_id,
+                        section_path=list(e.section_path),
+                        **t.model_dump(mode="json"),
+                        merged_cells_complex=bool(re.search("rowspan|colspan", text)),
+                        parent_id=parents.get(number) if t.is_continued else None,
+                        needs_review=t.no_th_only_td or t.is_continued,
+                    )
+                )
+                if not t.is_continued:
+                    parents[number] = e.unit_id
+                headers.update(tokens(" ".join(t.headers)))
+            if zone(e) == "terms_definitions" and (
+                m := re.fullmatch(r"(\S+)\s+([a-zA-Z].*)", text)
+            ):
+                terms.append(
+                    {
+                        "label": m[1],
+                        "english": m[2],
+                        "unit_id": e.unit_id,
+                        "definition": rows[i + 1].quote,
+                        "definition_id": rows[i + 1].unit_id,
+                    }
+                )
+            for m in re.finditer(
+                r"([^，。；（(]+)[（(]以下简称[“「]?([^”」）)]+)", text
+            ):
+                aliases.append({"label": m[1], "alias": m[2], "unit_id": e.unit_id})
+            for m in re.finditer(REF, text):
+                codekey = re.sub(r"\s", "", m[0].split("—")[0])
+                refs.append(
+                    {
+                        "ref_code": m[0],
+                        "ref_title": text[m.end() :].strip()
+                        if zone(e) == "normative_refs"
+                        else "",
+                        "source_unit_id": e.unit_id,
+                        "in_corpus": codekey in codes,
+                    }
+                )
+            for name, pattern in SIGNALS.items():
+                for signal in re.findall(pattern, text):
+                    signals[name][signal].append(e.unit_id)
+            if zone(e) not in ("front_matter", "normative_refs"):
+                words.update(tokens(text))
+        before = words.total()
+        for w in (
+            "进行",
+            "应在",
+            "采用",
+            "不得",
+            "可以",
+            "以及",
+            "要求",
+            "应当",
+            "应按",
+        ):
+            words.pop(w, None)
+        tf.update(words)
+        df.update(words.keys())
+        fields["terms_and_keywords"][k] = Words(
+            terms=terms,
+            aliases=aliases,
+            tf=dict(words.most_common(100)),
+            header_tf=dict(headers),
+            before=before,
+            after=words.total(),
+        )
+        fields["table_headers"][k] = tables
+        fields["condition_exception_signals"][k] = signals
+        fields["normative_references"][k] = References(
+            citations=refs,
+            missing_from_corpus=sorted(
+                {r["ref_code"] for r in refs if not r["in_corpus"]}
+            ),
+        )
+        sections = []
+        for path, group in groups.items():
+            pages = [e.locator.physical_page for e in group if e.parser == "mineru"]
+            zones = [zone(group[0])]
+            count = sum(bool(e.table_context) for e in group)
+            if count:
+                zones.append("parameter_table")
+            sections.append(
+                Section(
+                    section_id=identifier("sec", k, path),
+                    section_path=list(path),
+                    level=len(path),
+                    pages=[min(pages), max(pages)] if pages else [],
+                    unit_count=len(group),
+                    characters=sum(len(e.quote) for e in group),
+                    tables=count,
+                    zones=zones,
+                    unit_ids=[e.unit_id for e in group],
+                )
+            )
+        fields["sections_and_zones"][k] = sections
+    return Lite(
+        schema_version="0.1",
+        status="trial_input_unfrozen",
+        generated_at=when,
+        corpus_digest=fingerprint([e.model_dump(mode="json") for e in records]),
+        corpus_tf=dict(tf.most_common(300)),
+        corpus_df={w: df[w] for w, _ in tf.most_common(300)},
+        **fields,
+    )

@@ -1,0 +1,93 @@
+[
+  {
+    "name": "公路隧道二次衬砌施工质量控制指南.pdf",
+    "genre": "地方标准",
+    "standard": "DB61/T 1770—2023",
+    "document_id": "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d",
+    "doc": "cc4aa4ac",
+    "currency": "unknown",
+    "parser": "MinerU",
+    "result_sha256": "18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3",
+    "M7": "WARNING",
+    "gate": {
+      "terms": [
+        "verified_ready_units"
+      ],
+      "rag": [
+        "boundary"
+      ],
+      "cq": [
+        "boundary"
+      ]
+    },
+    "version": 5,
+    "empty": [
+      1
+    ],
+    "count": 132
+  },
+  {
+    "name": "4970-2024-公路隧道机械化施工技术指南.pdf",
+    "genre": "技术指南",
+    "standard": "DB62/T 4970—2024",
+    "document_id": "4e0839483c2a9df230ddf4dfcad362e7ee9e85ce66575b6a38ee4a401ce1e62a",
+    "doc": "4e083948",
+    "currency": "unknown",
+    "parser": "MinerU",
+    "result_sha256": "19b693dccadb00e885f6f604e5e0e054d3bcde137a7403bf18645c4b64820a7d",
+    "M7": "FAILED",
+    "gate": {
+      "terms": [
+        "empty_page"
+      ],
+      "rag": [
+        "boundary",
+        "continuation_unverified",
+        "continued_table",
+        "empty_page",
+        "section_parent",
+        "unresolved_boundary",
+        "unverified_continued_table"
+      ],
+      "cq": [
+        "boundary",
+        "continuation_unverified",
+        "continued_table",
+        "empty_page",
+        "section_parent",
+        "unresolved_boundary",
+        "unverified_continued_table"
+      ]
+    },
+    "version": 4,
+    "empty": [
+      1,
+      34
+    ],
+    "count": 440
+  },
+  {
+    "name": "钻爆法相关工序.docx",
+    "genre": "工序说明",
+    "document_id": "1b6a1e6debf4d9f7c6f824265af9a65e13e4c3d74bf299deba6ec3e5a8a4bb9f",
+    "doc": "1b6a1e6d",
+    "currency": "unknown",
+    "parser": "Docling",
+    "status": "success",
+    "result_sha256": "813dc200d68376b086baaa2a30ce5d01d2c1d0812ca507348ecff568f71db9a2",
+    "M7": null,
+    "count": 60
+  },
+  {
+    "name": "钻爆法隧道施工二次衬砌典型事故案例.docx",
+    "genre": "案例汇编",
+    "document_id": "63b9166cbf186303317849f89e86f29ca402e3f5eaaa6a7b62833f2e53c400e9",
+    "doc": "63b9166c",
+    "currency": "unknown",
+    "parser": "Docling",
+    "status": "success",
+    "result_sha256": "66c345834da44ef73c0dd5190320b56e9fcad184ad640eb20ace9478365387c3",
+    "M7": null,
+    "count": 105
+  }
+]
