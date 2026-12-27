@@ -138,6 +138,51 @@ def draft_rules(sk, lite):
         "inspection_frequency",
         "clause_no",
     ]
+    for r in (clause, table):
+        r["required_slots"] = [
+            "subject",
+            "parameter_or_action",
+            "condition",
+            "exception",
+            "polarity",
+            "raw",
+            "comparator",
+            "modality",
+            "value",
+            "unit",
+            "inspection",
+            "evidence_ids",
+            "branch",
+            "span",
+        ]
+        r["atomic_split_multi_params"] = True
+        r["match"].update(
+            scope="inherit_document_scope_and_exclusions",
+            identity="source_version/unit/row/cell/item/branch/span",
+            missing_modality="null_and_review",
+            action_comparator="nullable",
+            inspection="stage/method/alternatives/frequency/lane",
+            condition_logic="retain_raw_and_special_priority",
+        )
+    table["required_slots"] += ["row", "column", "item"]
+    table["match"].update(
+        reference_appendix="reference_only",
+        exclude_serial_and_sampling_from_limits=True,
+    )
+    clause["match"].update(alias_list="attach_adjacent_same_section_items")
+    _fallback["match"].update(
+        title="no_statement",
+        case_partition="document_and_case_heading",
+        scope="document_metadata",
+    )
+    table["preprocessing"].update(
+        expand_rowspan=True,
+        split_items_before_conditions=True,
+        inherit_intro_stage=True,
+        bind_methods_per_row=True,
+        keep_joint_criteria=True,
+    )
+    term["match"].update(join_on="definition_id", alias_is_definition=False)
     term["validation"]["require_definition_in_quote"] = True
     table["match"]["zones"] = [
         "technical_requirements",
@@ -161,8 +206,12 @@ def draft_rules(sk, lite):
 def route(config, kind, e, section):
     rules = {r.id: r for r in config.rules}
     table, term, clause, fallback = [rules[i] for i in config.routing_order]
+    if not all(r.enabled for r in rules.values()):
+        raise ValueError("disabled rule requires redraft")
     if set(section.zones) & set(table.match["exclude_zones"]):
         return []
+    if is_title(e) or "appendix" in section.zones or "scope" in section.zones:
+        return [fallback.id]
     if kind not in table.match["document_types"]:
         return [fallback.id]
     if e.unit_kind in table.match["unit_kinds"] and set(section.zones) & set(
@@ -176,7 +225,19 @@ def route(config, kind, e, section):
         hits.append(term.id)
     if e.unit_kind in clause.match["unit_kinds"] and (
         section.zones[0] in clause.match["zones"]
-        or (hits and re.search(clause.match["mixed_definition_pattern"], e.quote))
+        or (
+            hits
+            and any(
+                m[0] in clause.match["modality_signals"]
+                for m in re.finditer(clause.match["mixed_definition_pattern"], e.quote)
+            )
+        )
     ):
         hits.append(clause.id)
     return hits or [fallback.id]
+
+
+def is_title(e):
+    return e.quote in e.section_path or bool(
+        re.match(r"^(图\s*\d+|\d+(?:\.\d+)+ [^。]+选型要点[:：]$)", e.quote)
+    )

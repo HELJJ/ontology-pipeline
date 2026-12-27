@@ -55,6 +55,8 @@ def boundary(lite, brief, version):
                     "out_of_scope": [
                         "厂商型号实例",
                         "行政管理流程",
+                        "超前预报、洞身开挖、装运渣、电缆槽及路面专用作业",
+                        "资料性配置提升为强制要求",
                         "案例做法泛化",
                         "参考文献",
                     ],
@@ -108,8 +110,54 @@ def select(scope, lite, records):
                 by_unit[uid] = (k, s, reason)
     if set(by_unit) != {e.unit_id for e in records}:
         raise ValueError("incomplete survey")
-    for e in records:
+    for e, topic in zip(records, topics(records)):
         k, s, reason = by_unit[e.unit_id]
         if k != e.document_sha256 or tuple(s.section_path) != e.section_path:
             raise ValueError("section mismatch")
+        if topic == "unrelated":
+            reason = "excluded"
+        elif (
+            topic in ("reference", "interface", "context")
+            and reason != "excluded"
+            and "terms_definitions" not in s.zones
+            and (not e.table_context or topic == "reference")
+        ):
+            reason = "context"
         yield e, s, reason
+
+
+def topics(records):
+    """Track inline headings when parser parent spans several equipment sections."""
+    import re
+
+    current = {}
+    for e in records:
+        first = e.section_path[0]
+        path = " ".join(e.section_path)
+        if re.match(r"6\.3\.\d+ ", e.quote):
+            current[e.document_sha256] = e.quote
+        if first.startswith("6 ") and "机械化配套" in first:
+            path = current.get(e.document_sha256, path)
+        if e.fact_status == "case_pending_verification":
+            topic = "case"
+        elif e.fact_status == "process_source":
+            topic = (
+                "core"
+                if "二次衬砌" in path
+                else "interface"
+                if re.search("初期支护|监控量测", path)
+                else "unrelated"
+            )
+        elif first.startswith("附录"):
+            topic = "reference"
+        elif re.search("范围|术语和定义", first):
+            topic = "context"
+        elif re.search("衬砌|二衬|钢筋加工|仰拱", path):
+            topic = "core"
+        elif re.search("防排水|初期支护|止水带|混凝土输送泵", path):
+            topic = "interface"
+        elif re.match(r"4 ", first) and not re.search("施工准备", first):
+            topic = "context" if "基本规定" in first else "core"
+        else:
+            topic = "unrelated"
+        yield topic

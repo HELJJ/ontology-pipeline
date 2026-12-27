@@ -5,14 +5,17 @@ import io
 import json
 from collections import Counter
 from datetime import datetime, timezone
+from pathlib import Path
 
 from ..support.ir import JsonlRepository
 from ..support.ir.config_store import atomic, encode
-from ..support.ir.tabular_review import export_review, import_review
+from ..support.ir.tabular_review import export_review, import_review, snapshot
 from .archive import read_archive
-from .boundary import boundary, select
+from .bindings import preview
+from .boundary import boundary, select, topics
+from .candidates import boundary_proposals
 from .o1_lite_contract import Lite, survey
-from .rules_drafter import draft_rules, route
+from .rules_drafter import draft_rules, is_title, route
 from .skeleton_drafter import draft_skeleton
 
 
@@ -67,22 +70,83 @@ def evidence_sheet(out, records, trace, rows):
     atomic(out / "evidence_index.csv", stream.getvalue().encode("utf-8-sig"))
 
 
-def run(cache, out, version="v0.1", when=None):
+def prior_differences(previous, repo, coverage):
+    """Read independent decisions only. Never reuse them as current approvals."""
+    old = JsonlRepository(previous)
+    groups = snapshot(repo, "skeleton", coverage)["sheets"]
+    digests = {row[0]: row[1] for group in groups.values() for row in group}
+    for record in old.iter_reviews():
+        digest = digests.get(record.target_id)
+        yield {
+            "review_id": record.review_id,
+            "target_id": record.target_id,
+            "prior_digest": record.target_content_digest,
+            "current_digest": digest,
+            "change": "removed"
+            if digest is None
+            else "unchanged"
+            if digest == record.target_content_digest
+            else "changed",
+            "prior_decision": record.decision,
+            "prior_edits": record.edits,
+        }
+
+
+def run(cache, out, version="v0.2", when=None, previous=None):
     if out.exists():
         raise FileExistsError("use a fresh isolated directory")
-    records, stats = read_archive(cache)
+    if previous and (
+        not (previous / "index.json").is_file()
+        or previous.resolve() in out.resolve().parents
+    ):
+        raise ValueError("expected separate previous trial")
+    audit = []
+    records, stats = read_archive(cache, audit)
     lite = Lite.model_validate_json(
         survey(records, stats, when or datetime.now(timezone.utc)).model_dump_json()
     )
-    brief = json.loads((cache / "project_brief.json").read_bytes())
+    if (
+        lite.corpus_digest
+        != "4bc056f8831e9e35cb668265f2e71588ced43a50e9b144be68205d67daa49da4"
+    ):
+        raise ValueError("pinned four-document evidence changed")
+    brief = json.loads((Path(__file__).with_name("brief.json")).read_bytes())
     scope = boundary(lite, brief, version)
     selected = list(select(scope, lite, records))
-    sk, trace = draft_skeleton(scope, lite, selected)
+    scopes, bindings = preview(selected, lite)
+    proposals = list(boundary_proposals(selected, lite))
+    sk, trace = draft_skeleton(scope, lite, selected, bindings, proposals)
+    terms = {
+        uid: t
+        for w in lite.terms_and_keywords.values()
+        for t in w.terms
+        for uid in (t["unit_id"], t["definition_id"])
+    }
+    aliases = {
+        a["unit_id"]: a for w in lite.terms_and_keywords.values() for a in w.aliases
+    }
+    by_unit = {e.unit_id: e for e in records}
     rules = draft_rules(sk, lite)
     rows = []
-    for e, s, reason in selected:
+    example_ids = {}
+    for b in bindings:
+        example_ids.setdefault(b["unit_id"], []).append(b["id"])
+    for i, ((e, s, reason), topic) in enumerate(zip(selected, topics(records))):
         kind = lite.document_types[e.document_sha256].document_type
         ids = route(rules, kind, e, s) if reason != "excluded" else []
+        if topic in ("interface", "context") and reason == "context" and ids:
+            ids = [rules.routing_order[-1]]
+        term = terms.get(e.unit_id)
+        items = []
+        if e.unit_id in aliases:
+            for following in records[i + 1 :]:
+                if (
+                    following.document_sha256 != e.document_sha256
+                    or following.section_path != e.section_path
+                    or not following.quote.startswith("——")
+                ):
+                    break
+                items.append(following.id)
         rows.append(
             {
                 "document_sha256": e.document_sha256,
@@ -94,6 +158,27 @@ def run(cache, out, version="v0.1", when=None):
                 "selection": reason,
                 "rules": ids,
                 "fact_status": e.fact_status,
+                "topic": topic,
+                "binding_ids": example_ids.get(e.unit_id, []),
+                "statement_status": "none"
+                if not ids or is_title(e)
+                else "reference_only"
+                if ids == [rules.routing_order[-1]]
+                and e.fact_status == "normative_source"
+                else e.fact_status,
+                "scope": scopes.get(e.document_sha256),
+                "definition": dict(
+                    term,
+                    evidence_ids=[
+                        by_unit[term[k]].id for k in ("unit_id", "definition_id")
+                    ],
+                )
+                if term
+                else None,
+                "definition_owner": bool(term and term["unit_id"] == e.unit_id),
+                "alias": aliases.get(e.unit_id),
+                "list_evidence_ids": items,
+                "case_id": e.section_path[0] if topic == "case" else None,
                 "needs_review": bool(
                     e.table_context
                     and (e.table_context.no_th_only_td or e.table_context.is_continued)
@@ -128,7 +213,7 @@ def run(cache, out, version="v0.1", when=None):
                         if r["document_sha256"] == k and i in r["rules"]
                     }
                 ),
-                "table_risks": c["tables_to_review"] if i == "R3_table" else 0,
+                "table_risks": c["rules"][i] if i == "R3_table" else 0,
             }
             for k, c in coverage.items()
         }
@@ -140,9 +225,16 @@ def run(cache, out, version="v0.1", when=None):
     repo.commit_reviews((), (scope, sk, rules))
     atomic(out / "o1_lite.trial.json", encode(lite.model_dump(mode="json")))
     atomic(out / "coverage.json", encode(coverage))
+    write_rows(out / "boundary_proposals.jsonl", proposals)
+    write_rows(out / "bindings.jsonl", bindings)
     write_rows(out / "routes.jsonl", rows)
     write_rows(out / "grounding.jsonl", trace)
     evidence_sheet(out, records, trace, rows)
+    if previous:
+        write_rows(
+            out / "prior_reviews.jsonl",
+            prior_differences(previous, repo, review_counts),
+        )
     exports = {
         fmt: export_review(repo, fmt=fmt, coverage=review_counts)
         .relative_to(out)
@@ -155,11 +247,17 @@ def run(cache, out, version="v0.1", when=None):
             {
                 "status": lite.status,
                 "generated_at": lite.generated_at.isoformat(),
-                "read_documents": list(coverage),
+                "opened_archives": audit,
+                "read_documents": [a["document_sha256"] for a in audit],
                 "corpus_digest": lite.corpus_digest,
                 "o1_lite_digest": scope.o1_lite_digest,
                 "configs": repo.configs.current(),
                 "exports": exports,
+                "preview": {
+                    "example_count": len(bindings),
+                    "units_with_examples": len(example_ids),
+                    "complete_extraction": False,
+                },
                 "release_blockers": [
                     "unfrozen_input",
                     "expert_review_pending",
@@ -173,4 +271,9 @@ def run(cache, out, version="v0.1", when=None):
 
 
 def apply_human_review(root, path):
+    index = json.loads((root / "index.json").read_bytes())
+    if Path(path).resolve() not in {
+        (root / value).resolve() for value in index["exports"].values()
+    }:
+        raise ValueError("unknown review export")
     return import_review(JsonlRepository(root), path)

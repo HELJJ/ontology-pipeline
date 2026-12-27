@@ -75,7 +75,7 @@ def test_contract_and_admission(trial):
 
 def test_routes(trial):
     rows = lines(trial.root / "routes.jsonl")
-    assert len(rows) == 737 and sum(bool(x["rules"]) for x in rows) == 680
+    assert len(rows) == 737 and sum(bool(x["rules"]) for x in rows) == 479
     by_id = {r["unit_id"]: r for r in rows}
     inspection = [r for r in rows if "5.5 质量检测" in r["section_path"]]
     assert inspection and all(r["selection"] == "guaranteed" for r in inspection)
@@ -110,6 +110,14 @@ def test_trace(trial):
         words = (
             t["anchors"] if "anchors" in t else t["domain_anchors"] + t["range_anchors"]
         )
+        if "domain_evidence_id" in t:
+            source = records[t["domain_evidence_id"]]
+            assert (
+                source.section_path == e.section_path
+                and source.document_sha256 == e.document_sha256
+            )
+            assert all(w in source.quote for w in t["domain_anchors"])
+            words = t["range_anchors"]
         assert words and all(w in e.quote for w in words)
     for cls in sk.top_classes:
         assert {
@@ -148,6 +156,242 @@ def test_replay_digests(trial, tmp_path):
         "configs/current/manifest.json",
         "routes.jsonl",
         "grounding.jsonl",
+        "bindings.jsonl",
+        "boundary_proposals.jsonl",
         "evidence_index.csv",
     ):
         assert (trial.root / name).read_bytes() == (replay / name).read_bytes()
+
+
+def test_scope_definition_topic_and_disabled_rule(trial):
+    rows = {x["unit_id"]: x for x in lines(trial.root / "routes.jsonl")}
+    a, b = "cc4aa4ac-", "4e083948-"
+    assert rows[a + "032"]["statement_status"] == "none"
+    assert rows[a + "033"]["definition"]["evidence_ids"] == [
+        rows[a + i]["evidence_id"] for i in ("033", "034")
+    ]
+    assert (
+        rows[a + "033"]["definition_owner"] and not rows[a + "034"]["definition_owner"]
+    )
+    for n in ("089", "100", "105", "129", "142", "348"):
+        assert not rows[b + n]["rules"]
+    for n in ("118", "125"):
+        assert rows[b + n]["rules"] == [ORDER[0]]
+    assert all(rows[a + n]["statement_status"] == "none" for n in ("105", "106"))
+    assert rows[b + "287"]["alias"] and not rows[b + "287"]["definition"]
+    assert rows[b + "287"]["list_evidence_ids"][:3] == [
+        rows[b + n]["evidence_id"] for n in ("288", "289", "290")
+    ]
+    assert rows[b + "425"]["statement_status"] == "reference_only"
+    assert rows[b + "288"]["scope"]["exception"] == ["除盾构和TBM外"]
+    assert "新建、改扩建" in rows[a + "069"]["scope"]["raw"]
+    assert rows["63b9166c-073"]["statement_status"] == "case_pending_verification"
+    cfg = trial.current_config("extraction_rules")
+    for idx in range(4):
+        data = cfg.model_dump(mode="json")
+        data["rules"][idx]["enabled"] = False
+        with pytest.raises(ValidationError, match="enabled"):
+            type(cfg).model_validate_json(json.dumps(data))
+
+
+def test_bound_values(trial):
+    from collections import defaultdict
+
+    group = defaultdict(list)
+    bindings = lines(trial.root / "bindings.jsonl")
+    assert len({b["id"] for b in bindings}) == len(bindings)
+    evidence = {r.id: r for r in trial.iter_evidences()}
+    for b in bindings:
+        source = evidence[b["evidence_ids"][0]]
+        assert source.quote[slice(*b["span"])] == b["raw"]
+        assert all(
+            evidence[i].document_sha256 == source.document_sha256
+            for i in b["evidence_ids"]
+        )
+        assert b["scope"]["evidence_id"] in b["evidence_ids"]
+        if source.unit_id.startswith("cc4"):
+            group[int(b["unit_id"][-3:])].append(b)
+    general, special = group[101]
+    assert (
+        special["priority_over"] == [general["id"]]
+        and special["value"] == "9"
+        and "1200" in special["condition"]
+    )
+    assert [(x["condition"], x["value"], x["modality"]) for x in group[113]] == [
+        ("", None, "应"),
+        ("两侧", "1.0", "宜"),
+        ("同一侧", "0.5", None),
+    ]
+    assert group[76][0]["modality"] is None and group[76][0]["review"]
+    assert [(x["subject"], x["reference"]) for x in group[56]] == [
+        ("焊缝长度、厚度、宽度等", "JTG/T 3660"),
+        ("机械连接", "JGJ 107"),
+    ]
+    assert len(group[69]) == 6
+    protection = group[69][-1]
+    assert protection["value"] == "+10，-5" and protection["unit"] == "mm"
+    p = protection["inspection"][0]
+    assert p["stage"] == "混凝土浇筑前" and p["alternatives"] == [
+        "钻孔法",
+        "钢筋保护层测定仪",
+    ]
+    assert p["sampling"] == ["每模衬砌不少于两个断面", "每个断面不少于5点"]
+    count = group[69][1]
+    assert (
+        count["value"] == "符合设计" and count["inspection"][0]["frequency"] == "全部"
+    )
+    joint = [x for x in group[126] if x["joint"] == "AND"]
+    assert [x["value"] for x in joint] == ["设计厚度", "0.5倍设计厚度"]
+    for j in joint:
+        assert [
+            (p["stage"], p["method"], p.get("condition"), p.get("minimum_lines"))
+            for p in j["inspection"]
+        ] == [
+            ("立模后", "尺量", None, None),
+            ("混凝土浇筑后", "地质雷达", "双车道", 3),
+            ("混凝土浇筑后", "地质雷达", "三车道、四车道", 5),
+        ]
+    assert next(x for x in group[126] if "无空洞" in x["raw"])["polarity"] == "absence"
+    assert [x["value"] for x in group[119] if x["parameter_or_action"] == "养护"] == [
+        "7",
+        "14",
+        "14",
+    ]
+    assert "裂缝" in group[122][0]["condition"]
+
+
+def test_relation_directions(trial):
+    sk = trial.current_config("skeleton")
+    cls = {c.id: c.label.split("（")[0] for c in sk.top_classes}
+    pairs = {
+        r.label: (cls[r.domain_class_ids[0]], cls[r.range_class_ids[0]])
+        for r in sk.backbone_relations
+    }
+    assert pairs["使用设备"] == ("工序", "设备") and pairs["适用设备"] == (
+        "要求",
+        "设备",
+    )
+    assert pairs["检测对象"] == ("检验活动", "构件") and pairs["核查指标"] == (
+        "检验活动",
+        "指标",
+    )
+    assert pairs["规定"] == ("依据", "要求") and pairs["转引"] == ("要求", "依据")
+    assert pairs["预防"] == pairs["处置"] == ("工序", "质量偏差")
+    links = [r for r in lines(trial.root / "grounding.jsonl") if "range_anchors" in r]
+    assert not any(
+        r["unit_id"] in ("4e083948-037", "4e083948-125", "cc4aa4ac-043", "63b9166c-073")
+        for r in links
+    )
+    assert not any(
+        r["unit_id"] == "cc4aa4ac-126" and r["label"] == "可能出现" for r in links
+    )
+    assert {
+        r["range_anchors"][0]
+        for r in links
+        if r["label"] == "导致"
+        and "养护时长不足" in r["domain_anchors"][0]
+        and r["case_id"].startswith("案例4")
+    } == {"混凝土收缩开裂", "强度不足"}
+    assert any(r["label"] == "前置于" and len(r["evidence_ids"]) == 7 for r in links)
+    assert any(
+        r["label"] == "处置" and r["domain_anchors"] == ["充填注浆"] for r in links
+    )
+    assert not any(
+        r["label"] == "限定参数" and "不得重新" in r["domain_anchors"][0] for r in links
+    )
+
+
+def test_archive_io_allowlist(monkeypatch):
+    from src.ontology.scope.archive import read_archive
+
+    old = Path.open
+    seen = []
+
+    def guarded(path, *args, **kwargs):
+        if path.name != "locations.json":
+            assert path.name == "result.zip" or path.parent.name == "raw"
+            assert any(
+                d["document_id"] in path.parts or path.stem == d["document_id"]
+                for d in PILOT
+            )
+            seen.append(str(path))
+        return old(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guarded)
+    audit = []
+    read_archive(CACHE, audit)
+    assert len(seen) == 4 and seen == [a["path"] for a in audit]
+    assert [a["sha256"] for a in audit] == [d["result_sha256"] for d in PILOT]
+
+
+def test_disposable_import_and_diff(tmp_path):
+    # Temporary S2 transaction only. No decisions in the delivery.
+    root = tmp_path / "test-only"
+    run(CACHE, root)
+    repo = JsonlRepository(root)
+    index = json.loads((root / "index.json").read_bytes())
+    path = root / index["exports"]["xlsx"]
+    book = load_workbook(path)
+    for sheet in book:
+        names = [c.value for c in sheet[1]]
+        for row in list(sheet.rows)[1:]:
+            if not row[0].value:
+                continue
+            row[names.index("decision")].value = "approved"
+            row[names.index("reviewer")].value = "pytest-only"
+        if sheet.title == "top_classes":
+            sheet.cell(2, names.index("decision") + 1).value = "edited"
+            sheet.cell(2, names.index("edited_definition") + 1).value = "pytest-only"
+    book.save(path)
+    book.close()
+    apply_human_review(root, path)
+    before = list(repo.iter_reviews())
+    assert (
+        before
+        and repo.current_config("skeleton").top_classes[0].definition == "pytest-only"
+    )
+    versions = {p: p.read_bytes() for p in (root / "configs/versions").rglob("*.yaml")}
+    with pytest.raises(ValueError, match="stale"):
+        apply_human_review(root, root / index["exports"]["csv"])
+    fresh = tmp_path / "redraft"
+    run(CACHE, fresh, version="v0.4", previous=root)
+    diff = lines(fresh / "prior_reviews.jsonl")
+    assert len(diff) == len(before) and any(
+        r["prior_decision"] == "edited" for r in diff
+    )
+    assert list(repo.iter_reviews()) == before and all(
+        p.read_bytes() == blob for p, blob in versions.items()
+    )
+    assert not list(JsonlRepository(fresh).iter_reviews())
+
+
+def test_delivery_invariants(trial):
+    meta = json.loads((trial.root / "index.json").read_bytes())
+    assert set(meta["release_blockers"]) == {
+        "unfrozen_input",
+        "trial_only_sources",
+        "expert_review_pending",
+        "no_holdout",
+    }
+    assert not meta["preview"]["complete_extraction"]
+    assert (
+        meta["corpus_digest"]
+        == "4bc056f8831e9e35cb668265f2e71588ced43a50e9b144be68205d67daa49da4"
+    )
+    bindings = lines(trial.root / "bindings.jsonl")
+    routes = {r["unit_id"]: r for r in lines(trial.root / "routes.jsonl")}
+    rules = {r.id: r for r in trial.current_config("extraction_rules").rules}
+    for b in bindings:
+        row = routes[b["unit_id"]]
+        assert b["id"] in row["binding_ids"]
+        assert set(rules[row["rules"][0]].required_slots) <= b.keys()
+        assert row["statement_status"] == "normative_source"
+        if b["unit_id"] == "cc4aa4ac-119" and b["item"] == 6:
+            assert b["logical_row"] == "3" and b["column"] == 3
+        if b["unit_id"] == "4e083948-289":
+            assert b["verification"] == "reference_only"
+    assert all(
+        r["selection"] == "guaranteed"
+        for u, r in routes.items()
+        if u in {"cc4aa4ac-067", "cc4aa4ac-068", "cc4aa4ac-069"}
+    )

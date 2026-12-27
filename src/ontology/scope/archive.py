@@ -34,32 +34,43 @@ def table_context(text, following):
     )
 
 
-def read_archive(cache):
-    docs = json.loads((cache / "documents.json").read_bytes())
-    groups = {d["doc"]: [] for d in PILOT}
-    with (cache / "units.jsonl").open("rb") as f:
-        for line in f:
-            # Reject unrelated records before decoding the body.
-            key = re.match(rb'\{"unit_id": "([a-f0-9]{8})-', line)
-            if key and key[1].decode() in groups:
-                groups[key[1].decode()].append(json.loads(line))
-    records = []
-    stats = {}
-    for spec in PILOT:
-        sha = spec["document_id"]
-        (d,) = [x for x in docs if x["document_id"] == sha]
-        units = groups[spec["doc"]]
-        if (
-            dict(count=len(units), **{k: v for k, v in d.items() if k != "archive"})
-            != spec
-        ):
-            raise ValueError("source manifest drift: " + sha)
+def read_archive(cache, audit, storage=Path("C:/OntologyWorkbench/wb-upload")):
+    layout = Path(__file__).with_name("locations.json").read_bytes()
+    if (
+        sha256(layout.replace(b"\r\n", b"\n")).hexdigest()
+        != "1417f923bd133f42a058e375c38b5e0fb676539020ee12142462786dbaea9f8a"
+    ):
+        raise ValueError("locator digest mismatch")
+    locations = json.loads(layout)
+    if set(locations) != {d["document_id"] for d in PILOT}:
+        raise ValueError("unexpected document")
+    records, stats = [], {}
+    for d in PILOT:
+        sha = d["document_id"]
         pdf = d["parser"] == "MinerU"
-        raw = (
-            Path(d["archive"]) / "result.zip"
+        root = storage if pdf else cache.parent / "raw"
+        relative = (
+            (
+                Path("trials/m7-expansion/m3")
+                if d["version"] == 5
+                else Path("storage/results") / d["result_sha256"]
+            )
+            / sha
+            / "result.zip"
             if pdf
-            else cache.parent / "raw" / (sha + ".json")
-        ).read_bytes()
+            else Path(sha + ".json")
+        )
+        path = root.resolve() / relative
+        if path.resolve() != path or len(locations[sha]) != d["count"]:
+            raise ValueError("unexpected input path or count")
+        raw = path.read_bytes()
+        audit.append(
+            {
+                "document_sha256": sha,
+                "path": str(path),
+                "sha256": sha256(raw).hexdigest(),
+            }
+        )
         if sha256(raw).hexdigest() != d["result_sha256"]:
             raise ValueError("parser digest mismatch")
         if pdf:
@@ -77,33 +88,26 @@ def read_archive(cache):
                 "image": len(content.get("pictures", [])),
                 "equation": sum(n["label"] == "formula" for n in nodes.values()),
             }
-        for i, u in enumerate(units):
-            (ref,) = u["evidence"]
+        units = []
+        for ref, kind, section in locations[sha]:
             if pdf:
-                p, b = map(int, re.findall(r"\d+", ref["middle_json"]))
+                p, b = map(int, re.findall(r"\d+", ref))
                 node = pages[p]["blocks"][b]
                 text = flatten(node).strip()
                 loc = PdfLocator(
                     physical_page=p + 1,
                     page_idx=p,
                     block_idx=b,
-                    block_path=ref["middle_json"],
+                    block_path=ref,
                     bbox=tuple(node["bbox"]),
                 )
-                valid = node["bbox"] == ref["bbox"]
             else:
-                node = nodes[ref["docling"]]
+                node = nodes[ref]
                 text = node["text"].strip()
-                loc = DoclingLocator(self_ref=ref["docling"], prov=tuple(node["prov"]))
-                valid = node["prov"] == ref["prov"]
-            if (
-                not valid
-                or text != u["text"]
-                or u["doc"] != d["doc"]
-                or u["unit_id"] != f"{d['doc']}-{i + 1:03}"
-            ):
-                raise ValueError("invalid unit " + u["unit_id"])
-            following = units[i + 1]["text"] if i + 1 < len(units) else ""
+                loc = DoclingLocator(self_ref=ref, prov=tuple(node["prov"]))
+            units.append((text, loc, kind, section))
+        for i, (text, loc, kind, section) in enumerate(units):
+            following = units[i + 1][0] if i + 1 < len(units) else ""
             records.append(
                 Evidence(
                     document_sha256=sha,
@@ -114,16 +118,16 @@ def read_archive(cache):
                     waiver_ref="O2 §7.1 trial_only (no release)"
                     if d["M7"] == "FAILED"
                     else None,
-                    unit_id=u["unit_id"],
-                    unit_kind=u["unit_kind"],
-                    section_path=tuple(u["section_path"]),
+                    unit_id=f"{sha[:8]}-{i + 1:03}",
+                    unit_kind=kind,
+                    section_path=tuple(section),
                     locator=loc,
                     source_text=text,
                     quote=text,
                     span=(0, len(text)),
                     fact_status=FACT.get(d["genre"], "normative_source"),
                     table_context=table_context(text, following)
-                    if u["unit_kind"] == "table"
+                    if kind == "table"
                     else None,
                 )
             )
