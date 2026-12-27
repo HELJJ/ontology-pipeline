@@ -177,10 +177,20 @@ class SectionChunker:
         )
 
 
+def p0_chunks(artifact, report, filename, pages):
+    from ..processing.p0_gate import assess
+
+    return _trial_pack(artifact, report, assess(filename, artifact, report, pages))
+
+
 def trial_chunks(artifact, report, filename, pages, holds):
     from ..processing.partial_gate import assess
 
-    fatal, _, reasons = assess(filename, artifact, report, pages, holds)
+    return _trial_pack(artifact, report, assess(filename, artifact, report, pages, holds))
+
+
+def _trial_pack(artifact, report, result):
+    fatal, _, reasons = result
     if fatal:
         raise PermissionError(fatal)
     from ..processing.quality_gate import fingerprint
