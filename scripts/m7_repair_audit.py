@@ -11,11 +11,10 @@ from xml.etree import ElementTree as ET
 
 from scripts.m7_p0 import OUT as OLD
 from scripts.m7_p0_search import fold
-from scripts.m7_repair import BASE, OUT, B, digest, load, read
+from scripts.m7_repair import BASE, DOCX_TARGETS, LIB, OUT, B, digest, load, read
 
 P = Path("../pearlside/runs/evidence_pipeline")
 D = Path("../dagon/data/o2-trial")
-LIB = Path("E:/ontology/知识库文档")
 
 
 def lines(path):
@@ -178,11 +177,59 @@ def key(t):
     return re.sub(r"[，,。；;、:：\-•|]|<[^>]+>", "", fold(t))
 
 
+def audit_docx():
+    db = sqlite3.connect(
+        "file:C:/OntologyWorkbench/wb-upload/demo.sqlite?mode=ro", uri=True
+    )
+    sqlite_shas = {r[0] for r in db.execute("SELECT document_id FROM assets").fetchall()}
+    db.close()
+    rows = []
+    for dkey, filename in DOCX_TARGETS:
+        work = B / "docx" / dkey
+        audit = read(work / "audit.json")
+        m7 = read(work / "m7.json")
+        sel = read(work / "selection.json")
+        trial = read(work / "trial.json")
+        sha = audit["source"]
+        assert sha not in sqlite_shas
+        docling_path = P / "raw" / f"{sha}.json"
+        docling_sha = digest(docling_path) if docling_path.exists() else ""
+        purposes = " ".join(
+            f"{k}={v['decision']}" for k, v in m7["gate"]["purposes"].items()
+        )
+        rows.append(
+            [
+                dkey,
+                filename,
+                sha,
+                audit["derived"],
+                docling_sha,
+                audit["core"].get("revision", ""),
+                audit["core"].get("modified", ""),
+                audit["paragraph_count"],
+                audit["block_count"],
+                audit["callout_blocks"],
+                m7["status"],
+                purposes,
+                len(sel["why"]),
+                sum(not v for v in sel["why"].values()),
+                len(trial),
+                "无工作台记录，以原件OOXML建档并补齐M7/R2",
+            ]
+        )
+    save(
+        "DOCX核验",
+        "标识 文件名 原件SHA256 派生SHA256 Docling缓存SHA256 修订号 修改时间 段落数 块数 文本框段数 M7状态 用途门禁 范围单元 准入单元 切块 说明",
+        rows,
+    )
+
+
 def trace():
     rows = []
     counts = Counter(d["name"] for _, d, _, _ in refs())
     baseline = load(BASE / "基线索引.csv")
     old = {x["编号"]: x["整篇判定"] for x in load(OLD / "文档.csv")}
+    docx_by_name = {fname: dkey for dkey, fname in DOCX_TARGETS}
     for src, d, u, s in refs():
         sha = d["document_id"]
         q = key(s["quote"])
@@ -203,9 +250,13 @@ def trace():
             )
             assert sha not in {x["SHA256"] for x in baseline}
             cause = "扩展Docling已有原文，135份PDF范围外，无M7"
-            result = "待适配与质检，未入试切"
             prior = "不适用"
-            uid = ""
+            work = B / "docx" / docx_by_name[d["name"]]
+            a = read(work / "semantic_units.json")["units"]
+            (v,) = [v for v in a if q in key(v["text"])]
+            uid = v["id"]
+            result = "、".join(read(work / "selection.json")["why"][uid]) or "试切"
+            priority = "中"
         else:
             (r,) = [x for x in baseline if x["SHA256"] == sha]
             n = r["编号"]
@@ -223,6 +274,7 @@ def trace():
             label = re.search(r"表\s*\d+|^\d+(?:\.\d+)+", v["text"])[0]
             loc = f"P{page + 1}B{block} {label} " + "/".join(u["section_path"])
             result = "、".join(read(B / n / "selection.json")["why"][uid]) or "试切"
+            priority = "高"
         rows.append(
             [
                 src,
@@ -235,7 +287,7 @@ def trace():
                 cause,
                 uid,
                 result,
-                "高" if uid else "中",
+                priority,
             ]
         )
     assert len(rows) == 30
@@ -247,16 +299,17 @@ def trace():
     save(
         "待修复文档",
         "题号 文档 影响题数 页条或段 阻断原因 剩余工作 优先级",
-        [[x[0], *x[1:4], x[7], x[9], x[10]] for x in rows if x[8]],
+        [[x[0], *x[1:4], x[7], x[9], x[10]] for x in rows if x[10] == "高"],
     )
     save("待补资料", "题号 文档 影响题数 页条 缺失依据 优先级", [])
     save(
         "其他原因",
         "题号 文档 影响题数 位置 原因 剩余工作 优先级",
-        [[x[0], *x[1:4], x[7], x[9], x[10]] for x in rows if not x[8]],
+        [[x[0], *x[1:4], x[7], x[9], x[10]] for x in rows if x[10] == "中"],
     )
 
 
 if __name__ == "__main__":
     o2()
+    audit_docx()
     trace()
