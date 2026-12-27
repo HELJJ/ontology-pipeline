@@ -1,0 +1,381 @@
+{
+  "baseline": "48c70ad96a4e5a37f5552d1aaf81cf8bea0668c3c3a42f1237cdbcf421fbb6f0",
+  "receipt": "ad7c23b8309c2c58f823faa0c352c92fc64c59d5adcaa80ff897c0ea31d48c2c",
+  "model": "literal-guard-v2",
+  "before": {
+    "answerable": 37,
+    "insufficient": 4,
+    "false_refusal": 1,
+    "answerable_partial": 0,
+    "answerable_full_status": 36,
+    "leak": 4,
+    "right_abstention_type": 0,
+    "answerable_cited_groups": 28,
+    "answerable_full_status_and_groups": 28,
+    "answerable_literal_match": 9,
+    "definition": 9,
+    "definition_context": 0,
+    "parallel": 6,
+    "parallel_claims": 0,
+    "conditions": 6,
+    "conditions_present": 5,
+    "case": 12,
+    "case_limited": 0,
+    "table": 6,
+    "header_and_row": 0,
+    "ref_count": 40
+  },
+  "after": {
+    "answerable": 37,
+    "insufficient": 4,
+    "false_refusal": 0,
+    "answerable_partial": 4,
+    "answerable_full_status": 33,
+    "leak": 1,
+    "right_abstention_type": 3,
+    "answerable_cited_groups": 33,
+    "answerable_full_status_and_groups": 30,
+    "answerable_literal_match": 14,
+    "definition": 9,
+    "definition_context": 9,
+    "parallel": 6,
+    "parallel_claims": 6,
+    "conditions": 6,
+    "conditions_present": 6,
+    "case": 9,
+    "case_limited": 9,
+    "table": 6,
+    "header_and_row": 6,
+    "ref_count": 60
+  },
+  "rows": [
+    {
+      "row": 1,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 2,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 3,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 4,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 5,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 6,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 7,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 8,
+      "expected": "clarify",
+      "before": "answer",
+      "after": "clarify",
+      "groups_before": false,
+      "groups_after": false
+    },
+    {
+      "row": 9,
+      "expected": "missing",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": false
+    },
+    {
+      "row": 10,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": false
+    },
+    {
+      "row": 11,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": false
+    },
+    {
+      "row": 12,
+      "expected": "missing",
+      "before": "answer",
+      "after": "missing",
+      "groups_before": false,
+      "groups_after": false
+    },
+    {
+      "row": 13,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 14,
+      "expected": "answer",
+      "before": "answer",
+      "after": "partial",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 15,
+      "expected": "answer",
+      "before": "answer",
+      "after": "partial",
+      "groups_before": false,
+      "groups_after": false
+    },
+    {
+      "row": 16,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 17,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 18,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 19,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 20,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 21,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 22,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 23,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": false
+    },
+    {
+      "row": 24,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 25,
+      "expected": "missing",
+      "before": "answer",
+      "after": "missing",
+      "groups_before": true,
+      "groups_after": false
+    },
+    {
+      "row": 26,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 27,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 28,
+      "expected": "answer",
+      "before": "answer",
+      "after": "partial",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 29,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 30,
+      "expected": "answer",
+      "before": "answer",
+      "after": "partial",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 31,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": true
+    },
+    {
+      "row": 32,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": true
+    },
+    {
+      "row": 33,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 34,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": true
+    },
+    {
+      "row": 35,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 36,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 37,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 38,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": true
+    },
+    {
+      "row": 39,
+      "expected": "answer",
+      "before": "missing",
+      "after": "answer",
+      "groups_before": false,
+      "groups_after": true
+    },
+    {
+      "row": 40,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    },
+    {
+      "row": 41,
+      "expected": "answer",
+      "before": "answer",
+      "after": "answer",
+      "groups_before": true,
+      "groups_after": true
+    }
+  ]
+}
