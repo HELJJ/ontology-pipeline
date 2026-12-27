@@ -59,9 +59,10 @@ def regions(doc, review):
     return streams
 
 
-def outline(blocks, region, review):
+def outline(blocks, region, review, *, use_source_level=False):
     # Active ancestors only. A repeated number in another region is unrelated.
     active = {}
+    by_level = {}
     current = root = None
     titles = [b for b in blocks if b.type == "doc_title"]
     repeated = {b.content.strip() for b in blocks if b.type == "paragraph_title"}
@@ -91,6 +92,7 @@ def outline(blocks, region, review):
                     reasons.append("title_repeated_in_body")
                 parent, level = None, 1
                 active.clear()
+                by_level = {1: key}
             elif num:
                 level = 2 + num.count(".")
                 reasons.append("number_depth")
@@ -106,6 +108,17 @@ def outline(blocks, region, review):
                     reasons.append("aligned_left_edge")
                 active = {n: v for n, v in active.items() if num.startswith(n + ".")}
                 active[num] = b
+                by_level = {k: v for k, v in by_level.items() if k < level}
+                by_level[level] = key
+            elif use_source_level and isinstance(b.level, int) and b.level >= 2:
+                level = b.level
+                ancestors = [k for k in by_level if k < level]
+                parent = by_level[max(ancestors)] if ancestors else root
+                reasons.append("ooxml_level")
+                confidence = "high" if parent else "medium"
+                active.clear()
+                by_level = {k: v for k, v in by_level.items() if k < level}
+                by_level[level] = key
             elif (
                 previous
                 and previous.type == "paragraph_title"
@@ -290,8 +303,9 @@ def analyze(doc: Document) -> tuple[Document, dict]:
         "continuations": {},
     }
     streams = regions(result, review)
+    use_level = result.parse_mode == "ooxml_docx"
     for region, blocks in streams.items():
-        outline(blocks, region, review)
+        outline(blocks, region, review, use_source_level=use_level)
     levels = {s["block"]: s["level"] for s in review["sections"]}
     existing = {ref(s.evidence): s for s in result.sections}
     sections = []

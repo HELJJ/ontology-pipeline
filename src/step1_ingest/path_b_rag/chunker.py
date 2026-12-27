@@ -177,10 +177,14 @@ class SectionChunker:
         )
 
 
-def p0_chunks(artifact, report, filename, pages):
+def p0_chunks(artifact, report, filename, pages, *, ocr_blocks=None):
     from ..processing.p0_gate import assess
 
-    return _trial_pack(artifact, report, assess(filename, artifact, report, pages))
+    return _trial_pack(
+        artifact,
+        report,
+        assess(filename, artifact, report, pages, ocr_blocks=ocr_blocks),
+    )
 
 
 def p1_chunks(artifact, report, filename, pages, *, stage="P1-B3", target_chars=800):

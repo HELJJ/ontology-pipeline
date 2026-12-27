@@ -555,6 +555,21 @@ def check_quality(doc: Document, doc_dir: Path | None = None) -> dict:
         (fail if doc.preflight_level == "FAILED" else warn)(
             "preflight", doc.preflight_level
         )
+    if doc.parse_mode == "ooxml_docx":
+        if root:
+            docx_file = root / "original.docx"
+            if (
+                not docx_file.is_file()
+                or docx_file.is_symlink()
+                or hashlib.sha256(docx_file.read_bytes()).hexdigest()
+                != doc.document_sha256
+            ):
+                fail("source_identity", "DOCX 原件缺失或摘要不符")
+                verified = False
+        warn(
+            "docx_unpaginated",
+            "DOCX 流式文档无物理页码，仅限离线 RAG 局部试切，不作正式本体准入",
+        )
     refs = {(p.page_idx, b.evidence.block_idx): b for p in doc.pages for b in p.blocks}
 
     def lookup(e):

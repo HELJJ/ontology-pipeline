@@ -2,14 +2,158 @@
 
 import re
 from collections import defaultdict
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from .partial_gate import CONTROL, fold, identity, independent, page
 from .quality_gate import fingerprint
-from .semantic_units import READABLE
+from .semantic_units import READABLE, ROW, _simple_rows
+
+_LATEX_RANGE = re.compile(
+    r"\$\s*(\d+(?:\.\d+)?)\s*(?:\\,\s*)?([A-Za-z]+)?\s*\\sim\s*"
+    r"(\d+(?:\.\d+)?)\s*(?:\\,\s*)?([A-Za-z]+)?\s*\$"
+)
+_LATEX_DEG = re.compile(r"\$\s*(\d+(?:\.\d+)?)\s*\^\{\\circ\}\s*\$")
+_OCR_NUM_UNIT = re.compile(
+    r"\d+(?:\.\d+)?(?:\s*(?:mm|cm|km|m/min|km/h|m/s|m|MPa|kPa|Pa|min|h|d|s|kV|V|kg|t|℃|°|%))?"
+)
+_OCR_CTRL = re.compile(r"不得|禁止|不应|不可|严禁|必须|不小于|不大于|大于|小于|超过")
+
+
+def _clean_inline_escapes(t):
+    t = re.sub(r"(?m)^\\-(?=\s)", "-", t)
+    t = re.sub(r"(?<=\d|°)\\~(?=\d|-)", "~", t)
+    t = _LATEX_RANGE.sub(
+        lambda m: f"{m[1]}{m[2] or ''}～{m[3]}{m[4] or ''}",
+        t,
+    )
+    return _LATEX_DEG.sub(r"\1°", t)
+
+
+def _strip_internal_lists(t):
+    t = re.sub(r"[（(]以下简称[^）)\n]{1,30}[）)]", "", t)
+    return re.sub(
+        r"(?:以下|如下|下列)[^。\n]{0,16}[:：](?=\n(?:——|\\?-\s))",
+        "",
+        t,
+    )
+
+
+def _norm_quotes(s):
+    return (
+        s.replace("“", '"')
+        .replace("”", '"')
+        .replace("‘", "'")
+        .replace("’", "'")
+    )
+
+
+def _ocr_norm(s):
+    s = _clean_inline_escapes(s)
+    s = re.sub(r"(?m)^(?:——+|\\?-\s*|[•·]\s*)", "", s)
+    s = re.sub(r"(?<=[；;])——+", "", s)
+    f = _norm_quotes(fold(s))
+    return (
+        f.replace("～", "~")
+        .replace("：", ":")
+        .replace("；", ";")
+        .replace("，", ",")
+        .replace("（", "(")
+        .replace("）", ")")
+        .replace("·", "")
+        .replace("•", "")
+    )
+
+
+def _simple_html_table(t):
+    if t.count("<table") != 1 or t.count("</table>") != 1 or CONTROL.search(t):
+        return None
+    start = t.index("<table")
+    end = t.rindex("</table>") + len("</table>")
+    prefix = t[:start].strip()
+    html = t[start:end]
+    suffix = t[end:].strip()
+    if suffix or re.search(
+        r"(?:row|col)span|<eq\b|<su[bp]\b|\$|\\|\.\.\.|[①-⑳]", html, re.IGNORECASE
+    ):
+        return None
+    if not re.search(r"表\s*\d+(?:\.\d+)?\s*\S+", prefix) or "续" in prefix:
+        return None
+    if not _simple_rows(html):
+        return None
+    rows = ROW.findall(html)
+    widths = {len(re.findall(r"<t[dh]\b", r, re.IGNORECASE)) for r in rows}
+    if len(widths) != 1 or next(iter(widths)) < 2:
+        return None
+    cells = [
+        re.sub(r"<[^>]+>", "", c).strip()
+        for c in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", html, re.IGNORECASE | re.DOTALL)
+    ]
+    return prefix, cells
+
+
+def _verify_table_cells(u, raw, code):
+    parsed = _simple_html_table(u["text"].strip())
+    if parsed is None:
+        return False
+    prefix, cells = parsed
+    pages = sorted({s["physical_page"] for s in u["sources"]})
+    if any(code not in raw[p - 1] for p in pages):
+        return False
+    joined = _norm_quotes("".join(raw[p - 1] for p in pages))
+    for line in prefix.splitlines():
+        fl = _norm_quotes(fold(line))
+        if fl and fl not in joined:
+            return False
+    for cell in cells:
+        fc = _norm_quotes(fold(cell))
+        if fc and fc not in joined:
+            return False
+    return True
+
+
+def _verify_ocr_unit(u, raw_page, ocr_blocks):
+    page_norm = _ocr_norm(raw_page)
+    for s in u["sources"]:
+        start, end = s["span"]
+        piece = u["text"][start:end].strip()
+        if not piece:
+            continue
+        lines_ok = all(
+            (nl := _ocr_norm(line)) == "" or nl in page_norm
+            for line in piece.splitlines()
+        )
+        if lines_ok:
+            continue
+        crop_raw = ocr_blocks.get(s["block"], "")
+        if not crop_raw:
+            return False
+        m_norm = _ocr_norm(piece)
+        c_norm = _ocr_norm(crop_raw)
+        if not m_norm or not c_norm:
+            return False
+        if m_norm in c_norm:
+            continue
+        if _OCR_NUM_UNIT.findall(m_norm) != _OCR_NUM_UNIT.findall(c_norm):
+            return False
+        if _OCR_CTRL.findall(m_norm) != _OCR_CTRL.findall(c_norm):
+            return False
+        matcher = SequenceMatcher(None, m_norm, c_norm)
+        if matcher.ratio() < 0.96:
+            return False
+        edits = sum(
+            max(i2 - i1, j2 - j1)
+            for tag, i1, i2, j1, j2 in matcher.get_opcodes()
+            if tag != "equal"
+        )
+        if edits > max(1, len(m_norm) // 30):
+            return False
+    return True
 
 
 def genre(filename, units):
+    if filename.lower().endswith(".docx"):
+        return "DOCX"
     cover = "".join(fold(u["text"]) for u in units if page(u) == 1)
     if re.search(
         r"地方标准|国家标准|行业标准|(?:DB\d+|GB|DL|TB)/?T?\d", cover[:180]
@@ -27,6 +171,16 @@ def genre(filename, units):
 
 
 def verify(filename, units, pages, kind):
+    if kind == "DOCX":
+        errors = set()
+        if any(CONTROL.search(u["text"]) for u in units):
+            errors.add("正文乱码")
+        title = fold(Path(filename).stem)
+        if len(title) < 2:
+            errors.add("题名缺失")
+        if len(pages) != 1 or not pages[0]:
+            errors.add("原件封面文本未互证")
+        return errors, ("", "", title)
     errors, info = identity(filename, units)
     front = pages[0]
     cover = [fold(u["text"]) for u in units if page(u) == 1]
@@ -142,16 +296,26 @@ def safeguards(us, groups, raw):
 def grade(u, kind):
     t = u["text"].strip()
     if u["role"] == "table":
+        if kind == "标准" and _simple_html_table(t) is not None:
+            return ""
         return "表格待逐格核验"
     if u["role"] not in {"clause", "body", "term"} or not t.endswith(("。", ".")):
         return "非完整陈述"
-    if CONTROL.search(t) or re.search(r"[<>$|\\]|[①-⑳]|\.\.\.", t):
+    cleaned = _clean_inline_escapes(t) if kind == "标准" else t
+    if CONTROL.search(cleaned) or re.search(r"[<>$|\\]|[①-⑳]|\.\.\.", cleaned):
         return "异常文字"
-    if re.search(
-        r"以下|如下|下列|上述|前述|见[图表]|如[图表]|如说明书附图|所述|其余|前款|下文|下述",
-        t,
-    ):
+    checked_ctx = _strip_internal_lists(cleaned) if kind == "标准" else cleaned
+    ctx_pat = (
+        r"以上(?:流程|内容|步骤|措施|规定|要求|所述|各项)|以下|如下|下列|上述|前述|(?:见|如|符合|按照|按|参照|参见|详见)[图表]\s*\d*|如说明书附图|所述|其余|前款|下文|下述"
+        if kind == "DOCX"
+        else r"以下|如下|下列|上述|前述|(?:见|如|符合|按照|按|参照|参见|详见)[图表]\s*\d*|如说明书附图|所述|其余|前款|下文|下述"
+    )
+    if re.search(ctx_pat, checked_ctx):
         return "引导或依赖上下文"
+    if kind == "DOCX":
+        if u["role"] != "body" or len(t) < 10:
+            return "非独立条款或段落"
+        return ""
     if kind == "报告" and (
         re.search(r"\d|[：:]", t) or not re.search("地质|围岩|隧道|掌子面", t)
     ):
@@ -199,7 +363,7 @@ LOCAL = {
 }
 
 
-def assess(filename, artifact, report, pdf_pages, stage=4):
+def assess(filename, artifact, report, pdf_pages, stage=4, *, ocr_blocks=None):
     if stage not in range(1, 5):
         raise ValueError("invalid stage")
     g = report["gate"]
@@ -223,6 +387,7 @@ def assess(filename, artifact, report, pdf_pages, stage=4):
         raise ValueError("snapshot mismatch")
     raw = list(map(fold, pdf_pages))
     kind = genre(filename, us)
+    is_docx = kind == "DOCX"
     fatal, info = verify(filename, us, raw, kind)
     fatal.update(safeguards(us, g["groups"], raw))
     if rag["decision"] != "review":
@@ -232,7 +397,7 @@ def assess(filename, artifact, report, pdf_pages, stage=4):
     from . import partial_gate as old
 
     patent = kind == "专利"
-    if stage < 4:
+    if stage < 4 and not is_docx:
         errors, prev = identity(filename, us)
         fatal.update(errors)
         if prev[0] not in raw[0] or prev[2] not in raw[0]:
@@ -242,17 +407,32 @@ def assess(filename, artifact, report, pdf_pages, stage=4):
         fatal.add("阅读顺序或坐标待核")
     reasons = defaultdict(set)
     blocks = defaultdict(set)
+    low_table_join_blocks = defaultdict(set)
     structural = set()
-    all_ids = {u["id"] for u in us}
+    by_id = {u["id"]: u for u in us}
+    all_ids = set(by_id)
     known = {s["block"] for u in us for s in u["sources"]}
     for group in g["groups"]:
         if group["risk"] == "low":
+            is_verified_table_join = (
+                kind == "标准"
+                and ocr_blocks is None
+                and group["family"] == "boundary"
+                and len(group["unit_ids"]) == 1
+                and by_id.get(group["unit_ids"][0], {}).get("role") == "table"
+                and by_id[group["unit_ids"][0]]["status"] == "ready"
+                and not by_id[group["unit_ids"][0]]["review_reasons"]
+            )
             for loc in group["locations"]:
-                blocks[f"/pages/{loc['page_idx']}/blocks/{loc['block_idx']}"].add(
-                    "低风险锚点"
-                )
+                bkey = f"/pages/{loc['page_idx']}/blocks/{loc['block_idx']}"
+                if is_verified_table_join:
+                    low_table_join_blocks[group["unit_ids"][0]].add(bkey)
+                else:
+                    blocks[bkey].add("低风险锚点")
             continue
         f = group["family"]
+        if is_docx and f == "docx_unpaginated" and group["risk"] == "medium":
+            continue
         if group["risk"] not in {"low", "medium"}:
             fatal.add("高风险")
         if f not in LOCAL or not group["locations"] or set(group["unit_ids"]) - all_ids:
@@ -293,7 +473,22 @@ def assess(filename, artifact, report, pdf_pages, stage=4):
         why = reasons[u["id"]]
         for s in u["sources"]:
             why.update(blocks[s["block"]])
-        if len({s["physical_page"] for s in u["sources"]}) != 1 or page(u) == 1:
+        pages_u = sorted({s["physical_page"] for s in u["sources"]})
+        is_verified_joined_table = (
+            kind == "标准"
+            and ocr_blocks is None
+            and u["role"] == "table"
+            and u["status"] == "ready"
+            and not u["review_reasons"]
+            and len(pages_u) > 1
+            and pages_u[0] > 1
+            and pages_u == list(range(pages_u[0], pages_u[-1] + 1))
+            and _simple_html_table(u["text"].strip()) is not None
+            and bool(low_table_join_blocks.get(u["id"]))
+        )
+        if not is_docx and not is_verified_joined_table and (
+            len(pages_u) != 1 or page(u) == 1
+        ):
             why.add("跨页或封面")
         if u["review_reasons"] or u["status"] != "ready":
             why.add("M6未就绪")
@@ -312,16 +507,27 @@ def assess(filename, artifact, report, pdf_pages, stage=4):
         if stage == 1 and (not independent(t, patent) or not t.endswith("。")):
             why.add("非独立条款或段落")
         if not fatal:
-            original = raw[page(u) - 1]
-            if (
-                kind in {"标准", "专利"}
-                and info[0] not in original
-                or kind == "报告"
-                and info[2] not in original
-            ):
-                why.add("原页编号不符")
-            if not t or fold(t) not in original:
-                why.add("原页文本未互证")
+            if u["role"] == "table":
+                if not (
+                    kind == "标准"
+                    and ocr_blocks is None
+                    and _verify_table_cells(u, raw, info[0])
+                ):
+                    why.add("原页文本未互证")
+            else:
+                original = raw[page(u) - 1]
+                if (
+                    kind in {"标准", "专利"}
+                    and info[0] not in original
+                    or kind == "报告"
+                    and info[2] not in original
+                ):
+                    why.add("原页编号不符")
+                if ocr_blocks is not None and not is_docx:
+                    if not t or not _verify_ocr_unit(u, pdf_pages[page(u) - 1], ocr_blocks):
+                        why.add("原页文本未互证")
+                elif not t or fold(t) not in original:
+                    why.add("原页文本未互证")
         if i:
             prev = flow[i - 1]
             if (
