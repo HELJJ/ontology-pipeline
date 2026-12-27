@@ -11,7 +11,8 @@ from pathlib import Path
 from ..support.ir import JsonlRepository
 from ..support.ir.config_store import atomic, encode
 from ..support.ir.tabular_review import export_review, import_review, snapshot
-from .archive import read_archive
+from . import notices, references
+from .archive import PILOT, read_archive
 from .bindings import preview
 from .boundary import boundary, select, topics
 from .candidates import boundary_proposals
@@ -46,7 +47,8 @@ def evidence_sheet(out, records, trace, rows):
             "功能区",
             "路由",
             "事实口径",
-            "表格复核",
+            "需复核",
+            "复核提醒",
             "类或关系线索",
             "证据",
             "原文节选",
@@ -65,6 +67,7 @@ def evidence_sheet(out, records, trace, rows):
                 ",".join(r["rules"]),
                 e.fact_status,
                 r["needs_review"],
+                " / ".join(r["review_notices"]),
                 "、".join(targets.get(e.unit_id, [])),
                 e.id,
                 "原文 " + e.quote[:200],
@@ -95,7 +98,7 @@ def prior_differences(previous, repo, coverage):
         }
 
 
-def run(cache, out, version="v0.5", when=None, previous=None):
+def run(cache, out, version="v0.6", when=None, previous=None):
     if out.exists():
         raise FileExistsError("use a fresh isolated directory")
     if previous and (
@@ -273,7 +276,22 @@ def run(cache, out, version="v0.5", when=None, previous=None):
         }
         for i in rules.routing_order
     }
+    screen = list(screening(records, rows, bindings, trace))
+    details, summary = audit_modalities(records, screen, lite, MODAL)
+    candidates = [
+        r
+        for doc in PILOT
+        for r in lite.normative_references[doc["document_id"]].candidates
+    ]
+    reminders = notices.attach(records, rows, screen, bindings, details, candidates)
+    screen = list(screening(records, rows, bindings, trace))
     out.mkdir(parents=True, exist_ok=False)
+    write_rows(out / "reference_audit.jsonl", candidates)
+    atomic(
+        out / "reference_summary.json",
+        encode(references.summary(candidates, len(records))),
+    )
+    write_rows(out / "review_notices.jsonl", reminders)
     repo = JsonlRepository(out)
     repo.put_evidences(records)
     repo.commit_reviews((), (scope, sk, rules))
@@ -294,9 +312,9 @@ def run(cache, out, version="v0.5", when=None, previous=None):
     write_rows(out / "routes.jsonl", rows)
     write_rows(out / "grounding.jsonl", trace)
     evidence_sheet(out, records, trace, rows)
-    review_evidence(out, records, trace, rows, bindings)
-    screen = list(screening(records, rows, bindings, trace))
-    details, summary = audit_modalities(records, screen, lite, MODAL)
+    review_counts.update(
+        review_evidence(out, records, trace, rows, bindings, candidates)
+    )
     write_rows(out / "modality_audit.jsonl", details)
     atomic(out / "modality_summary.json", encode(summary))
     write_rows(out / "screening.jsonl", screen)
@@ -325,6 +343,9 @@ def run(cache, out, version="v0.5", when=None, previous=None):
                 "configs": repo.configs.current(),
                 "exports": exports,
                 "review_evidence": "review_evidence.csv",
+                "review_notices": "review_notices.jsonl",
+                "reference_audit": "reference_audit.jsonl",
+                "reference_summary": "reference_summary.json",
                 "screening": "screening.jsonl",
                 "modality_audit": "modality_audit.jsonl",
                 "modality_summary": "modality_summary.json",
@@ -356,7 +377,7 @@ def apply_human_review(root, path):
     return import_review(JsonlRepository(root), path)
 
 
-def review_evidence(out, records, trace, routes, bindings):
+def review_evidence(out, records, trace, routes, bindings, candidates):
     """Join the four immutable review sheets by target_id, including routing counterexamples."""
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
@@ -370,6 +391,8 @@ def review_evidence(out, records, trace, routes, bindings):
             "binding_id",
             "quote_preview",
             "review",
+            "unit_notices",
+            "reference_candidates",
             "context",
             "label",
             "anchors",
@@ -406,7 +429,22 @@ def review_evidence(out, records, trace, routes, bindings):
     evidence = {e.id: e for e in records}
     examples = {b["id"]: b for b in bindings}
 
+    pending = {r["unit_id"]: r["review_notices"] for r in routes}
+    by_target = {}
+    target_refs = {}
+    by_unit = {}
+    for candidate in candidates:
+        by_unit.setdefault(candidate["source_unit_id"], []).append(candidate)
+
     def add(target, basis, e, ids, raw="", key="", detail=None):
+        for candidate in by_unit.get(e.unit_id, []):
+            start, end = candidate["span"]
+            loc = e.locator.block_path if e.parser == "mineru" else e.locator.self_ref
+            item = f"{e.unit_id} {loc} [{start},{end}) {candidate['raw']} → {candidate['canonical']} {candidate['status']} {candidate['reason']}"
+            target_refs.setdefault(target, {})[item] = None
+        messages = pending[e.unit_id]
+        if messages:
+            by_target.setdefault(target, {}).update(dict.fromkeys(messages))
         detail = detail or {}
         plan = detail.get("plan", {})
 
@@ -430,7 +468,9 @@ def review_evidence(out, records, trace, routes, bindings):
                 ",".join(dict.fromkeys([e.id, *ids])),
                 key,
                 "原文 " + (raw or b.get("raw") or e.quote)[:500],
-                "、".join(b.get("review", [])),
+                "、".join([*b.get("review", []), *messages]),
+                structured(messages),
+                structured(by_unit.get(e.unit_id)),
                 "依据 "
                 + (
                     b.get("context_raw")
@@ -509,3 +549,7 @@ def review_evidence(out, records, trace, routes, bindings):
                         },
                     )
     atomic(out / "review_evidence.csv", stream.getvalue().encode("utf-8-sig"))
+    return {
+        "review_notices": {k: list(v) for k, v in by_target.items()},
+        "reference_candidates": {k: list(v) for k, v in target_refs.items()},
+    }

@@ -125,6 +125,10 @@ def snapshot(repo, kind, coverage):
             refs = d.get("evidence_ids", [])
             e = sources[refs[0]] if refs else None
             key = d.get("id", d.get("document_sha256"))
+            if kind == "skeleton":
+                for field in ("review_notices", "reference_candidates"):
+                    if leads := coverage.get(field, {}).get(key):
+                        d = {**d, field: leads}
             details = json.dumps(d, ensure_ascii=False, sort_keys=True)
             cells = [
                 key,
@@ -344,6 +348,10 @@ def import_review(repo, path, *, batch_id=None):
                     if edits and all(original.get(k) == v for k, v in edits.items()):
                         raise ValueError("unchanged edits")
                     d = original | edits
+                    if meta["kind"] == "skeleton":
+                        # Evidence stays in the reviewed digest, not in configuration models.
+                        d.pop("review_notices", None)
+                        d.pop("reference_candidates", None)
                     if new:
                         d["id"] = identifier(
                             "sk-cls" if sheet == "top_classes" else "sk-rel",

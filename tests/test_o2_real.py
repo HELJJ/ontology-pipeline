@@ -181,6 +181,9 @@ def test_replay_digests(trial, tmp_path):
         "screening_summary.json",
         "modality_summary.json",
         "modality_audit.jsonl",
+        "reference_audit.jsonl",
+        "reference_summary.json",
+        "review_notices.jsonl",
     ):
         assert (trial.root / name).read_bytes() == (replay / name).read_bytes()
 
@@ -378,7 +381,7 @@ def test_disposable_import_and_diff(tmp_path):
     with pytest.raises(ValueError, match="stale"):
         apply_human_review(root, root / index["exports"]["csv"])
     fresh = tmp_path / "redraft"
-    run(CACHE, fresh, version="v0.6", previous=root)
+    run(CACHE, fresh, version="v0.7", previous=root)
     diff = lines(fresh / "prior_reviews.jsonl")
     assert len(diff) == len(before) and any(
         r["prior_decision"] == "edited" for r in diff
@@ -441,7 +444,21 @@ def test_disk_lite_redraft(trial, fresh):
     rules = bridge.draft_rules(sk, lite)
     for cfg in (scope, sk, rules):
         assert cfg.config_digest == trial.current_config(cfg.config_kind).config_digest
+    refs = [
+        r
+        for doc in PILOT
+        for r in lite.normative_references[doc["document_id"]].candidates
+    ]
+    routes = lines(trial.root / "routes.jsonl")
+    screen = list(bridge.screening(records, routes, bindings, trace))
+    checks, summary = bridge.audit_modalities(records, screen, lite, bridge.MODAL)
+    assert json.loads(json.dumps(summary)) == json.loads(
+        (trial.root / "modality_summary.json").read_bytes()
+    )
     for name, rows in (
+        ("reference_audit", refs),
+        ("screening", screen),
+        ("modality_audit", json.loads(json.dumps(checks))),
         ("bindings", bindings),
         ("grounding", trace),
         ("boundary_proposals", proposals),
@@ -886,3 +903,203 @@ def test_secondary_review_leads(trial):
             routes[uid]["terminology_intro"]
             and routes[uid]["statement_status"] == "none"
         )
+
+
+def test_reference_inventory(trial):
+    import re
+    from collections import Counter
+
+    records = {e.unit_id: e for e in trial.iter_evidences()}
+    refs = lines(trial.root / "reference_audit.jsonl")
+    summary = json.loads((trial.root / "reference_summary.json").read_bytes())
+    assert summary["units"] == len(records) == 737
+    assert summary["other_collections"] == "unknown"
+    assert len(refs) == 52 and len(summary["missing_from_corpus"]) == 12
+    assert Counter(r["status"] for r in refs) == {
+        "self": 9,
+        "excluded": 7,
+        "unknown": 5,
+        "missing": 31,
+    }
+    # A broader literal prefix sweep, without the production grammar or title linker.
+    starts = {
+        (uid, m.start())
+        for uid, e in records.items()
+        for m in re.finditer(r"DB|JTG|JGJ|GB/|TB(?= )|Q/CR|(?<=/)J ", e.quote)
+    }
+    assert starts == {
+        (r["source_unit_id"], r["span"][0])
+        for r in refs
+        if r["kind"] not in {"title_only", "nonstandard_document"}
+    }
+    for r in refs:
+        e = records[r["source_unit_id"]]
+        assert e.quote[slice(*r["span"])] == r["raw"]
+        assert (
+            e.locator.model_dump(mode="json") == r["locator"]
+            and r["evidence_id"] == e.id
+        )
+        assert r["fact_status"] == e.fact_status and r["reason"]
+        if r["ref_title"]:
+            assert r["ref_title"] in records[r["title_source_unit_id"]].quote
+        if r["status"] == "missing":
+            assert (
+                r["in_corpus"] is False
+                and r["canonical"] in summary["missing_from_corpus"]
+            )
+        elif r["status"] == "self":
+            assert r["in_corpus"] is True and r["canonical"] in summary["inventory"]
+        else:
+            assert r["in_corpus"] is None
+    assert {r["source_unit_id"] for r in refs if r["status"] == "unknown"} == {
+        "cc4aa4ac-129",
+        "cc4aa4ac-130",
+        "cc4aa4ac-131",
+        "63b9166c-020",
+        "63b9166c-046",
+    }
+    by_unit = {r["source_unit_id"]: r for r in refs}
+    assert by_unit["cc4aa4ac-002"]["kind"] == "fragment"
+    assert (
+        by_unit["4e083948-440"]["canonical"]
+        == by_unit["4e083948-002"]["canonical"]
+        == "DB62/T4970-2024"
+    )
+    assert by_unit["4e083948-047"]["title_source_unit_id"] == "4e083948-023"
+    assert by_unit["cc4aa4ac-132"]["canonical"] == "Q/CR9604-2015"
+    data = json.loads((trial.root / "o1_lite.trial.json").read_bytes())
+    groups = data["normative_references"]
+    external = [r for g in groups.values() for r in g["citations"]]
+    assert len(external) == 31 and all(r["ref_title"] for r in external)
+    assert {r["source_unit_id"] for r in external if r["zone"] == "normative_refs"} == {
+        *(f"cc4aa4ac-{n:03}" for n in range(27, 30)),
+        *(f"4e083948-{n:03}" for n in range(23, 27)),
+    }
+    assert not any("DB" in k for g in groups.values() for k in g["missing_from_corpus"])
+    b = PILOT[1]["document_id"]
+    assert groups[b]["missing_from_corpus"].count("JGJ46") == 1
+    signals = data["condition_exception_signals"][b]
+    assert signals["condition"]["如有偏差"] == ["4e083948-143"]
+    for k in ["速凝剂管路堵塞时", "松开连接螺母时"]:
+        assert signals["condition"][k] == ["4e083948-216"]
+    assert "4e083948-020" in signals["exception"]["除盾构和TBM外"]
+    groups[b]["missing_from_corpus"].append("DB62/T4970-2024")
+    with pytest.raises(ValidationError):
+        Lite.model_validate_json(json.dumps(data))
+
+
+def test_review_delivery(trial):
+    from collections import defaultdict
+
+    notices = lines(trial.root / "review_notices.jsonl")
+    messages = defaultdict(list)
+    candidates = defaultdict(list)
+    for r in lines(trial.root / "reference_audit.jsonl"):
+        candidates[r["source_unit_id"]].append(r)
+    for n in notices:
+        messages[n["unit_id"]].append(n["message"])
+    assert len(notices) == len({n["message"] for n in notices}) == 120
+    assert {n["unit_id"] for n in notices if n["category"] == "表结构待核"} == {
+        e.unit_id for e in trial.iter_evidences() if e.table_context
+    }
+    assert {
+        (n["unit_id"], tuple(n["span"]), n["reason"])
+        for n in notices
+        if n["category"] == "上下文待核"
+    } == {
+        (s["unit_id"], tuple(m["span"]), name)
+        for s in lines(trial.root / "screening.jsonl")
+        for name, g in s["hits"].items()
+        for m in g["matches"]
+        if m["handling"] == "review_context"
+    }
+    pending = {
+        (n["unit_id"], tuple(n["span"]))
+        for n in notices
+        if n["category"] == "强弱词待审"
+    }
+    assert pending == {
+        ("4e083948-393", (10, 11)),
+        ("4e083948-397", (2, 3)),
+        ("4e083948-397", (19, 20)),
+    }
+    assert {
+        (n["unit_id"], tuple(n["span"])) for n in notices if n["category"] == "引用待核"
+    } == {
+        (u, tuple(r["span"]))
+        for u, items in candidates.items()
+        for r in items
+        if r["status"] == "unknown"
+    }
+    assert {n["binding_id"] for n in notices if n["binding_id"]} == {
+        b["id"] for b in lines(trial.root / "bindings.jsonl") if b["review"]
+    }
+    routes = lines(trial.root / "routes.jsonl")
+    for row, s in zip(routes, lines(trial.root / "screening.jsonl"), strict=True):
+        uid = row["unit_id"]
+        assert row["needs_review"] == bool(messages[uid])
+        assert row["review_notices"] == messages[uid] and set(messages[uid]) <= set(
+            s["review"]
+        )
+        if uid in {"4e083948-393", "4e083948-397"}:
+            assert (
+                row["statement_status"] == "reference_only" and not row["binding_ids"]
+            )
+    with (trial.root / "review_evidence.csv").open(
+        encoding="utf-8-sig", newline=""
+    ) as f:
+        evidence = list(csv_reader.DictReader(f))
+    targets = defaultdict(set)
+    for row in evidence:
+        uid = row["unit_id"]
+        targets[row["target_id"]].add(uid)
+        assert json.loads(row["unit_notices"] or "[]") == messages[uid]
+        assert all(m in row["review"] for m in messages[uid])
+        assert json.loads(row["reference_candidates"] or "[]") == candidates[uid]
+    assert set().union(*targets.values()) == {r["unit_id"] for r in routes}
+    index = json.loads((trial.root / "index.json").read_bytes())
+    book = load_workbook(trial.root / index["exports"]["xlsx"], read_only=True)
+    checked = set()
+    for name in book.sheetnames:
+        with (trial.root / index["exports"]["csv"] / (name + ".csv")).open(
+            encoding="utf-8-sig", newline=""
+        ) as f:
+            exported = list(csv_reader.reader(f))
+        assert [
+            [v or "" for v in row] for row in book[name].values if row[0]
+        ] == exported
+        col = exported[0].index("[只读]details")
+        for row in exported[1:]:
+            ids = targets[row[0]]
+            checked.add(row[0])
+            details = json.loads(row[col])
+            assert set(details.get("review_notices", [])) == {
+                m for uid in ids for m in messages[uid]
+            }
+            leads = details.get("reference_candidates", [])
+            assert len(leads) == sum(len(candidates[uid]) for uid in ids)
+            for uid in ids:
+                for r in candidates[uid]:
+                    assert any(
+                        x.startswith(uid + " ") and r["raw"] in x and r["reason"] in x
+                        for x in leads
+                    )
+    book.close()
+    assert set(targets) == checked and len(checked) == 37
+
+
+def test_legacy_lite_shape_preserves_fingerprint(trial):
+    data = json.loads((trial.root / "o1_lite.trial.json").read_bytes())
+    for group in data["normative_references"].values():
+        group.pop("candidates")
+        group.pop("corpus_scope")
+    old = Lite.model_validate_json(json.dumps(data))
+    assert fingerprint(old.model_dump(mode="json")) == fingerprint(data)
+    next(iter(data["normative_references"].values())).update(
+        corpus_scope="four_pinned_archives_only",
+        candidates=[],
+        citations=[],
+        missing_from_corpus=[],
+    )
+    with pytest.raises(ValidationError, match="mixed reference"):
+        Lite.model_validate_json(json.dumps(data))

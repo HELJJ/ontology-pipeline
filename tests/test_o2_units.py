@@ -211,3 +211,18 @@ def test_homographs_and_compounds():
         == []
     )
     assert re.findall(MODAL, "应对材料开展检查，应用砂浆封堵，应对称安装") == ["应"] * 3
+
+
+def test_reference_identity_and_year():
+    import re
+
+    from src.ontology.scope.references import REF, canonical, resolve
+
+    key = canonical("DB 62/T 4970—2024")
+    assert key == canonical("DB62/T 4970-2024") == canonical("DB62/T 4970 | 2024")
+    assert canonical("JGJ46") == canonical("JGJ 46")
+    assert not re.search(REF, "DB61") and not re.search(REF, "DB 62")
+    assert resolve(key, key, {key})[0] == "self"
+    assert resolve(key, "", {key})[0] == "present"
+    assert resolve("DB62/T4970-2023", key, {key})[0] == "missing"
+    assert resolve("DB62/T4970", key, {key})[0] == "unknown"

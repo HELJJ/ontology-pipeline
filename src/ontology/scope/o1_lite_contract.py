@@ -10,7 +10,10 @@ from pydantic import Field, model_validator
 from src.common.schemas import Digest
 
 from ..support.ir.base import IRRecord, Text, fingerprint, identifier
+from . import references
 from .archive import PILOT
+
+REF = references.REF
 
 # "应" can govern a preposition ("对/用") or an adverb ("对称").
 # Admit productive verb frames before excluding homographs such as 应对风险、应用范围.
@@ -31,10 +34,10 @@ SIGNALS = {
     "modality": MODAL,
     "stage": STAGE,
     "condition": STAGE
-    + r"|有条件的|若[^，。；<>]{1,30}?(?=，|应|宜|必须|须)|黄土隧道及[^，。]+?的隧道|[^，。；<>]{1,15}?条件下|洞口\d+\s*m范围内|掺加[^，。]+?时|因[^，。；<>]+?无法[^，。；<>]+?的|(?<![应适相])当[^，。；<>]{1,50}?时|适用于|按[^。；]{1,25}?划分",
+    + r"|有条件的|如有[一-龥]{1,20}?(?=应|须|，)|[一-龥]{1,16}(?:堵塞|堵管)时|松开[一-龥]{1,16}时|若[^，。；<>]{1,30}?(?=，|应|宜|必须|须)|黄土隧道及[^，。]+?的隧道|[^，。；<>]{1,15}?条件下|洞口\d+\s*m范围内|掺加[^，。]+?时|因[^，。；<>]+?无法[^，。；<>]+?的|(?<![应适相])当[^，。；<>]{1,50}?时|适用于|按[^。；]{1,25}?划分",
     "exception": r"除[^。；]{1,40}?外|不适用于|下列情况除外",
 }
-REF = r"(?:JTG|JGJ|GB|DB\d+|TB)(?:/T)?\s*[A-Z]?\d+(?:[./]\d+)*(?:[—-]\d{4})?"
+
 TYPES = {
     "地方标准": "standard_local",
     "技术指南": "technical_guide",
@@ -110,9 +113,53 @@ class Words(IRRecord):
     after: int
 
 
-class References(IRRecord):
+class LegacyReferences(IRRecord):
+    """Read older trial snapshots without changing their serialized digest."""
+
     citations: list[dict[str, str | bool]]
     missing_from_corpus: list[str]
+
+
+class References(LegacyReferences):
+    corpus_scope: Literal["four_pinned_archives_only"]
+    candidates: list[references.Candidate]
+
+    @model_validator(mode="after")
+    def validate_inventory(self):
+        if self.citations != references.citations(
+            self.candidates
+        ) or self.missing_from_corpus != sorted(
+            {r["canonical"] for r in self.candidates if r["status"] == "missing"}
+        ):
+            raise ValueError("inconsistent reference inventory")
+        for r in self.candidates:
+            if r["kind"] in {"standard", "self_identifier"}:
+                own = next(
+                    (
+                        d.get("standard", "")
+                        for d in PILOT
+                        if d["document_id"] == r["document"]
+                    ),
+                    "",
+                )
+                status, _ = references.resolve(
+                    references.canonical(r["raw"]),
+                    references.canonical(own),
+                    references.inventory(),
+                )
+                if (
+                    r["status"] != status
+                    or r["canonical"] != references.canonical(r["raw"])
+                    or (r["kind"] == "self_identifier") != (status == "self")
+                ):
+                    raise ValueError("reference key or status mismatch")
+            elif r["status"] not in {"excluded", "unknown"}:
+                raise ValueError("unresolved reference treated as a standard")
+            if r["in_corpus"] != {"self": True, "present": True, "missing": False}.get(
+                r["status"]
+            ):
+                raise ValueError("reference membership mismatch")
+        return self
 
 
 DIMENSIONS = (
@@ -138,7 +185,7 @@ class Lite(IRRecord):
     table_headers: dict[Digest, list[Header]]
     terms_and_keywords: dict[Digest, Words]
     parse_quality: dict[Digest, Quality]
-    normative_references: dict[Digest, References]
+    normative_references: dict[Digest, References | LegacyReferences]
     condition_exception_signals: dict[Digest, dict[str, dict[str, list[str]]]]
     corpus_tf: dict[str, int]
     corpus_df: dict[str, int]
@@ -148,8 +195,27 @@ class Lite(IRRecord):
         for field in DIMENSIONS:
             if set(getattr(self, field)) != {d["document_id"] for d in PILOT}:
                 raise ValueError(field)
+        if len({type(g) for g in self.normative_references.values()}) != 1:
+            raise ValueError("mixed reference inventory schemas")
         for d in PILOT:
             k = d["document_id"]
+            group = self.normative_references[k]
+            if isinstance(group, References):
+                units = {
+                    uid
+                    for section in self.sections_and_zones[k]
+                    for uid in section.unit_ids
+                }
+                if any(
+                    r["document"] != k
+                    or r["source_unit_id"] not in units
+                    or (
+                        r["title_source_unit_id"]
+                        and r["title_source_unit_id"] not in units
+                    )
+                    for r in group.candidates
+                ):
+                    raise ValueError("reference source outside document")
             q = self.parse_quality[k]
             if (
                 q.result_sha256 != d["result_sha256"]
@@ -193,9 +259,7 @@ def tokens(text):
 def survey(records, stats, when):
     fields = {k: {} for k in DIMENSIONS}
     tf, df = Counter(), Counter()
-    codes = {
-        re.sub(r"\s", "", d["standard"].split("—")[0]) for d in PILOT if "standard" in d
-    }
+    codes = references.inventory()
     for d in PILOT:
         k = d["document_id"]
         rows = [e for e in records if e.document_sha256 == k]
@@ -278,18 +342,11 @@ def survey(records, stats, when):
                 r"([^，。；（(]+)[（(]以下简称[“「]?([^”」）)]+)", text
             ):
                 aliases.append({"label": m[1], "alias": m[2], "unit_id": e.unit_id})
-            for m in re.finditer(REF, text):
-                codekey = re.sub(r"\s", "", m[0].split("—")[0])
-                refs.append(
-                    {
-                        "ref_code": m[0],
-                        "ref_title": text[m.end() :].strip()
-                        if zone(e) == "normative_refs"
-                        else "",
-                        "source_unit_id": e.unit_id,
-                        "in_corpus": codekey in codes,
-                    }
+            refs.extend(
+                references.candidates(
+                    e, zone(e), references.canonical(code or ""), codes
                 )
+            )
             for name, pattern in SIGNALS.items():
                 for signal in re.findall(pattern, text):
                     signals[name][signal].append(e.unit_id)
@@ -320,10 +377,13 @@ def survey(records, stats, when):
         )
         fields["table_headers"][k] = tables
         fields["condition_exception_signals"][k] = signals
+        references.link_titles(refs)
         fields["normative_references"][k] = References(
-            citations=refs,
+            corpus_scope="four_pinned_archives_only",
+            citations=references.citations(refs),
+            candidates=refs,
             missing_from_corpus=sorted(
-                {r["ref_code"] for r in refs if not r["in_corpus"]}
+                {r["canonical"] for r in refs if r["status"] == "missing"}
             ),
         )
         sections = []

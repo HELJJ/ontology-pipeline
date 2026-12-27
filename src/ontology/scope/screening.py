@@ -111,7 +111,8 @@ def screening(records, routes, bindings, trace):
             "stage_signals": re.findall(SIGNALS["stage"], e.quote),
             "condition_signals": re.findall(SIGNALS["condition"], e.quote),
             "binding_ids": row["binding_ids"],
-            "review": sorted({flag for b in examples for flag in b["review"]}),
+            "review": sorted({flag for b in examples for flag in b["review"]})
+            + row.get("review_notices", []),
         }
 
 
