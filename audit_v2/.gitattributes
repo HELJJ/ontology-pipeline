@@ -1,0 +1,4 @@
+collect.py -text whitespace=cr-at-eol
+run.py -text whitespace=cr-at-eol
+replay.py -text whitespace=cr-at-eol
+paper01/* -text whitespace=cr-at-eol

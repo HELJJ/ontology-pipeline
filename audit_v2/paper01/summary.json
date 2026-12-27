@@ -1,0 +1,25 @@
+{
+  "blocker": "no_independent_provider_dispatch_ledger",
+  "client_flushes": 1,
+  "client_intents": 1,
+  "client_issues": [
+    "cli_error",
+    "thread",
+    "turn",
+    "unexpected_event"
+  ],
+  "client_receipts": 1,
+  "client_starts": 1,
+  "first_complete_sha256": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
+  "journal_sha256": [
+    "c8a1456bacab915b203e74695a95200a3b1c19714a0e828fa66af2a60fe859b3",
+    "78604b7339d9a2db9367fe00c4c1146d99e6a458d3506441b9421ed164e6acc6"
+  ],
+  "provider_attempts": null,
+  "provider_request_ids": null,
+  "provider_retries": null,
+  "reconnects": null,
+  "retry_notices": 2,
+  "verified": false,
+  "warmup": null
+}
