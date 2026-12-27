@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 
 from .bindings import grid
+from .boundary import topics
 
 
 def candidates(selected, lite, bindings, proposals=()):
@@ -14,6 +15,8 @@ def candidates(selected, lite, bindings, proposals=()):
         grouped[b["unit_id"]].append(b)
     selected_units = {e.unit_id: e for e, _, reason in selected if reason != "excluded"}
     evidence = {e.id: e for e in selected_units.values()}
+    records = [e for e, _, _ in selected]
+    usage = {e.id: topic for e, topic in zip(records, topics(records))}
     for proposal in proposals:
         role = proposal["merge_role"]
         if not role or role == "设备":
@@ -41,7 +44,8 @@ def candidates(selected, lite, bindings, proposals=()):
                         },
                     )
                 )
-    for w in lite.terms_and_keywords.values():
+    for key in sorted(lite.terms_and_keywords):
+        w = lite.terms_and_keywords[key]
         for t in w.terms:
             e = selected_units.get(t["unit_id"])
             if not e or t["definition_id"] not in selected_units:
@@ -67,15 +71,62 @@ def candidates(selected, lite, bindings, proposals=()):
 
     for e in selected_units.values():
 
-        def link(left, verb, right, basis, e=e, **context):
+        def link(left, verb, right, basis, e=e, target=None, **context):
             (a, x), (b, y) = left, right
-            if not x or not y or x not in e.quote or y not in e.quote:
+            target = target or e
+            if target != e:
+                if (
+                    target.document_sha256 != e.document_sha256
+                    or target.id not in context["evidence_ids"]
+                    or y not in target.table_context.caption
+                ):
+                    raise ValueError("invalid continuation subject")
+                context["range_evidence_id"] = target.id
+            if not x or not y or x not in e.quote or y not in target.quote:
                 raise ValueError((e.unit_id, left, verb, right))
-            for role, word in (left, right):
-                mentions.append((role, word, e, basis, context))
+            mentions.append(
+                (
+                    a,
+                    x,
+                    e,
+                    basis,
+                    {k: v for k, v in context.items() if k != "range_evidence_id"},
+                )
+            )
+            mentions.append(
+                (
+                    b,
+                    y,
+                    target,
+                    basis,
+                    context if target == e else {"continuation": e.id},
+                )
+            )
             links.append((a, verb, b, x, y, e, basis, context))
 
         if e.fact_status == "case_pending_verification":
+            for m in re.finditer(
+                r"([^，；。]+?浇筑不密实)，出现([^，；。]+?)等缺陷", e.quote
+            ):
+                for defect in m[2].split("、"):
+                    link(
+                        ("质量偏差", m[1]),
+                        "伴随",
+                        ("质量偏差", defect),
+                        "案例同句观察待核",
+                        case_id=e.section_path[0],
+                        raw=m[0],
+                    )
+            for m in re.finditer(r"(拆除)([^，；。]+?)的(二次衬砌)", e.quote):
+                if "返工" in e.quote[: m.start()]:
+                    link(
+                        ("工序", m[1]),
+                        "处置",
+                        ("质量偏差", m[2]),
+                        "案例返工待核",
+                        case_id=e.section_path[0],
+                        raw=m[0],
+                    )
             for m in re.finditer(
                 r"([^，。；：]+不足)，([^，。；]+)，导致([^，。；]+)", e.quote
             ):
@@ -163,7 +214,14 @@ def candidates(selected, lite, bindings, proposals=()):
                                 word,
                                 e,
                                 "表头",
-                                {"row": r, "column": c, "header": heads[col]},
+                                {
+                                    "row": r,
+                                    "column": c,
+                                    "header": heads[col],
+                                    "use": "interface_context_only"
+                                    if usage[e.id] == "interface"
+                                    else "core",
+                                },
                             )
                         )
             if heads[1:] == ["常见问题", "预防措施"]:
@@ -213,6 +271,8 @@ def candidates(selected, lite, bindings, proposals=()):
                 "item": b.get("item"),
                 "branch": b.get("branch"),
                 "factor": b.get("factor"),
+                "modality": b.get("modality"),
+                "assertion": "requirement_only",
                 "raw": raw,
                 "evidence_ids": b["evidence_ids"],
             }
@@ -238,21 +298,48 @@ def candidates(selected, lite, bindings, proposals=()):
             if b["inspection"]:
                 metric = ("指标", action)
                 link(req, "限定参数", metric, "检查项目列", **ctx)
-                if subject in e.quote:
-                    link(req, "适用构件", ("构件", subject), "实测项目标题", **ctx)
+                title = evidence[b["subject_evidence_id"]]
+                link(
+                    req,
+                    "适用构件",
+                    ("构件", subject),
+                    "实测项目标题",
+                    target=title,
+                    **ctx,
+                )
                 for p in b["inspection"]:
-                    test = ("检验", p["method"])
+                    test = ("检验", p["method"] or p["reference"]["raw_cells"][-1])
                     detail = dict(ctx, plan=p, metric=action)
-                    link(req, "绑定检验", test, "检查方法列", **detail)
-                    link(test, "核查指标", metric, "同行项目与方法", **detail)
-                    if subject in e.quote:
+                    if p.get("reference"):
                         link(
-                            test,
-                            "检测对象",
-                            ("构件", subject),
-                            "实测项目标题",
+                            req,
+                            "转引",
+                            ("依据", p["reference"]["code"]),
+                            "外部检验依据待核",
                             **detail,
                         )
+                    link(
+                        req,
+                        "绑定检验",
+                        test,
+                        "外部检验依据待核" if p.get("reference") else "检查方法列",
+                        **detail,
+                    )
+                    link(
+                        test,
+                        "核查指标",
+                        metric,
+                        "同行外部依据" if p.get("reference") else "同行项目与方法",
+                        **detail,
+                    )
+                    link(
+                        test,
+                        "检测对象",
+                        ("构件", subject),
+                        "实测项目标题",
+                        target=title,
+                        **detail,
+                    )
             else:
                 if b.get("equipment_selection"):
                     link(
@@ -263,7 +350,18 @@ def candidates(selected, lite, bindings, proposals=()):
                         **ctx,
                     )
                     link(req, "约束工序", ("工序", action), "选用谓词", **ctx)
-                if subject in raw or subject in b.get("factor", ""):
+                if b.get("subject_role"):
+                    if b["subject_role"] == "工序":
+                        link(req, "约束工序", ("工序", subject), "分项操作", **ctx)
+                    else:
+                        link(
+                            req,
+                            "适用" + b["subject_role"],
+                            (b["subject_role"], subject),
+                            "分项对象",
+                            **ctx,
+                        )
+                elif subject in raw or subject in b.get("factor", ""):
                     role = (
                         "设备"
                         if re.search("台车|栈桥", subject)
@@ -274,7 +372,12 @@ def candidates(selected, lite, bindings, proposals=()):
                     if action in ("养护", "拆模"):
                         role = "构件"
                     link(req, "适用" + role, (role, subject), "分项受约束对象", **ctx)
-                if action in ("高差", "长度", "浇筑速度", "有效跨度"):
+                if b.get("metric") or action in (
+                    "高差",
+                    "长度",
+                    "浇筑速度",
+                    "有效跨度",
+                ):
                     link(req, "限定参数", ("指标", action), "分句指标", **ctx)
                 elif action in ("养护", "清除", "拆模", "重新搅拌使用"):
                     link(req, "约束工序", ("工序", action), "分句动作", **ctx)
@@ -339,6 +442,13 @@ def boundary_proposals(selected, lite):
             "source": source,
             "candidate": name,
             "merge_role": role,
+            "origin": "observed",
+            "prior": "column_role_rule" if role else None,
+            "reason": "列语义可指向候选角色"
+            if role
+            else "术语须对照定义和对象状态"
+            if source == "术语"
+            else "未映射列，仅作属性或新边界待审",
             "decision": "propose_merge" if role else "review_separately",
             "observations": occurrences,
         }

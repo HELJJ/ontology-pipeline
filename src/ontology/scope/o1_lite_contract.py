@@ -12,10 +12,10 @@ from src.common.schemas import Digest
 from ..support.ir.base import IRRecord, Text, fingerprint, identifier
 from .archive import PILOT
 
-MODAL = r"必须|严禁|不得|不应|不宜|应(?!用|力|急|变|对)|宜|可(?!分为|靠|能)"
+MODAL = r"必须|严禁|不得|不应|不宜|应(?!用|力|急|变|对)|宜|可(?!分为|靠|能|控)"
 SIGNALS = {
     "modality": MODAL,
-    "condition": r"黄土隧道及[^，。]+?的隧道|[^，。；]{1,15}?条件下|洞口\d+\s*m范围内|掺加[^，。]+?时|当[^。；]{1,50}?时|在[^。；]{1,40}?条件下|适用于|按[^。；]{1,25}?划分",
+    "condition": r"黄土隧道及[^，。]+?的隧道|[^，。；<>]{1,15}?条件下|洞口\d+\s*m范围内|掺加[^，。]+?时|因[^，。；<>]+?无法[^，。；<>]+?的|当[^，。；<>]{1,50}?时|适用于|按[^。；]{1,25}?划分",
     "exception": r"除[^。；]{1,40}?外|不适用于|下列情况除外",
 }
 REF = r"(?:JTG|JGJ|GB|DB\d+|TB)(?:/T)?\s*[A-Z]?\d+(?:[./]\d+)*(?:[—-]\d{4})?"

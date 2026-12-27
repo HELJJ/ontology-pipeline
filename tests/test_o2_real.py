@@ -75,7 +75,7 @@ def test_contract_and_admission(trial):
 
 def test_routes(trial):
     rows = lines(trial.root / "routes.jsonl")
-    assert len(rows) == 737 and sum(bool(x["rules"]) for x in rows) == 479
+    assert len(rows) == 737 and sum(bool(x["rules"]) for x in rows) == 489
     by_id = {r["unit_id"]: r for r in rows}
     inspection = [r for r in rows if "5.5 质量检测" in r["section_path"]]
     assert inspection and all(r["selection"] == "guaranteed" for r in inspection)
@@ -110,6 +110,14 @@ def test_trace(trial):
         words = (
             t["anchors"] if "anchors" in t else t["domain_anchors"] + t["range_anchors"]
         )
+        if "range_evidence_id" in t:
+            parent = records[t["range_evidence_id"]]
+            assert (
+                parent.document_sha256 == e.document_sha256
+                and parent.id in t["evidence_ids"]
+            )
+            assert all(w in parent.table_context.caption for w in t["range_anchors"])
+            words = t["domain_anchors"]
         if "domain_evidence_id" in t:
             source = records[t["domain_evidence_id"]]
             assert (
@@ -223,7 +231,7 @@ def test_bound_values(trial):
         ("同一侧", "0.5", None),
     ]
     assert group[76][0]["modality"] is None and group[76][0]["review"]
-    assert [(x["subject"], x["reference"]) for x in group[56]] == [
+    assert [(x["subject"], x["reference"]) for x in group[56] if "reference" in x] == [
         ("焊缝长度、厚度、宽度等", "JTG/T 3660"),
         ("机械连接", "JGJ 107"),
     ]
@@ -257,7 +265,9 @@ def test_bound_values(trial):
         "14",
         "14",
     ]
-    assert "裂缝" in group[122][0]["condition"]
+    assert (
+        "裂缝" in group[122][0]["prevention_target"] and not group[122][0]["condition"]
+    )
 
 
 def test_relation_directions(trial):
@@ -388,10 +398,185 @@ def test_delivery_invariants(trial):
         assert row["statement_status"] == "normative_source"
         if b["unit_id"] == "cc4aa4ac-119" and b["item"] == 6:
             assert b["logical_row"] == "3" and b["column"] == 3
-        if b["unit_id"] == "4e083948-289":
+        if b["unit_id"] == "4e083948-289" and b["parameter_or_action"] == "长度":
             assert b["verification"] == "reference_only"
     assert all(
         r["selection"] == "guaranteed"
         for u, r in routes.items()
         if u in {"cc4aa4ac-067", "cc4aa4ac-068", "cc4aa4ac-069"}
+    )
+
+
+def test_disk_lite_redraft(trial):
+    from src.ontology.scope import review_bridge as bridge
+
+    lite = Lite.model_validate_json((trial.root / "o1_lite.trial.json").read_bytes())
+    brief = json.loads(Path(bridge.__file__).with_name("brief.json").read_bytes())
+    scope = bridge.boundary(lite, brief, trial.current_config("scope").version)
+    records = list(trial.iter_evidences())
+    selected = list(bridge.select(scope, lite, records))
+    _, bindings = bridge.preview(selected, lite)
+    proposals = list(bridge.boundary_proposals(selected, lite))
+    sk, trace = bridge.draft_skeleton(scope, lite, selected, bindings, proposals)
+    rules = bridge.draft_rules(sk, lite)
+    for cfg in (scope, sk, rules):
+        assert cfg.config_digest == trial.current_config(cfg.config_kind).config_digest
+    for name, rows in (
+        ("bindings", bindings),
+        ("grounding", trace),
+        ("boundary_proposals", proposals),
+    ):
+        assert rows == lines(trial.root / (name + ".jsonl"))
+
+
+def test_equipment_recall_and_lists(trial):
+    rows = {r["unit_id"]: r for r in lines(trial.root / "routes.jsonl")}
+
+    def guide(n):
+        return rows[f"4e083948-{n:03}"]
+
+    for n in (62, 63, 64):
+        assert guide(n)["selection"] == "guaranteed" and guide(n)["rules"] == [ORDER[2]]
+    for n in (75, 76, 77, 113, 118, 351, 352, 363, 403):
+        assert (
+            guide(n)["use"] == "interface_context_only"
+            and guide(n)["statement_status"] == "reference_only"
+        )
+    assert guide(287)["list_evidence_ids"] == [
+        guide(n)["evidence_id"] for n in range(288, 299)
+    ]
+    for n in (269, 300, 327):
+        assert guide(n)["statement_status"] == "none" and guide(n)["rules"] == [
+            ORDER[3]
+        ]
+    lite = Lite.model_validate_json((trial.root / "o1_lite.trial.json").read_bytes())
+    signals = lite.condition_exception_signals[guide(298)["document_sha256"]]
+    assert guide(298)["unit_id"] not in signals["modality"]["可"]
+    assert any(
+        "不可控" in signal and guide(298)["unit_id"] in ids
+        for signal, ids in signals["condition"].items()
+    )
+    terms = lite.condition_exception_signals[rows["cc4aa4ac-119"]["document_sha256"]][
+        "condition"
+    ]
+    assert not any(
+        "，" in signal for signal, ids in terms.items() if "cc4aa4ac-119" in ids
+    )
+
+
+def test_all_inspection_plans(trial):
+    from collections import Counter
+
+    trace = lines(trial.root / "grounding.jsonl")
+    groups = Counter()
+    for b in lines(trial.root / "bindings.jsonl"):
+        for plan in b["inspection"]:
+            groups[b["id"], plan["row"], plan.get("condition")] += 1
+            if (
+                b["unit_id"] in {"cc4aa4ac-093", "cc4aa4ac-095"}
+                and b["parameter_or_action"] == "混凝土强度"
+            ):
+                assert plan["method"] is plan["frequency"] is None
+                assert (
+                    plan["reference"]["code"] == "JTG F80/1"
+                    and plan["reference"]["raw_cells"][-1] == "附录D检查"
+                )
+            else:
+                assert (
+                    plan["method"]
+                    and plan["frequency"]
+                    and "JTG" not in plan["frequency"]
+                )
+            if b["unit_id"] == "cc4aa4ac-127":
+                assert all(
+                    any(
+                        t.get("binding_id") == b["id"]
+                        and t["label"] == label
+                        and t["range_evidence_id"] == b["subject_evidence_id"]
+                        for t in trace
+                    )
+                    for label in ("适用构件", "检测对象")
+                )
+                assert "mm" not in b["value"]
+    assert groups.total() == 25
+    for label in ("检测对象", "核查指标", "绑定检验"):
+        assert (
+            Counter(
+                (t["binding_id"], t["plan"]["row"], t["plan"].get("condition"))
+                for t in trace
+                if t["label"] == label
+            )
+            == groups
+        )
+
+
+def test_extended_examples(trial):
+    bindings = lines(trial.root / "bindings.jsonl")
+
+    def at(uid):
+        return [b for b in bindings if b["unit_id"] == uid]
+
+    assert {b["subject"] for b in at("4e083948-062")} == {
+        "自行式液压二衬台车",
+        "二衬养生台车",
+        "自行式仰拱栈桥",
+    }
+    assert len(at("4e083948-063")) == 3
+    (v,) = at("4e083948-064")
+    assert (v["subject"], v["value"], v["comparator"], v["unit"]) == (
+        "自行式液压二衬台车",
+        "36",
+        "≤",
+        "V",
+    )
+    assert (
+        at("cc4aa4ac-063")[0]["value"] == "50"
+        and "1000" in at("cc4aa4ac-063")[0]["condition"]
+    )
+    assert {"2.0", "450×450"} <= {b["value"] for b in at("cc4aa4ac-087")}
+    assert {"+10～0", "±50"} <= {b["value"] for b in at("cc4aa4ac-118")}
+    t = at("cc4aa4ac-119")
+    assert [(b["value"], b["time_origin"]) for b in t if b["unit"] == "h"] == [
+        ("1", "拌和后的混凝土"),
+        ("2", "拌和后的混凝土"),
+    ]
+    assert any(
+        b.get("prerequisite", {}).get("logic") == "AND"
+        and b["prerequisite"]["state"] == "未出浓浆"
+        for b in t
+    )
+    assert any(
+        b["unit"] == "MPa"
+        and b["condition"] == "不承受荷载"
+        and b["prerequisite"]["logic"] == "OR"
+        for b in t
+    )
+    assert any(
+        b["value"] == "±20" and b["object_detail"] == "施工缝、变形缝"
+        for b in at("cc4aa4ac-126")
+    )
+    assert [b["value"] for b in at("4e083948-338")] == ["3", "0.3～0.5", "5", "7"]
+    assert any(
+        b["parameter_or_action"] == "预留注浆孔" and "不可控" in b["condition"]
+        for b in at("4e083948-298")
+    )
+    assert any(
+        b["modality"] == "可" and b["condition"] == "有条件的"
+        for b in at("4e083948-122")
+    )
+
+
+def test_review_join(trial):
+    import csv
+
+    with (trial.root / "review_evidence.csv").open(
+        encoding="utf-8-sig", newline=""
+    ) as stream:
+        rows = list(csv.DictReader(stream))
+    sk = trial.current_config("skeleton")
+    assert {r["target_id"] for r in rows} == set(ORDER) | {
+        c.id for c in sk.top_classes + sk.backbone_relations
+    } | {d["document_id"] for d in PILOT}
+    assert all(
+        r["quote_preview"] and r["section_path"] and r["evidence_ids"] for r in rows
     )

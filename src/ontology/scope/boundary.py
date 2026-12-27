@@ -1,5 +1,6 @@
 from ..support.ir.base import fingerprint
 from ..support.ir.config_store import Scope, encode
+from .archive import PILOT
 
 GUARANTEED = [
     "terms_definitions",
@@ -12,7 +13,9 @@ EXCLUDED = ["front_matter", "normative_refs"]
 
 def boundary(lite, brief, version):
     docs = []
-    for k, t in lite.document_types.items():
+    for doc in PILOT:
+        k = doc["document_id"]
+        t = lite.document_types[k]
         q = lite.parse_quality[k]
         risk = {
             "FAILED": "M7 未通过，空页与续表、章节边界须修复并复检",
@@ -158,6 +161,18 @@ def topics(records):
             topic = "interface"
         elif re.match(r"4 ", first) and not re.search("施工准备", first):
             topic = "context" if "基本规定" in first else "core"
+        elif (
+            not e.table_context
+            and re.match(r"\d+", first)
+            and re.search("二衬|二次衬砌|衬砌钢筋|仰拱|防水板|防水卷材", e.quote)
+        ):
+            # Mixed chapters: retain direct trolley requirements; adjacent trades are context.
+            topic = (
+                "core"
+                if re.search(r"(二衬|二次衬砌)(养生)?台车", e.quote)
+                and re.search("应|宜|不得|必须", e.quote)
+                else "interface"
+            )
         else:
             topic = "unrelated"
         yield topic

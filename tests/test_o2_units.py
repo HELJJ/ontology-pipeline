@@ -57,7 +57,12 @@ def test_subitem_isolation_and_removal():
         and c["comparator"] is None
         and c["row"] != d["row"]
     )
-    assert "后方可" in d["raw"] and "或" in d["value"]
+    assert (
+        "后方可" in d["raw"]
+        and "或" in d["raw"]
+        and d["value"] == "5"
+        and d["prerequisite"]["logic"] == "OR"
+    )
     _, links = propose(e)
     assert all("强度" not in y for _, _, _, x, y, *_ in links if "不得" in x)
     assert any(y == "重新搅拌使用" for _, _, _, _, y, *_ in links)
@@ -99,3 +104,42 @@ def test_reject_layout_before_archive_open(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "read_bytes", guard)
     with pytest.raises(ValueError, match="locator digest"):
         read_archive(tmp_path, [])
+
+
+def test_headerless_continuation_uses_only_matching_parent():
+    parent = unit(
+        "表 10 拱墙衬砌混凝土实测项目<table><tr><td>序号</td><td>检查项目</td><td>规定值或允许偏差</td><td>检查频率</td><td>检查方法</td></tr></table>",
+        True,
+    )
+    parent.id = "parent"
+    continued = unit(
+        "表 10（续）<table><tr><td>8</td><td>中间偏差（mm）</td><td>≤20 mm</td><td>每模检查2个断面</td><td>卷尺、全站仪、经纬仪</td></tr></table>",
+        True,
+    )
+    (item,) = examples(continued, parent=parent)
+    assert (item["row"], item["subject_evidence_id"], item["value"], item["unit"]) == (
+        1,
+        "parent",
+        "20",
+        "mm",
+    )
+    parent.document_sha256 = "unrelated"
+    with pytest.raises(ValueError, match="unrelated"):
+        list(examples(continued, parent=parent))
+
+
+def test_open_column_retains_reason():
+    from src.ontology.scope.candidates import boundary_proposals
+
+    e = unit(
+        "表 8（续）<table><tr><td>序号</td><td>控制要素</td><td>控制指标</td></tr><tr><td>5</td><td>带模注浆</td><td>注浆结束后，灌浆管孔应封堵密实。</td></tr></table>",
+        True,
+    )
+    proposals = list(
+        boundary_proposals(
+            [(e, SimpleNamespace(zones=[]), "guaranteed")],
+            SimpleNamespace(terms_and_keywords={}),
+        )
+    )
+    assert {p["candidate"] for p in proposals} == {"控制要素", "控制指标"}
+    assert all(p["reason"] and not p["merge_role"] for p in proposals)

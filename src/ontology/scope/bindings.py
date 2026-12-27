@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 
 from ..support.ir.base import identifier
+from .clauses import actions, measurements
 from .o1_lite_contract import REF
 
 
@@ -26,6 +27,23 @@ def grid(text):
 
 
 def plans(freq, method, stage, row):
+    if ref := re.search(REF, freq):
+        appendix = bool(re.match("附录", method))
+        return [
+            {
+                "stage": stage,
+                "row": row,
+                "frequency": None,
+                "sampling": [],
+                "method": None if appendix else method,
+                "alternatives": [] if appendix else method.split("或"),
+                "reference": {
+                    "code": ref[0],
+                    "raw_cells": [freq, method] if appendix else [freq],
+                    "status": "pending_verification",
+                },
+            }
+        ]
     m = re.match(r"([^，]+后)，", freq)
     stage = m[1] if m else stage
     lanes = list(
@@ -55,6 +73,7 @@ def plans(freq, method, stage, row):
 
 def inspections(e, rows, previous, parent):
     headers = [c[0] for c in rows[0]]
+    data = rows[1:]
     if (
         len(headers) != 5
         or headers[1] not in ("检查项目", "检测项目", "检验项目")
@@ -71,7 +90,7 @@ def inspections(e, rows, previous, parent):
     ):
         stage = m[1]
     grouped = defaultdict(list)
-    for cells in rows[1:]:
+    for cells in data:
         if len(cells) == 5:
             grouped[cells[2][1:]].append(cells)
     for (row, col), group in grouped.items():
@@ -88,17 +107,27 @@ def inspections(e, rows, previous, parent):
             if comparator.startswith("+"):
                 comparator = "非对称偏差"
             deviations = re.fullmatch(r"([+]\d+)，(-\d+)", raw)
+            magnitude = (
+                raw[op.end() :].strip()
+                if op and comparator in ("≥", "≤", "不小于")
+                else raw[op.start() :]
+                if comparator == "±"
+                else raw
+            )
+            measure_unit = unit.rstrip("）") or None
+            if measure_unit:
+                magnitude = magnitude.removesuffix(measure_unit).strip()
             yield {
+                "subject_evidence_id": (parent or e).id,
+                "object_detail": raw[: op.start()] if comparator == "±" else "",
                 "deviation": {"upper": deviations[1], "lower": deviations[2]}
                 if deviations
                 else None,
                 "subject": subject,
                 "parameter_or_action": name,
-                "unit": unit.rstrip("）") or None,
+                "unit": measure_unit,
                 "raw": raw,
-                "value": raw[op.end() :].strip()
-                if op and comparator in ("≥", "≤", "不小于")
-                else raw,
+                "value": magnitude,
                 "comparator": comparator,
                 "polarity": "absence" if comparator == "无" else "positive",
                 "condition": raw[: op.start()]
@@ -157,7 +186,7 @@ PATTERNS = [
     (
         "拱墙混凝土",
         "拆模",
-        r"(?P<condition>不承受荷载的拱墙混凝土强度)(?P<modality>应)达到(?P<value>[^；]+?)(?:后方可拆模)",
+        r"(?P<condition>不承受荷载)的拱墙混凝土强度(?P<modality>应)达到(?P<value>[\d.]+)\s*(?P<unit>MPa)或达到(?P<design>[^；]+?)后方可拆模",
         "达到",
     ),
     ("底面", "清除", r"(?P<condition>仰拱和底板施工前)，清除[^。；]+", None),
@@ -166,7 +195,8 @@ PATTERNS = [
 
 
 def branches(text):
-    hits = []
+    hits = list(measurements(text))
+    hits.extend((text.index(item["raw"]), item) for item in actions(text))
     for subject, action, pattern, op in PATTERNS:
         for m in re.finditer(pattern, text):
             hits.append(
@@ -184,13 +214,51 @@ def branches(text):
                     ),
                 )
             )
-    for n, (_, item) in enumerate(sorted(hits, key=lambda h: h[0]), 1):
+    for n, (offset, item) in enumerate(sorted(hits, key=lambda h: h[0]), 1):
+        prefix = text[:offset].rsplit("；", 1)[-1]
+        if item["parameter_or_action"] == "使用完毕" and (
+            origin := re.search(r"([^，；。]+?后的混凝土)，", prefix)
+        ):
+            item["time_origin"] = origin[1]
+        if item.get("design"):
+            item["prerequisite"] = {
+                "metric": "强度",
+                "logic": "OR",
+                "before": "拆模",
+                "alternatives": [
+                    {"value": item["value"], "unit": item["unit"]},
+                    {"reference": item.pop("design")},
+                ],
+            }
+        if item["parameter_or_action"] == "长度" and (
+            qualifier := re.search(r"[\u4e00-\u9fff]+模板台车", text)
+        ):
+            item["subject_full"] = qualifier[0]
+        if item["parameter_or_action"] in ("高差", "浇筑速度") and (
+            context := re.search(r"[^，。；\s]+分层对称浇筑", prefix)
+        ):
+            item["process_context"] = context[0]
         yield dict(item, branch=n)
 
 
 def examples(e, previous=None, parent=None):
     if e.table_context:
         rows = list(grid(e.quote))
+        if parent:
+            numbers = [
+                re.match(r"表\s*([A-Z0-9.]+)", t.table_context.caption)
+                for t in (e, parent)
+            ]
+            if (
+                e.document_sha256 != parent.document_sha256
+                or not e.table_context.is_continued
+                or not all(numbers)
+                or numbers[0][1] != numbers[1][1]
+            ):
+                raise ValueError("unrelated parent table")
+            if rows[0][0][0].isdigit():
+                # Inherit only headers, never renumber physical cells or bring in parent data.
+                rows.insert(0, next(grid(parent.quote)))
         yield from inspections(e, rows, previous, parent)
         for cells in rows[1:]:
             if len(cells) != 3:
@@ -206,6 +274,11 @@ def examples(e, previous=None, parent=None):
                         column=col,
                         item=i,
                         factor=factor[0],
+                        prevention_target=factor[0]
+                        if rows[0][-1][0] == "预防措施"
+                        and "发现" not in part
+                        and "现象" not in part
+                        else None,
                         logical_row=cells[0][0],
                         context_ids=[parent.id] if parent else [],
                     )
@@ -248,7 +321,7 @@ def examples(e, previous=None, parent=None):
             refs = re.findall(REF, part)
             if len(refs) == 1 and "《" in part and "应" in part:
                 yield {
-                    "subject": part.split("应")[0],
+                    "subject": re.sub(r"^\d+(?:\.\d+)+\s*", "", part.split("应")[0]),
                     "parameter_or_action": "转引",
                     "raw": part,
                     "reference": refs[0],
@@ -304,6 +377,7 @@ def preview(selected, lite):
                     b.get("column"),
                     b.get("item"),
                     b.get("branch"),
+                    b["subject"],
                     start,
                 )
                 data = {
@@ -334,10 +408,13 @@ def preview(selected, lite):
                     + ([scope["evidence_id"]] if scope else []),
                     review=["strength_unstated"] if not data["modality"] else [],
                 )
+                if data["comparator"] == "range" and data["unit"]:
+                    data["value"] = data["value"].replace(
+                        " " + data["unit"] + "～", "～"
+                    )
                 if "初凝" in b["raw"] or "或" in b["raw"]:
                     data["logic_raw"] = b["raw"]
-                if b["parameter_or_action"] == "养护" and "裂缝" in b.get("factor", ""):
-                    data["condition"] = b["factor"]
+                if b["parameter_or_action"] == "养护" and b.get("prevention_target"):
                     data["review"].append("compare_general_curing")
                 if "隧道" in data["condition"] and b["subject"] == "台车":
                     data["review"].append("scope_coordination")
@@ -350,7 +427,7 @@ def preview(selected, lite):
                     b.get("row")
                     and data["parameter_or_action"] == "养护"
                     and data["condition"]
-                    and "裂缝" not in data["condition"]
+                    and not data.get("prevention_target")
                 ):
                     data["priority_over"] = [
                         x["id"]
@@ -359,6 +436,11 @@ def preview(selected, lite):
                         and x["row"] == b["row"]
                         and not x["condition"]
                     ]
+                for plan in data["inspection"]:
+                    if plan.get("reference"):
+                        data["review"].append("external_inspection_frequency_unknown")
+                    if re.search("[:：]", plan.get("method") or ""):
+                        data["review"].append("ambiguous_method_separator")
                 if b.get("joint"):
                     data["joint_group"] = identifier(
                         "joint", e.document_sha256, e.unit_id, b["row"], b["column"]

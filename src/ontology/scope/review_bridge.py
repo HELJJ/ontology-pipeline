@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,7 +17,7 @@ from .boundary import boundary, select, topics
 from .candidates import boundary_proposals
 from .o1_lite_contract import Lite, survey
 from .rules_drafter import draft_rules, is_title, route
-from .skeleton_drafter import draft_skeleton
+from .skeleton_drafter import DISTINCTIONS, LAYERS, draft_skeleton
 
 
 def write_rows(path, rows):
@@ -92,7 +93,7 @@ def prior_differences(previous, repo, coverage):
         }
 
 
-def run(cache, out, version="v0.2", when=None, previous=None):
+def run(cache, out, version="v0.3", when=None, previous=None):
     if out.exists():
         raise FileExistsError("use a fresh isolated directory")
     if previous and (
@@ -143,7 +144,8 @@ def run(cache, out, version="v0.2", when=None, previous=None):
                 if (
                     following.document_sha256 != e.document_sha256
                     or following.section_path != e.section_path
-                    or not following.quote.startswith("——")
+                    or is_title(following)
+                    or not re.match(r"^\s*[-—–－]+\s*\S", following.quote)
                 ):
                     break
                 items.append(following.id)
@@ -159,11 +161,16 @@ def run(cache, out, version="v0.2", when=None, previous=None):
                 "rules": ids,
                 "fact_status": e.fact_status,
                 "topic": topic,
+                "use": "interface_context_only"
+                if topic == "interface"
+                else "reference_only"
+                if topic == "reference"
+                else None,
                 "binding_ids": example_ids.get(e.unit_id, []),
                 "statement_status": "none"
                 if not ids or is_title(e)
                 else "reference_only"
-                if ids == [rules.routing_order[-1]]
+                if (ids == [rules.routing_order[-1]] or topic == "interface")
                 and e.fact_status == "normative_source"
                 else e.fact_status,
                 "scope": scopes.get(e.document_sha256),
@@ -225,11 +232,22 @@ def run(cache, out, version="v0.2", when=None, previous=None):
     repo.commit_reviews((), (scope, sk, rules))
     atomic(out / "o1_lite.trial.json", encode(lite.model_dump(mode="json")))
     atomic(out / "coverage.json", encode(coverage))
+    atomic(
+        out / "role_priors.json",
+        encode(
+            {
+                "layers": LAYERS,
+                "exclusions": DISTINCTIONS,
+                "status": "manual_hypotheses",
+            }
+        ),
+    )
     write_rows(out / "boundary_proposals.jsonl", proposals)
     write_rows(out / "bindings.jsonl", bindings)
     write_rows(out / "routes.jsonl", rows)
     write_rows(out / "grounding.jsonl", trace)
     evidence_sheet(out, records, trace, rows)
+    review_evidence(out, records, trace, rows, bindings)
     if previous:
         write_rows(
             out / "prior_reviews.jsonl",
@@ -253,6 +271,8 @@ def run(cache, out, version="v0.2", when=None, previous=None):
                 "o1_lite_digest": scope.o1_lite_digest,
                 "configs": repo.configs.current(),
                 "exports": exports,
+                "review_evidence": "review_evidence.csv",
+                "manual_priors": "role_priors.json",
                 "preview": {
                     "example_count": len(bindings),
                     "units_with_examples": len(example_ids),
@@ -277,3 +297,76 @@ def apply_human_review(root, path):
     }:
         raise ValueError("unknown review export")
     return import_review(JsonlRepository(root), path)
+
+
+def review_evidence(out, records, trace, routes, bindings):
+    """Join the four immutable review sheets by target_id, including routing counterexamples."""
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(
+        [
+            "target_id",
+            "basis",
+            "unit_id",
+            "section_path",
+            "evidence_ids",
+            "binding_id",
+            "quote_preview",
+            "review",
+            "context",
+        ]
+    )
+    evidence = {e.id: e for e in records}
+    examples = {b["id"]: b for b in bindings}
+
+    def add(target, basis, e, ids, raw="", key=""):
+        b = examples.get(key, {})
+        writer.writerow(
+            [
+                target,
+                basis,
+                e.unit_id,
+                " / ".join(e.section_path),
+                ",".join(dict.fromkeys([e.id, *ids])),
+                key,
+                "原文 " + (raw or b.get("raw") or e.quote)[:500],
+                "、".join(b.get("review", [])),
+                "依据 "
+                + (
+                    b.get("context_raw")
+                    or b.get("time_origin")
+                    or b.get("prevention_target")
+                    or b.get("subject_full")
+                    or b.get("subject")
+                    or ""
+                ),
+            ]
+        )
+
+    for t in trace:
+        e = evidence[t["evidence_id"]]
+        add(
+            t["target"],
+            t["basis"],
+            e,
+            t.get("evidence_ids", []),
+            t.get("raw") or " / ".join(t.get("anchors", [])),
+            t.get("binding_id", ""),
+        )
+    for row in routes:
+        e = evidence[row["evidence_id"]]
+        add(e.document_sha256, row["selection"], e, [])
+        for rule in row["rules"]:
+            ids = row["list_evidence_ids"] + (row.get("definition") or {}).get(
+                "evidence_ids", []
+            )
+            for key in row["binding_ids"] or [""]:
+                b = examples.get(key, {})
+                add(
+                    rule,
+                    row["statement_status"],
+                    e,
+                    ids + b.get("evidence_ids", []),
+                    key=key,
+                )
+    atomic(out / "review_evidence.csv", stream.getvalue().encode("utf-8-sig"))

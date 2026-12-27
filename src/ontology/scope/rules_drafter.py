@@ -122,7 +122,7 @@ def draft_rules(sk, lite):
         }
     )
     clause["match"]["mixed_definition_pattern"] = (
-        "必须|严禁|不得|不应|不宜|应(?!用|力|急|变|对)|宜|可(?!分为|靠|能)"
+        "必须|严禁|不得|不应|不宜|应(?!用|力|急|变|对)|宜|可(?!分为|靠|能|控)"
     )
     clause["match"]["preserve_slots"] = [
         "subject",
@@ -181,6 +181,10 @@ def draft_rules(sk, lite):
         inherit_intro_stage=True,
         bind_methods_per_row=True,
         keep_joint_criteria=True,
+        inherit_parent_subject_and_header=True,
+        separate_external_reference_from_frequency=True,
+        preserve_shared_time_origin=True,
+        separate_prevention_target=True,
     )
     term["match"].update(join_on="definition_id", alias_is_definition=False)
     term["validation"]["require_definition_in_quote"] = True
@@ -238,6 +242,8 @@ def route(config, kind, e, section):
 
 
 def is_title(e):
-    return e.quote in e.section_path or bool(
-        re.match(r"^(图\s*\d+|\d+(?:\.\d+)+ [^。]+选型要点[:：]$)", e.quote)
+    return (
+        e.quote in e.section_path
+        or bool(re.fullmatch(r"[^，。；]*(?:工艺)?流程见图\s*\d+[。.]?", e.quote))
+        or bool(re.match(r"^(图\s*\d+|\d+(?:\.\d+)+ [^。]+选型要点[:：]$)", e.quote))
     )
