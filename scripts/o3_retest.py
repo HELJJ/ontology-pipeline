@@ -70,10 +70,24 @@ def plan(seeds):
     }
 
 
+def recovery_state(logs):
+    """Separate the last error's retryability from remaining attempt budget."""
+    if not logs:
+        return "new"
+    last = logs[-1]
+    if "rows" in last:
+        return "completed"
+    if "error" not in last:
+        return "interrupted_unknown"
+    if not last.get("retryable"):
+        return "terminal_error"
+    return "retry" if len(logs) < 3 else "exhausted"
+
+
 def call(g, body, secret):
     p = OUT / "calls" / (v1.key([v1.URL, body]) + ".json")
     logs = v1.read(p) if p.exists() else []
-    while len(logs) < 3 and (not logs or logs[-1].get("retryable")):
+    while recovery_state(logs) in {"new", "retry"}:
         start = time.monotonic()
         log = {"request": p.stem, "group": g, "attempt": len(logs) + 1}
         logs.append(log)
@@ -100,7 +114,7 @@ def call(g, body, secret):
             ) in (429, 500, 502, 503, 504)
         log["seconds"] = round(time.monotonic() - start, 3)
         v1.save(p, logs)
-        if log.get("retryable") and len(logs) < 3:
+        if recovery_state(logs) == "retry":
             time.sleep(len(logs))
     return logs
 
@@ -112,7 +126,13 @@ def run(seeds):
     start = time.monotonic()
     for g in v1.GROUPS:
         logs = call(g, request(g, seeds), secret)
-        print(g, len(logs), len(logs[-1].get("rows", [])), flush=True)
+        print(
+            g,
+            recovery_state(logs),
+            len(logs),
+            len(logs[-1].get("rows", [])),
+            flush=True,
+        )
     v1.save(OUT / "timing.json", {"wall_seconds": round(time.monotonic() - start, 3)})
 
 
