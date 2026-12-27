@@ -1,0 +1,172 @@
+{
+  "previous": "ad7c23b8309c2c58f823faa0c352c92fc64c59d5adcaa80ff897c0ea31d48c2c",
+  "receipt": "e11cb566fc421cf5c5b2bbdaa3d5c8ed4a6a070fde63c055e4e93564883a59de",
+  "before": {
+    "answerable": 37,
+    "insufficient": 4,
+    "false_refusal": 0,
+    "answerable_partial": 4,
+    "answerable_full_status": 33,
+    "leak": 1,
+    "right_abstention_type": 3,
+    "answerable_cited_groups": 33,
+    "answerable_full_status_and_groups": 30,
+    "answerable_literal_match": 14,
+    "definition": 9,
+    "definition_context": 9,
+    "parallel": 6,
+    "parallel_claims": 6,
+    "conditions": 6,
+    "conditions_present": 6,
+    "case": 9,
+    "case_limited": 9,
+    "table": 6,
+    "header_and_row": 6,
+    "ref_count": 60
+  },
+  "after": {
+    "answerable": 37,
+    "insufficient": 4,
+    "false_refusal": 0,
+    "answerable_partial": 3,
+    "answerable_full_status": 34,
+    "leak": 0,
+    "right_abstention_type": 4,
+    "answerable_cited_groups": 34,
+    "answerable_full_status_and_groups": 31,
+    "answerable_literal_match": 14,
+    "definition": 9,
+    "definition_context": 9,
+    "parallel": 6,
+    "parallel_claims": 5,
+    "conditions": 6,
+    "conditions_present": 6,
+    "case": 9,
+    "case_limited": 9,
+    "table": 6,
+    "header_and_row": 6,
+    "ref_count": 59
+  },
+  "changes": [
+    {
+      "row": 9,
+      "expected": "missing",
+      "status": [
+        "answer",
+        "missing"
+      ],
+      "groups": [
+        false,
+        false
+      ],
+      "ranks": [
+        [
+          1
+        ],
+        []
+      ]
+    },
+    {
+      "row": 14,
+      "expected": "answer",
+      "status": [
+        "partial",
+        "partial"
+      ],
+      "groups": [
+        true,
+        true
+      ],
+      "ranks": [
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "row": 15,
+      "expected": "answer",
+      "status": [
+        "partial",
+        "answer"
+      ],
+      "groups": [
+        false,
+        true
+      ],
+      "ranks": [
+        [
+          1
+        ],
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "row": 28,
+      "expected": "answer",
+      "status": [
+        "partial",
+        "partial"
+      ],
+      "groups": [
+        true,
+        true
+      ],
+      "ranks": [
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ]
+    },
+    {
+      "row": 30,
+      "expected": "answer",
+      "status": [
+        "partial",
+        "partial"
+      ],
+      "groups": [
+        true,
+        true
+      ],
+      "ranks": [
+        [
+          1
+        ],
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "row": 41,
+      "expected": "answer",
+      "status": [
+        "answer",
+        "answer"
+      ],
+      "groups": [
+        true,
+        true
+      ],
+      "ranks": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    }
+  ]
+}
