@@ -107,6 +107,9 @@ def audit_modalities(records, screen, lite, pattern):
     observed = Counter()
     for e, row in zip(records, screen, strict=True):
         text = e.quote
+        from .usage import readings as local
+
+        scopes = local(e)
         checks = list(readings(text))
         anchors = {c[0] for c in checks}
         before = compare(text, BASELINE, anchors)
@@ -114,6 +117,12 @@ def audit_modalities(records, screen, lite, pattern):
         if list(now.values()) != row["modality_signals"] or row["evidence_id"] != e.id:
             raise ValueError("screening signals diverged")
         for i, expected, kind, why in checks:
+            for scope in scopes:
+                if scope["span"][0] <= i < scope["span"][1]:
+                    if scope["status"] == "equipment_capability" and text[i] == "可":
+                        kind, why = "待审", "设备能力，不能推导施工或回用许可"
+                    if scope["status"] == "punctuation_pending" and text[i] == "应":
+                        why = scope["interpretation"]
             old, new = before.get(i), now.get(i)
             if new:
                 observed[e.document_sha256, new, e.unit_id] += 1

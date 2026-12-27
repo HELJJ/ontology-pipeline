@@ -1,6 +1,7 @@
 from ..support.ir.base import fingerprint
 from ..support.ir.config_store import Scope, encode
 from .archive import PILOT
+from .usage import PURPOSE
 
 GUARANTEED = [
     "terms_definitions",
@@ -18,7 +19,7 @@ def boundary(lite, brief, version):
         t = lite.document_types[k]
         q = lite.parse_quality[k]
         risk = {
-            "FAILED": "M7 未通过，空页与续表、章节边界须修复并复检",
+            "FAILED": "M7 未通过，原书空白页保留，局部重建标题，续表与全量边界待复检",
             "UNCHECKED": "Word 未做 M5–M7，发布前须补检",
             "WARNING": "空页 1，v5 豁免见规格 §7.1",
         }.get(q.m7_status)
@@ -36,7 +37,9 @@ def boundary(lite, brief, version):
                 if q.m7_status in ("WARNING", "PASS")
                 else "trial_only",
                 "quality_risk_note": risk,
-                "selection_reason": t.genre
+                "selection_reason": PURPOSE[t.document_type]
+                + "，"
+                + t.genre
                 + "，指定四文档试跑，"
                 + str(len(lite.sections_and_zones[k]))
                 + " 个章节路径",
@@ -130,17 +133,14 @@ def select(scope, lite, records):
 
 
 def topics(records):
-    """Track inline headings when parser parent spans several equipment sections."""
+    """Use the same repaired path as Lite and the rule coverage."""
     import re
 
-    current = {}
     for e in records:
         first = e.section_path[0]
         path = " ".join(e.section_path)
-        if re.match(r"6\.3\.\d+ ", e.quote):
-            current[e.document_sha256] = e.quote
-        if first.startswith("6 ") and "机械化配套" in first:
-            path = current.get(e.document_sha256, path)
+        if re.match(r"^\d+(?:\.\d+)+\s+.*工序包括[:：]", e.quote):
+            path += " " + e.quote
         if e.fact_status == "case_pending_verification":
             topic = "case"
         elif e.fact_status == "process_source":

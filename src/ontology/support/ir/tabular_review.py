@@ -126,6 +126,8 @@ def snapshot(repo, kind, coverage):
             e = sources[refs[0]] if refs else None
             key = d.get("id", d.get("document_sha256"))
             if kind == "skeleton":
+                if key in coverage.get("source_check", {}):
+                    d = {**d, "source_support": coverage["source_check"][key]}
                 for field in ("review_notices", "reference_candidates"):
                     if leads := coverage.get(field, {}).get(key):
                         d = {**d, field: leads}
@@ -350,6 +352,7 @@ def import_review(repo, path, *, batch_id=None):
                     d = original | edits
                     if meta["kind"] == "skeleton":
                         # Evidence stays in the reviewed digest, not in configuration models.
+                        d.pop("source_support", None)
                         d.pop("review_notices", None)
                         d.pop("reference_candidates", None)
                     if new:
@@ -465,6 +468,23 @@ def import_review(repo, path, *, batch_id=None):
                         locations["backbone_relations", rel["id"]]
                         + " dangling domain/range"
                     )
+            if any(
+                rule["match"].get("source_policy")
+                for rule in accepted["extraction_rules_preview"]
+            ):
+                support = meta["coverage"].get("source_check", {})
+                if drafting != {
+                    d.document_sha256
+                    for d in repo.current_config("scope").documents.drafting
+                }:
+                    raise ValueError("source change requires O2 redraft")
+                for sheet in ("top_classes", "backbone_relations"):
+                    for obj in accepted[sheet]:
+                        if not support.get(obj["id"], {}).get("core"):
+                            raise ValueError(
+                                locations[sheet, obj["id"]]
+                                + " no core evidence; requires O2 redraft"
+                            )
             configs = revised_configs(
                 repo,
                 accepted,

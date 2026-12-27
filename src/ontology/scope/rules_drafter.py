@@ -196,6 +196,16 @@ def draft_rules(sk, lite):
         preserve_shared_time_origin=True,
         separate_prevention_target=True,
     )
+    from .usage import PURPOSE
+
+    for rule in policy["rules"]:
+        rule["match"]["source_policy"] = PURPOSE
+    for rule in (clause, _fallback):
+        rule["match"].update(
+            condition_scope="stage_and_next_clause_pending",
+            equipment_capability="never_permission",
+            abnormal_punctuation="preserve_pending",
+        )
     term["match"].update(join_on="definition_id", alias_is_definition=False)
     term["validation"]["require_definition_in_quote"] = True
     table["match"]["zones"] = [

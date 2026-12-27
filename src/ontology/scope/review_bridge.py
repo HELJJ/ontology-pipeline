@@ -21,6 +21,7 @@ from .o1_lite_contract import MODAL, Lite, survey
 from .rules_drafter import draft_rules, is_title, route
 from .screening import screening, summarize
 from .skeleton_drafter import DISTINCTIONS, LAYERS, draft_skeleton
+from .usage import case_checks, grade, readings
 
 
 def write_rows(path, rows):
@@ -98,7 +99,7 @@ def prior_differences(previous, repo, coverage):
         }
 
 
-def run(cache, out, version="v0.7", when=None, previous=None):
+def run(cache, out, version="v0.8", when=None, previous=None):
     if out.exists():
         raise FileExistsError("use a fresh isolated directory")
     if previous and (
@@ -113,7 +114,7 @@ def run(cache, out, version="v0.7", when=None, previous=None):
     )
     if (
         lite.corpus_digest
-        != "4bc056f8831e9e35cb668265f2e71588ced43a50e9b144be68205d67daa49da4"
+        != "38e311d5bcc5e9cd8d452d39145cc1e50355814ca53261a7baf2b888c4379f1b"
     ):
         raise ValueError("pinned four-document evidence changed")
     brief = json.loads((Path(__file__).with_name("brief.json")).read_bytes())
@@ -204,6 +205,8 @@ def run(cache, out, version="v0.7", when=None, previous=None):
                 "section_path": s.section_path,
                 "zones": s.zones,
                 "selection": reason,
+                "source_grade": grade(e),
+                "local_readings": readings(e),
                 "rules": ids,
                 "fact_status": e.fact_status,
                 "topic": topic,
@@ -292,6 +295,7 @@ def run(cache, out, version="v0.7", when=None, previous=None):
         }
     screen = list(screening(records, rows, bindings, trace))
     out.mkdir(parents=True, exist_ok=False)
+    write_rows(out / "case_checks.jsonl", list(case_checks(records)))
     write_rows(out / "reference_audit.jsonl", candidates)
     atomic(
         out / "reference_summary.json",
@@ -321,6 +325,11 @@ def run(cache, out, version="v0.7", when=None, previous=None):
     review_counts.update(
         review_evidence(out, records, trace, rows, bindings, candidates)
     )
+    from .consistency import reconcile
+
+    check = reconcile(out, records, rows, trace, sk, review_counts, bindings, coverage)
+    atomic(out / "consistency.json", encode(check))
+    review_counts["source_check"] = check["support"]
     write_rows(out / "modality_audit.jsonl", details)
     atomic(out / "modality_summary.json", encode(summary))
     write_rows(out / "screening.jsonl", screen)
@@ -349,6 +358,8 @@ def run(cache, out, version="v0.7", when=None, previous=None):
                 "configs": repo.configs.current(),
                 "exports": exports,
                 "review_evidence": "review_evidence.csv",
+                "case_checks": "case_checks.jsonl",
+                "consistency": "consistency.json",
                 "review_notices": "review_notices.jsonl",
                 "reference_audit": "reference_audit.jsonl",
                 "reference_summary": "reference_summary.json",
@@ -430,6 +441,8 @@ def review_evidence(out, records, trace, routes, bindings, candidates):
             "comparison",
             "value",
             "unit",
+            "source_grade",
+            "local_readings",
         ]
     )
     evidence = {e.id: e for e in records}
@@ -516,6 +529,8 @@ def review_evidence(out, records, trace, routes, bindings, candidates):
                 literal(b.get("comparator")),
                 literal(b.get("value")),
                 b.get("unit"),
+                grade(e),
+                structured(readings(e)),
             ]
         )
 

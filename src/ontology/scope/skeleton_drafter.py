@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from ..support.ir.base import identifier
 from ..support.ir.config_store import Skeleton, encode
 from .candidates import candidates
+from .usage import grade
 
 LAYERS = {
     "工程实体": "设备 材料 构件",
@@ -106,6 +107,7 @@ def draft_skeleton(scope, lite, selected, bindings, proposals):
             seen.add(key)
             trace.append(
                 dict(
+                    source_grade=grade(e),
                     target=ids[role],
                     label=label,
                     role=role,
@@ -123,18 +125,25 @@ def draft_skeleton(scope, lite, selected, bindings, proposals):
     for (a, verb, b), group in sorted(grouped.items()):
         rid = identifier("sk-rel", ids[a], verb, ids[b])
         basis = "、".join(sorted({g[3] for g in group}))
+        restriction = (
+            "仅作线索，缺少核心依据，禁止单独采信。"
+            if all(grade(g[2]) != "core" for g in group)
+            else "仅核心来源的原句可支撑相应候选，其他来源不得扩大适用范围。"
+        )
         relations.append(
             {
                 "id": rid,
                 "label": verb,
                 "domain_class_ids": [ids[a]],
                 "range_class_ids": [ids[b]],
-                "definition": f"{a} → {b}。由{basis}提议“{verb}”，仅限对应证据范围。",
+                "definition": f"{a} → {b}。由{basis}提议“{verb}”，仅限对应证据范围。"
+                + restriction,
             }
         )
         for x, y, e, why, ctx in group:
             trace.append(
                 dict(
+                    source_grade=grade(e),
                     target=rid,
                     label=verb,
                     unit_id=e.unit_id,

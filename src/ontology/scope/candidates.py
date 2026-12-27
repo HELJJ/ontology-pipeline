@@ -189,6 +189,22 @@ def candidates(selected, lite, bindings, proposals=()):
             continue
         if "附录" in e.section_path[0]:
             continue
+        # Keep the qualifier and both endpoints from one clause.
+        for m in re.finditer(
+            r"(可|宜|应|必须)?采用([^，。；<>]{0,8}混凝土)(填充|填塞|浇筑|修补)",
+            e.quote,
+        ):
+            start = max(e.quote.rfind(c, 0, m.start()) for c in "，。；>") + 1
+            link(
+                ("工序", m[3]),
+                "使用材料",
+                ("材料", m[2]),
+                "同句采用与动作",
+                raw=e.quote[start : m.end()],
+                condition=e.quote[start : m.start()],
+                modality=m[1],
+                span=[start, m.end()],
+            )
         if e.table_context:
             rows = list(grid(e.quote))
             for header, r, c in rows[0]:

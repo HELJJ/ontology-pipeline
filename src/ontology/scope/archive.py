@@ -34,6 +34,30 @@ def table_context(text, following):
     )
 
 
+def repair_outline(units):
+    """Recover adjacent numbered list headings within a stale sibling path."""
+    stale = None
+    for i, (text, loc, kind, path) in enumerate(units):
+        if stale != path:
+            stale = path
+            current = path
+        sibling = re.match(r"^(\d+(?:\.\d+)*\.)(\d+)\s+", current[-1])
+        title = re.fullmatch(r"(\d+(?:\.\d+)*\.)(\d+)\s+[^。；，:：]{2,64}[:：]", text)
+        if (
+            kind == "paragraph"
+            and title
+            and sibling
+            and title[1] == sibling[1]
+            and int(title[2]) == int(sibling[2]) + 1
+            and i + 1 < len(units)
+            and units[i + 1][2] == "list"
+            and units[i + 1][3] == path
+        ):
+            current = [*path[:-1], text]
+            kind = "heading"
+        yield text, loc, kind, current
+
+
 def read_archive(cache, audit, storage=Path("C:/OntologyWorkbench/wb-upload")):
     layout = Path(__file__).with_name("locations.json").read_bytes()
     if (
@@ -106,6 +130,8 @@ def read_archive(cache, audit, storage=Path("C:/OntologyWorkbench/wb-upload")):
                 text = node["text"].strip()
                 loc = DoclingLocator(self_ref=ref, prov=tuple(node["prov"]))
             units.append((text, loc, kind, section))
+        if pdf:
+            units = list(repair_outline(units))
         for i, (text, loc, kind, section) in enumerate(units):
             following = units[i + 1][0] if i + 1 < len(units) else ""
             records.append(

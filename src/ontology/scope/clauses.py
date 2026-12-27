@@ -157,8 +157,8 @@ def actions(text):
     ):
         yield {
             "raw": m[0],
-            "subject": m["metric"],
-            "subject_role": "构件",
+            "subject": m["metric"].removesuffix("截面积"),
+            "subject_role": "pending",
             "condition": m["cond"],
             "parameter_or_action": "截面积",
             "modality": m["modal"],
@@ -268,7 +268,7 @@ def gated_actions(text):
         for noun in re.split("与|以及|和|及", subject):
             role = (
                 "材料"
-                if noun.endswith("材料")
+                if noun.endswith("材料") and "、" not in noun
                 else "设备"
                 if noun.endswith(("设备", "台车", "机具"))
                 else "pending"

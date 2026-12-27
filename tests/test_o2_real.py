@@ -169,6 +169,8 @@ def test_replay_digests(trial, tmp_path):
     run(CACHE, replay, when=trial.current_config("scope").created_at)
     for name in (
         "coverage.json",
+        "consistency.json",
+        "case_checks.jsonl",
         "o1_lite.trial.json",
         "configs/current/manifest.json",
         "routes.jsonl",
@@ -382,6 +384,20 @@ def test_disposable_import_and_diff(tmp_path):
             sheet.cell(2, names.index("edited_definition") + 1).value = "pytest-only"
     book.save(path)
     book.close()
+    with pytest.raises(ValueError, match="no core evidence"):
+        apply_human_review(root, path)
+    assert not list(repo.iter_reviews())
+    book = load_workbook(path)
+    blocked = json.loads((root / "consistency.json").read_bytes())[
+        "blocked_without_core"
+    ]
+    for sheet in book:
+        names = [c.value for c in sheet[1]]
+        for row in list(sheet.rows)[1:]:
+            if row[0].value in blocked:
+                row[names.index("decision")].value = "rejected"
+    book.save(path)
+    book.close()
     apply_human_review(root, path)
     before = list(repo.iter_reviews())
     assert (
@@ -414,7 +430,7 @@ def test_delivery_invariants(trial):
     assert not meta["preview"]["complete_extraction"]
     assert (
         meta["corpus_digest"]
-        == "4bc056f8831e9e35cb668265f2e71588ced43a50e9b144be68205d67daa49da4"
+        == "38e311d5bcc5e9cd8d452d39145cc1e50355814ca53261a7baf2b888c4379f1b"
     )
     bindings = lines(trial.root / "bindings.jsonl")
     routes = {r["unit_id"]: r for r in lines(trial.root / "routes.jsonl")}
@@ -659,7 +675,8 @@ def test_obligation_permission_and_locations(trial):
             tuple(t["range_anchors"])
             for t in trace
             if t.get("binding_id") == b["id"] and t["label"] in ("适用材料", "适用设备")
-        } == {("台车",), ("二衬台车型钢、液压千斤顶等材料",)}
+        } == {("台车",)}
+        assert b["objects"][0]["role"] == "pending"
     permissions = [b for b in bindings if b["polarity"] == "conditional_permission"]
     assert len(permissions) == 4 and all(
         b["modality"].startswith("后") and b["prerequisite"] for b in permissions
@@ -1009,7 +1026,7 @@ def test_review_delivery(trial):
         candidates[r["source_unit_id"]].append(r)
     for n in notices:
         messages[n["unit_id"]].append(n["message"])
-    assert len(notices) == len({n["message"] for n in notices}) == 120
+    assert len(notices) == len({n["message"] for n in notices}) == 121
     assert {n["unit_id"] for n in notices if n["category"] == "表结构待核"} == {
         e.unit_id for e in trial.iter_evidences() if e.table_context
     }
@@ -1207,6 +1224,119 @@ def test_rule_coverage_from_archived_html(trial):
             assert sorted(listed) == sorted(expected)
     assert rules["R4_open_fallback"]["coverage"]["4e083948"] == {
         "units": 176,
-        "sections": 55,
+        "sections": 57,
         "table_risks": 8,
     }
+
+
+def test_repaired_outline_and_local_readings(trial):
+    routes = {r["unit_id"]: r for r in lines(trial.root / "routes.jsonl")}
+    evidence = {e.unit_id: e for e in trial.iter_evidences()}
+
+    def guide(n):
+        return routes[f"4e083948-{n:03}"]
+
+    for start, end, num in [(114, 118, 7), (119, 125, 8), (126, 129, 9)]:
+        e = evidence[guide(start)["unit_id"]]
+        assert e.unit_kind == "heading" and e.quote.startswith(f"6.3.{num} ")
+        assert all(
+            guide(n)["section_path"][-1] == e.quote for n in range(start, end + 1)
+        )
+        assert evidence[guide(end)["unit_id"]].quote.startswith(f"表{num - 1} ")
+    assert guide(129)["rules"] == []
+    assert "焊接缝焊接" in evidence[guide(116)["unit_id"]].quote
+    assert guide(292)["section_path"] == guide(298)["section_path"]
+    screen = {r["unit_id"]: r for r in lines(trial.root / "screening.jsonl")}
+    for n, trigger, action in [
+        (187, "钢拱架安装基底高程不足时", "采用混凝土垫块铺垫"),
+        (214, "需要增、减风量和速凝剂用量时", "应及时通知喷射机操作人员"),
+        (283, "汽车通过仰拱栈桥时", "栈桥下方施工人员应躲避"),
+        (284, "车辆通过栈桥时", "速度不得大于5 km/h"),
+    ]:
+        row = guide(n)
+        (reading,) = row["local_readings"]
+        assert trigger in screen[row["unit_id"]]["condition_signals"]
+        assert (reading["condition"], reading["action"]) == (trigger, action)
+        assert row["rules"] == [ORDER[3 if n < 250 else 2]]
+    assert guide(187)["local_readings"][0]["modality"] is None
+    assert guide(214)["local_readings"][0]["stage"] == "在喷射过程中"
+    assert guide(284)["local_readings"][0]["limit"] == ["≤", "5", "km/h"]
+    assert [m["permission"] for m in guide(397)["local_readings"]] == [False, False]
+    assert "应，及时" in guide(393)["local_readings"][0]["raw"]
+    for row in routes.values():
+        for item in row["local_readings"]:
+            assert evidence[row["unit_id"]].quote[slice(*item["span"])] == item["raw"]
+
+
+def test_source_restrictions_and_conflicts(trial):
+    report = json.loads((trial.root / "consistency.json").read_bytes())
+    assert set(report["blocked_without_core"].values()) == {
+        "前置于",
+        "导致",
+        "伴随",
+        "具备",
+    }
+    assert len(report["support"]) == 37
+    assert {
+        frozenset(b["unit_id"] for b in rows)
+        for rows in report["conflicts_pending"].values()
+    } == {
+        frozenset(["cc4aa4ac-119", "cc4aa4ac-122", "4e083948-333", "4e083948-338"]),
+        frozenset(["4e083948-291", "4e083948-298"]),
+    }
+    trace = lines(trial.root / "grounding.jsonl")
+    (anchor,) = [
+        r for r in trace if r["label"] == "使用材料" and r["source_grade"] == "core"
+    ]
+    assert (
+        anchor["raw"] == "超挖部分可采用同等级混凝土填充"
+        and anchor["condition"] == "超挖部分"
+    )
+    assert not any(
+        r["label"] == "适用构件" and "截面积" in str(r["range_anchors"]) for r in trace
+    )
+    checks = {r["unit_id"]: r for r in lines(trial.root / "case_checks.jsonl")}
+    assert checks["63b9166c-070"]["currency_pending"]
+    assert checks["63b9166c-070"]["date_unit"] == "63b9166c-056"
+    assert len(checks["63b9166c-046"]["checks"]) == 2
+    assert len(checks["63b9166c-020"]["checks"]) == 1
+
+
+def test_consistency_negative_controls(trial):
+    from src.ontology.scope.consistency import reconcile
+
+    root = trial.root
+    index = json.loads((root / "index.json").read_bytes())
+    counts = json.loads((root / index["exports"]["csv"] / "batch.json").read_bytes())[
+        "coverage"
+    ]
+    coverage = json.loads((root / "coverage.json").read_bytes())
+    routes = lines(root / "routes.jsonl")
+    trace = lines(root / "grounding.jsonl")
+
+    def check():
+        reconcile(
+            root,
+            list(trial.iter_evidences()),
+            routes,
+            trace,
+            trial.current_config("skeleton"),
+            counts,
+            lines(root / "bindings.jsonl"),
+            coverage,
+        )
+
+    check()
+    counts["R3_table"]["4e083948"]["sections"] = 1
+    with pytest.raises(ValueError, match="rule statistics"):
+        check()
+    counts["R3_table"]["4e083948"]["sections"] = 3
+    missing = trace.pop()
+    with pytest.raises(ValueError, match="evidence links"):
+        check()
+    trace.append(missing)
+    next(r for r in routes if r["source_grade"] == "risk_cq_only")["rules"] = [
+        "R2_normative_clause"
+    ]
+    with pytest.raises(ValueError, match="restricted evidence"):
+        check()
