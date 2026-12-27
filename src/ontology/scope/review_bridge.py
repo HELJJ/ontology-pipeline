@@ -15,7 +15,8 @@ from .archive import read_archive
 from .bindings import preview
 from .boundary import boundary, select, topics
 from .candidates import boundary_proposals
-from .o1_lite_contract import Lite, survey
+from .modality_audit import audit_modalities
+from .o1_lite_contract import MODAL, Lite, survey
 from .rules_drafter import draft_rules, is_title, route
 from .screening import screening, summarize
 from .skeleton_drafter import DISTINCTIONS, LAYERS, draft_skeleton
@@ -94,7 +95,7 @@ def prior_differences(previous, repo, coverage):
         }
 
 
-def run(cache, out, version="v0.4", when=None, previous=None):
+def run(cache, out, version="v0.5", when=None, previous=None):
     if out.exists():
         raise FileExistsError("use a fresh isolated directory")
     if previous and (
@@ -147,6 +148,9 @@ def run(cache, out, version="v0.4", when=None, previous=None):
         if topic in ("interface", "context") and reason == "context" and ids:
             ids = [rules.routing_order[-1]]
         term = terms.get(e.unit_id)
+        terminology_intro = "terms_definitions" in s.zones and bool(
+            re.fullmatch(r"下列术语和定义适用于本文件[。.]?", e.quote)
+        )
         items = []
         groups = []
         intro = bool(re.fullmatch(r"[^，。；]+(?:要求|事项|要点)[:：]", e.quote))
@@ -207,7 +211,7 @@ def run(cache, out, version="v0.4", when=None, previous=None):
                 else None,
                 "binding_ids": example_ids.get(e.unit_id, []),
                 "statement_status": "none"
-                if not ids or is_title(e) or intro
+                if not ids or is_title(e) or intro or terminology_intro
                 else "reference_only"
                 if (ids == [rules.routing_order[-1]] or topic == "interface")
                 and e.fact_status == "normative_source"
@@ -226,6 +230,7 @@ def run(cache, out, version="v0.4", when=None, previous=None):
                 "table_evidence_ids": refs,
                 "list_groups": groups,
                 "list_intro": intro,
+                "terminology_intro": terminology_intro,
                 "list_evidence_ids": items,
                 "case_id": e.section_path[0] if topic == "case" else None,
                 "needs_review": bool(
@@ -291,6 +296,9 @@ def run(cache, out, version="v0.4", when=None, previous=None):
     evidence_sheet(out, records, trace, rows)
     review_evidence(out, records, trace, rows, bindings)
     screen = list(screening(records, rows, bindings, trace))
+    details, summary = audit_modalities(records, screen, lite, MODAL)
+    write_rows(out / "modality_audit.jsonl", details)
+    atomic(out / "modality_summary.json", encode(summary))
     write_rows(out / "screening.jsonl", screen)
     atomic(out / "screening_summary.json", encode(summarize(screen)))
     if previous:
@@ -318,6 +326,8 @@ def run(cache, out, version="v0.4", when=None, previous=None):
                 "exports": exports,
                 "review_evidence": "review_evidence.csv",
                 "screening": "screening.jsonl",
+                "modality_audit": "modality_audit.jsonl",
+                "modality_summary": "modality_summary.json",
                 "screening_summary": "screening_summary.json",
                 "manual_priors": "role_priors.json",
                 "preview": {

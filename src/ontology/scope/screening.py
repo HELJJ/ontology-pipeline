@@ -79,9 +79,26 @@ def screening(records, routes, bindings, trace):
                 handling = "excluded_source"
             elif e.fact_status != "normative_source" and handling == "review_context":
                 handling = "source_context_only"
+
+            def occurrence(m, category=category, handling=handling, examples=examples):
+                decision = handling
+                if (
+                    category == "location"
+                    and handling == "location_separated"
+                    and not any(
+                        b.get("location")
+                        and b["span"][0] <= m.start()
+                        and m.end() <= b["span"][1]
+                        and m[0] in b["location"]
+                        for b in examples
+                    )
+                ):
+                    decision = "review_context"
+                return {"span": list(m.span()), "raw": m[0], "handling": decision}
+
             hits[category] = {
                 "handling": handling,
-                "matches": [{"span": list(m.span()), "raw": m[0]} for m in matches],
+                "matches": [occurrence(m) for m in matches],
             }
         yield {
             "unit_id": e.unit_id,
@@ -91,6 +108,7 @@ def screening(records, routes, bindings, trace):
             "hits": hits,
             "modality_signals": [m[0] for m in re.finditer(MODAL, e.quote)],
             "equipment_endpoints": equipment[e.unit_id],
+            "stage_signals": re.findall(SIGNALS["stage"], e.quote),
             "condition_signals": re.findall(SIGNALS["condition"], e.quote),
             "binding_ids": row["binding_ids"],
             "review": sorted({flag for b in examples for flag in b["review"]}),
@@ -106,6 +124,9 @@ def summarize(screen):
             "units": len(groups),
             "matches": sum(len(g["matches"]) for g in groups),
             "handling": dict(Counter(g["handling"] for g in groups)),
+            "occurrence_handling": dict(
+                Counter(m["handling"] for g in groups for m in g["matches"])
+            ),
         }
     return {
         "units": len(screen),

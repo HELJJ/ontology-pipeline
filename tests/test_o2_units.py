@@ -174,3 +174,40 @@ def test_modal_and_pointer_variants():
     assert table_navigation("检查方法详见表 15。")
     assert not table_navigation("应进行检测，检查方法见表 15。")
     assert not table_navigation("浇筑前检查项目见表 15。")
+
+
+def test_homographs_and_compounds():
+    import re
+
+    from src.ontology.scope.o1_lite_contract import MODAL
+
+    assert (
+        re.findall(
+            MODAL,
+            "施工前应对纵向施工缝进行凿毛处理，过程中应对称浇筑，间隙应用喷射混凝土填充密实",
+        )
+        == ["应"] * 3
+    )
+    assert (
+        re.findall(
+            MODAL,
+            "应用最广泛、围岩应力释放前、采取应急处置措施、因地制宜、适宜、不得不停止通行",
+        )
+        == []
+    )
+    assert re.findall(MODAL, "不应、不宜、应当、方可、禁止、不得、应不低于") == [
+        "不应",
+        "不宜",
+        "应当",
+        "方可",
+        "禁止",
+        "不得",
+        "应",
+    ]
+    assert (
+        re.findall(
+            MODAL, "应对风险、应用范围、应变监测、响应、相应、适应、感应、供应、对应"
+        )
+        == []
+    )
+    assert re.findall(MODAL, "应对材料开展检查，应用砂浆封堵，应对称安装") == ["应"] * 3

@@ -1,5 +1,6 @@
 """O2 acceptance on the four actual archives. No approval or downstream calls."""
 
+import csv as csv_reader
 import json
 import os
 from pathlib import Path
@@ -143,6 +144,14 @@ def test_export_and_replay_protection(trial):
     assert len(book.sheetnames) == 4 and set(book.sheetnames) == {
         p.stem for p in csv.glob("*.csv")
     }
+    for name in book.sheetnames:
+        sheet = book[name].values
+        decision = next(sheet).index("decision")
+        targets = [r for r in sheet if r[0]]
+        with (csv / (name + ".csv")).open(encoding="utf-8-sig", newline="") as f:
+            exported = list(csv_reader.reader(f))[1:]
+        assert [list(r[:2]) for r in targets] == [r[:2] for r in exported]
+        assert all(not r[decision] and not r[-2] for r in targets + exported)
     book.close()
     for path in (xlsx, csv):
         with pytest.raises(ValueError, match="unresolved decision"):
@@ -170,6 +179,8 @@ def test_replay_digests(trial, tmp_path):
         "review_evidence.csv",
         "screening.jsonl",
         "screening_summary.json",
+        "modality_summary.json",
+        "modality_audit.jsonl",
     ):
         assert (trial.root / name).read_bytes() == (replay / name).read_bytes()
 
@@ -410,10 +421,16 @@ def test_delivery_invariants(trial):
     )
 
 
-def test_disk_lite_redraft(trial):
+@pytest.mark.parametrize("fresh", [True, False])
+def test_disk_lite_redraft(trial, fresh):
     from src.ontology.scope import review_bridge as bridge
 
     lite = Lite.model_validate_json((trial.root / "o1_lite.trial.json").read_bytes())
+    if fresh:
+        raw, stats = bridge.read_archive(CACHE, [])
+        memory = bridge.survey(raw, stats, lite.generated_at)
+        assert memory == lite
+        lite = memory
     brief = json.loads(Path(bridge.__file__).with_name("brief.json").read_bytes())
     scope = bridge.boundary(lite, brief, trial.current_config("scope").version)
     records = list(trial.iter_evidences())
@@ -776,3 +793,96 @@ def test_preview_does_not_depend_on_unit_numbers(trial):
         ]
 
     assert semantic(new) == semantic(lines(trial.root / "bindings.jsonl"))
+
+
+def test_literal_modality_census(trial):
+    from collections import Counter
+
+    data = lines(trial.root / "modality_audit.jsonl")
+    summary = json.loads((trial.root / "modality_summary.json").read_bytes())
+    records = {e.unit_id: e for e in trial.iter_evidences()}
+    ying = {
+        (uid, i)
+        for uid, e in records.items()
+        for i, c in enumerate(e.quote)
+        if c == "应"
+    }
+    assert len(ying) == 373
+    assert Counter(
+        (r["unit_id"], r["span"][0]) for r in data if r["anchor"] == "应"
+    ) == Counter(ying)
+    assert summary["ying"]["units"] == 248
+    assert summary["ying"]["reading"] == {
+        "单用": 311,
+        "待审": 1,
+        "否定": 37,
+        "复合": 4,
+        "词内": 20,
+    }
+    assert summary["overall"]["after_check"] == {"一致": len(data)}
+    assert summary["overall"]["before_check"] == {
+        "误计": 4,
+        "漏计": 4,
+        "错词": 1,
+        "一致": len(data) - 9,
+    }
+    assert {
+        doc[:8]: (g["anchors"], g["after"].get("应", 0))
+        for doc, g in summary["ying_by_document"].items()
+    } == {
+        "cc4aa4ac": (59, 46),
+        "4e083948": (277, 239),
+        "1b6a1e6d": (3, 0),
+        "63b9166c": (34, 27),
+    }
+    assert {
+        (u, start, b, a) for u, (start, _), b, a in summary["changes"] if a == "应"
+    } == {
+        ("cc4aa4ac-123", 459, None, "应"),
+        ("4e083948-313", 10, None, "应"),
+        ("4e083948-208", 12, None, "应"),
+    }
+    assert {(u, b, a) for u, _, b, a in summary["changes"] if a != "应"} == {
+        ("4e083948-048", "宜", None),
+        ("4e083948-096", "宜", None),
+        ("4e083948-254", "宜", None),
+        ("63b9166c-063", "不得", None),
+        ("63b9166c-047", "应", "应当"),
+        ("4e083948-149", None, "禁止"),
+    }
+    assert Counter(u for u, _, _ in summary["pending"]) == {
+        "4e083948-393": 1,
+        "4e083948-397": 2,
+    }
+    for r in data:
+        e = records[r["unit_id"]]
+        assert e.id == r["evidence_id"] and e.quote[slice(*r["span"])] == r["anchor"]
+    screen = {r["unit_id"]: r for r in lines(trial.root / "screening.jsonl")}
+    for uid, n in [
+        ("cc4aa4ac-123", 5),
+        ("4e083948-313", 4),
+        ("4e083948-208", 1),
+        ("1b6a1e6d-001", 0),
+        ("1b6a1e6d-035", 0),
+        ("63b9166c-053", 0),
+    ]:
+        assert screen[uid]["modality_signals"].count("应") == n
+
+
+def test_secondary_review_leads(trial):
+    screen = {r["unit_id"]: r for r in lines(trial.root / "screening.jsonl")}
+    for n, condition in [(279, "若有松动"), (122, "有条件的"), (337, "台车作业行走时")]:
+        r = screen[f"4e083948-{n}"]
+        assert condition in r["condition_signals"]
+        assert (condition in r["stage_signals"]) == (n == 337)
+    locations = screen["4e083948-297"]["hits"]["location"]["matches"]
+    assert [(m["span"], m["handling"]) for m in locations] == [
+        ([7, 8], "location_separated"),
+        ([53, 55], "review_context"),
+    ]
+    routes = {r["unit_id"]: r for r in lines(trial.root / "routes.jsonl")}
+    for uid in ["cc4aa4ac-031", "4e083948-028"]:
+        assert (
+            routes[uid]["terminology_intro"]
+            and routes[uid]["statement_status"] == "none"
+        )
