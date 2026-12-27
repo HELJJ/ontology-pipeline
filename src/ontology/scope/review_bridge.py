@@ -98,7 +98,7 @@ def prior_differences(previous, repo, coverage):
         }
 
 
-def run(cache, out, version="v0.6", when=None, previous=None):
+def run(cache, out, version="v0.7", when=None, previous=None):
     if out.exists():
         raise FileExistsError("use a fresh isolated directory")
     if previous and (
@@ -242,40 +242,6 @@ def run(cache, out, version="v0.6", when=None, previous=None):
                 ),
             }
         )
-    coverage = {}
-    for d in scope.documents.drafting:
-        k = d.document_sha256
-        group = [r for r in rows if r["document_sha256"] == k]
-        counts = Counter(i for r in group for i in r["rules"])
-        coverage[k] = {
-            "filename": d.filename,
-            "units": len(group),
-            "selection": dict(Counter(r["selection"] for r in group)),
-            "routed": sum(bool(r["rules"]) for r in group),
-            "mixed": sum(len(r["rules"]) == 2 for r in group),
-            "rules": {i: counts[i] for i in rules.routing_order},
-            "tables_to_review": sum(r["needs_review"] for r in group),
-            "sections": len(lite.sections_and_zones[k]),
-            "m7": d.m7_status,
-            "eligibility": d.release_eligibility,
-        }
-    review_counts = {
-        i: {
-            k[:8]: {
-                "units": c["rules"][i],
-                "sections": len(
-                    {
-                        r["section_id"]
-                        for r in rows
-                        if r["document_sha256"] == k and i in r["rules"]
-                    }
-                ),
-                "table_risks": c["rules"][i] if i == "R3_table" else 0,
-            }
-            for k, c in coverage.items()
-        }
-        for i in rules.routing_order
-    }
     screen = list(screening(records, rows, bindings, trace))
     details, summary = audit_modalities(records, screen, lite, MODAL)
     candidates = [
@@ -284,6 +250,46 @@ def run(cache, out, version="v0.6", when=None, previous=None):
         for r in lite.normative_references[doc["document_id"]].candidates
     ]
     reminders = notices.attach(records, rows, screen, bindings, details, candidates)
+    # General needs_review includes non-table reminders after attach.
+    # A continuation is a distinct primary unit. Auxiliary references never count.
+    risk_ids = {
+        n["evidence_id"] for n in reminders if n["category"] == notices.TABLE_REVIEW
+    }
+    flagged = {
+        (doc, h.unit_id)
+        for doc, headers in lite.table_headers.items()
+        for h in headers
+        if h.needs_review
+    }
+    if risk_ids != {e.id for e in records if (e.document_sha256, e.unit_id) in flagged}:
+        raise ValueError("table notices disagree with evidence")
+    coverage = {}
+    review_counts = {rule: {} for rule in rules.routing_order}
+    for d in scope.documents.drafting:
+        k = d.document_sha256
+        group = [r for r in rows if r["document_sha256"] == k]
+        for rule in rules.routing_order:
+            routed = [r for r in group if rule in r["rules"]]
+            ids = {r["evidence_id"] for r in routed}
+            review_counts[rule][k[:8]] = {
+                "units": len(ids),
+                "sections": len({r["section_id"] for r in routed}),
+                "table_risks": len(ids & risk_ids),
+            }
+        coverage[k] = {
+            "filename": d.filename,
+            "units": len(group),
+            "selection": dict(Counter(r["selection"] for r in group)),
+            "routed": sum(bool(r["rules"]) for r in group),
+            "mixed": sum(len(r["rules"]) == 2 for r in group),
+            "rules": {
+                rule: counts[k[:8]]["units"] for rule, counts in review_counts.items()
+            },
+            "tables_to_review": len({r["evidence_id"] for r in group} & risk_ids),
+            "sections": len(lite.sections_and_zones[k]),
+            "m7": d.m7_status,
+            "eligibility": d.release_eligibility,
+        }
     screen = list(screening(records, rows, bindings, trace))
     out.mkdir(parents=True, exist_ok=False)
     write_rows(out / "reference_audit.jsonl", candidates)

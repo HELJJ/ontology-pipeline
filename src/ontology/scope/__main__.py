@@ -10,7 +10,7 @@ def main():
     parser = ArgumentParser(description="O2 four-document trial drafts only")
     parser.add_argument("cache", type=Path)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--version", default="v0.6")
+    parser.add_argument("--version", default="v0.7")
     parser.add_argument("--as-of", type=datetime.fromisoformat)
     parser.add_argument("--previous", type=Path)
     args = parser.parse_args()

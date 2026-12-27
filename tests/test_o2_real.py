@@ -186,6 +186,17 @@ def test_replay_digests(trial, tmp_path):
         "review_notices.jsonl",
     ):
         assert (trial.root / name).read_bytes() == (replay / name).read_bytes()
+    for path in (trial.root / "configs/versions").rglob("*.yaml"):
+        assert path.read_bytes() == (replay / path.relative_to(trial.root)).read_bytes()
+    for fmt in ("xlsx", "csv"):
+
+        def directory(root, fmt=fmt):
+            path = root / json.loads((root / "index.json").read_bytes())["exports"][fmt]
+            return path if path.is_dir() else path.parent
+
+        assert (directory(trial.root) / "batch.json").read_bytes() == (
+            directory(replay) / "batch.json"
+        ).read_bytes()
 
 
 def test_scope_definition_topic_and_disabled_rule(trial):
@@ -381,7 +392,7 @@ def test_disposable_import_and_diff(tmp_path):
     with pytest.raises(ValueError, match="stale"):
         apply_human_review(root, root / index["exports"]["csv"])
     fresh = tmp_path / "redraft"
-    run(CACHE, fresh, version="v0.7", previous=root)
+    run(CACHE, fresh, version="v0.8", previous=root)
     diff = lines(fresh / "prior_reviews.jsonl")
     assert len(diff) == len(before) and any(
         r["prior_decision"] == "edited" for r in diff
@@ -1056,10 +1067,25 @@ def test_review_delivery(trial):
         assert json.loads(row["unit_notices"] or "[]") == messages[uid]
         assert all(m in row["review"] for m in messages[uid])
         assert json.loads(row["reference_candidates"] or "[]") == candidates[uid]
+    # Independently reconstruct primary target links. Never follow auxiliary evidence IDs.
+    expected = defaultdict(set)
+    for r in routes:
+        for target in [r["document_sha256"], *r["rules"]]:
+            expected[target].add(r["unit_id"])
+    for t in lines(trial.root / "grounding.jsonl"):
+        expected[t["target"]].add(t["unit_id"])
+    assert targets == expected
     assert set().union(*targets.values()) == {r["unit_id"] for r in routes}
     index = json.loads((trial.root / "index.json").read_bytes())
     book = load_workbook(trial.root / index["exports"]["xlsx"], read_only=True)
     checked = set()
+    snapshot = json.loads(
+        (trial.root / index["exports"]["csv"] / "batch.json").read_bytes()
+    )
+    assert snapshot == json.loads(
+        ((trial.root / index["exports"]["xlsx"]).parent / "batch.json").read_bytes()
+    )
+    assert set(book.sheetnames) == set(snapshot["sheets"])
     for name in book.sheetnames:
         with (trial.root / index["exports"]["csv"] / (name + ".csv")).open(
             encoding="utf-8-sig", newline=""
@@ -1069,21 +1095,32 @@ def test_review_delivery(trial):
             [v or "" for v in row] for row in book[name].values if row[0]
         ] == exported
         col = exported[0].index("[只读]details")
+        assert [row[: col + 1] for row in exported[1:]] == snapshot["sheets"][name]
         for row in exported[1:]:
             ids = targets[row[0]]
             checked.add(row[0])
             details = json.loads(row[col])
-            assert set(details.get("review_notices", [])) == {
+            assert fingerprint(details) == row[1]
+            assert sorted(details.get("review_notices", [])) == sorted(
                 m for uid in ids for m in messages[uid]
-            }
-            leads = details.get("reference_candidates", [])
-            assert len(leads) == sum(len(candidates[uid]) for uid in ids)
+            )
+            expected_refs = []
             for uid in ids:
                 for r in candidates[uid]:
-                    assert any(
-                        x.startswith(uid + " ") and r["raw"] in x and r["reason"] in x
-                        for x in leads
+                    loc = r["locator"].get("block_path") or r["locator"]["self_ref"]
+                    start, end = r["span"]
+                    expected_refs.append(
+                        f"{uid} {loc} [{start},{end}) {r['raw']} → {r['canonical']} {r['status']} {r['reason']}"
                     )
+            assert sorted(details.get("reference_candidates", [])) == sorted(
+                expected_refs
+            )
+            for field in ("review_notices", "reference_candidates"):
+                assert details.get(field, []) == snapshot["coverage"][field].get(
+                    row[0], []
+                )
+    for field in ("review_notices", "reference_candidates"):
+        assert set(snapshot["coverage"][field]) <= checked
     book.close()
     assert set(targets) == checked and len(checked) == 37
 
@@ -1103,3 +1140,73 @@ def test_legacy_lite_shape_preserves_fingerprint(trial):
     )
     with pytest.raises(ValidationError, match="mixed reference"):
         Lite.model_validate_json(json.dumps(data))
+
+
+def test_rule_coverage_from_archived_html(trial):
+    """No product risk flag, table parser, coverage helper or notice as the oracle."""
+    import re
+    from collections import Counter
+
+    records = {e.unit_id: e for e in trial.iter_evidences()}
+    routes = {r["unit_id"]: r for r in lines(trial.root / "routes.jsonl")}
+    assert records.keys() == routes.keys()
+    risks = {
+        uid
+        for uid, e in records.items()
+        if re.search(r"<table\b", e.source_text, re.IGNORECASE)
+        and (
+            not re.search(r"<th\b", e.source_text, re.IGNORECASE)
+            or "（续）" in e.source_text
+        )
+    }
+    assert len(risks) == 29
+    appendix = {uid for uid in risks if records[uid].source_text.startswith("表A.")}
+    assert appendix == {
+        f"4e083948-{i}" for i in (425, 427, 428, 430, 433, 435, 436, 438)
+    }
+    for uid in appendix:
+        row = routes[uid]
+        assert (
+            row["selection"] == "context"
+            and row["statement_status"] == "reference_only"
+        )
+        assert row["rules"] == ["R4_open_fallback"]
+    assert len([uid for uid in risks if not routes[uid]["rules"]]) == 5
+    index = json.loads((trial.root / "index.json").read_bytes())
+    batch = json.loads(
+        (trial.root / index["exports"]["csv"] / "batch.json").read_bytes()
+    )
+    rules = {
+        r[0]: json.loads(r[8]) for r in batch["sheets"]["extraction_rules_preview"]
+    }
+    coverage = json.loads((trial.root / "coverage.json").read_bytes())
+    assert set(coverage) == {e.document_sha256 for e in records.values()}
+    for key, doc in coverage.items():
+        units = {uid for uid, e in records.items() if e.document_sha256 == key}
+        assert doc["units"] == len(units)
+        assert doc["selection"] == Counter(routes[uid]["selection"] for uid in units)
+        assert doc["routed"] == sum(bool(routes[uid]["rules"]) for uid in units)
+        assert doc["mixed"] == sum(len(routes[uid]["rules"]) > 1 for uid in units)
+        assert doc["sections"] == len({records[uid].section_path for uid in units})
+        assert doc["tables_to_review"] == len(risks & units)
+        for rule, details in rules.items():
+            selected = {uid for uid in units if rule in routes[uid]["rules"]}
+            expected = selected & risks
+            assert doc["rules"][rule] == len(selected)
+            assert details["coverage"] == batch["coverage"][rule]
+            assert details["coverage"][key[:8]] == {
+                "units": len(selected),
+                "sections": len({records[uid].section_path for uid in selected}),
+                "table_risks": len(expected),
+            }
+            listed = [
+                msg.split()[0]
+                for msg in details.get("review_notices", [])
+                if " 表结构待核 " in msg and msg.split()[0] in units
+            ]
+            assert sorted(listed) == sorted(expected)
+    assert rules["R4_open_fallback"]["coverage"]["4e083948"] == {
+        "units": 176,
+        "sections": 55,
+        "table_risks": 8,
+    }

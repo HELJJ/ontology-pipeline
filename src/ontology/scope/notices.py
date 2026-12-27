@@ -2,6 +2,8 @@
 
 from collections import defaultdict
 
+TABLE_REVIEW = "表结构待核"
+
 
 def attach(records, routes, screen, bindings, modalities, references):
     grouped = defaultdict(list)
@@ -47,7 +49,7 @@ def attach(records, routes, screen, bindings, modalities, references):
     for row, s in zip(routes, screen, strict=True):
         uid = row["unit_id"]
         if row["needs_review"]:
-            add(uid, "表结构待核", (0, len(evidence[uid].quote)), "无表头标签或续表")
+            add(uid, TABLE_REVIEW, (0, len(evidence[uid].quote)), "无表头标签或续表")
         for category, group in s["hits"].items():
             for m in group["matches"]:
                 if m["handling"] == "review_context":
