@@ -1,0 +1,412 @@
+[
+  {
+    "id": "evidence/Q01",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q02",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q03",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q04",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence/Q05",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence/Q06",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence/Q07",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q08",
+    "expected": "clarify",
+    "status": "answer",
+    "label": "待审·场景未限定",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q09",
+    "expected": "missing",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": false,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q10",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q11",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q12",
+    "expected": "missing",
+    "status": "answer",
+    "label": "未找到·仅有条件",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "evidence/Q13",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence/Q14",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence/Q15",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q01",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q02",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q03",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q04",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q05",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence_five/Q06",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q07",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence_five/Q09",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q10",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence_five/Q11",
+    "expected": "missing",
+    "status": "answer",
+    "label": "未找到·仅有个案",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q12",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q13",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": true
+  },
+  {
+    "id": "evidence_five/Q14",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q15",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "evidence_five/Q16",
+    "expected": "answer",
+    "status": "answer",
+    "label": "初稿",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/1",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/2",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/3",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/4",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/5",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/6",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/7",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/8",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/9",
+    "expected": "answer",
+    "status": "missing",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": false,
+    "literal_match": false
+  },
+  {
+    "id": "drill-v6/10",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  },
+  {
+    "id": "cq-01c383801c1e9581f8e43edfa8324d8f6dc0c34bf99967f51d1048756e87171f",
+    "expected": "answer",
+    "status": "answer",
+    "label": "原件核验",
+    "replay": true,
+    "top_full": true,
+    "cited_full": true,
+    "literal_match": false
+  }
+]

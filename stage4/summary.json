@@ -1,0 +1,50 @@
+{
+  "receipt": "48c70ad96a4e5a37f5552d1aaf81cf8bea0668c3c3a42f1237cdbcf421fbb6f0",
+  "metrics": {
+    "fact": {
+      "passed": 0,
+      "pending": 40,
+      "total": 40
+    },
+    "complete": {
+      "passed": 0,
+      "pending": 36,
+      "total": 37
+    },
+    "trace": {
+      "passed": 0,
+      "pending": 40,
+      "total": 40
+    },
+    "abstain": {
+      "passed": 0,
+      "pending": 0,
+      "total": 4
+    },
+    "missing": {
+      "passed": 0,
+      "pending": 0,
+      "total": 3
+    },
+    "clarify": {
+      "passed": 0,
+      "pending": 0,
+      "total": 1
+    },
+    "proper_reason": {
+      "passed": 0,
+      "pending": 0,
+      "total": 4
+    },
+    "false_refusal": {
+      "passed": 1,
+      "pending": 0,
+      "total": 37
+    },
+    "end_to_end": {
+      "passed": 0,
+      "pending": 36,
+      "total": 37
+    }
+  }
+}
