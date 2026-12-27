@@ -1,6 +1,7 @@
 import re
 
 from ..support.ir.config_store import ExtractionRules, encode
+from .o1_lite_contract import MODAL
 
 # O2 §5.3
 POLICY = {
@@ -121,9 +122,7 @@ def draft_rules(sk, lite):
             for signal in doc["modality"]
         }
     )
-    clause["match"]["mixed_definition_pattern"] = (
-        "必须|严禁|不得|不应|不宜|应(?!用|力|急|变|对)|宜|可(?!分为|靠|能|控)"
-    )
+    clause["match"]["mixed_definition_pattern"] = MODAL
     clause["match"]["preserve_slots"] = [
         "subject",
         "parameter_or_action",
@@ -137,6 +136,9 @@ def draft_rules(sk, lite):
         "inspection_method",
         "inspection_frequency",
         "clause_no",
+        "location",
+        "objects",
+        "prerequisite",
     ]
     for r in (clause, table):
         r["required_slots"] = [
@@ -155,6 +157,10 @@ def draft_rules(sk, lite):
             "branch",
             "span",
         ]
+        r["match"].update(
+            conditional_permission="separate_from_preceding_obligation",
+            location="never_infer_equipment_from_location",
+        )
         r["atomic_split_multi_params"] = True
         r["match"].update(
             scope="inherit_document_scope_and_exclusions",
@@ -168,10 +174,14 @@ def draft_rules(sk, lite):
     table["match"].update(
         reference_appendix="reference_only",
         exclude_serial_and_sampling_from_limits=True,
+        ambiguous_signed_limit="raw_only_pending_review",
+        location_only_frequency="preserve_locations_leave_frequency_unknown",
     )
     clause["match"].update(alias_list="attach_adjacent_same_section_items")
     _fallback["match"].update(
         title="no_statement",
+        table_navigation="link_same_document_caption_without_statement",
+        list_intro="preserve_subheadings_and_child_evidence",
         case_partition="document_and_case_heading",
         scope="document_metadata",
     )
@@ -244,6 +254,27 @@ def route(config, kind, e, section):
 def is_title(e):
     return (
         e.quote in e.section_path
+        or table_navigation(e.quote)
+        or (
+            e.fact_status == "process_source"
+            and bool(re.fullmatch(r"[^，。；：:]+[:：]", e.quote))
+        )
         or bool(re.fullmatch(r"[^，。；]*(?:工艺)?流程见图\s*\d+[。.]?", e.quote))
         or bool(re.match(r"^(图\s*\d+|\d+(?:\.\d+)+ [^。]+选型要点[:：]$)", e.quote))
+    )
+
+
+def table_navigation(text):
+    """Keep clauses containing an inspection time, action or modal on their normal route."""
+    m = re.fullmatch(
+        r"(?:\d+(?:\.\d+)*\s+)?([^，,。；;：:<>]+?)详?见表\s*[A-Z]?\d+(?:\.\d+)*[。.]?",
+        text,
+    )
+    return bool(
+        m
+        and not re.search(
+            MODAL
+            + r"|进行|之前|之后|(?:施工|浇筑|安装|验收|完工|拆模)[前后时]|符合|按照|执行|检测时",
+            m[1],
+        )
     )

@@ -1,5 +1,7 @@
 # O2 第二轮返工复审 · v0.3
 
+> 本页保留 1ab0c5f 的历史结果。最新工程复审入口见 [v0.4 同类筛查报告](O2-screened.md)。
+
 基于 ba72fca，按 O2-independent-review-ba72fca.md 检查。**仅供独立复审和专家议题讨论，仍未签审、冻结或放行。** [旧批次](../data/o2-rework/index.json) 与 [本次索引](../data/o2-recheck/index.json) 分目录保存。产物和原始证据按仓库惯例留在 dagon 本机，代码、测试和报告提交 Git。A、B、C、D 分别为 cc4aa4ac、4e083948、1b6a1e6d、63b9166c，A119 即 cc4aa4ac-119。
 
 ## 复审入口

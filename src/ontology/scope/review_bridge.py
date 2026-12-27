@@ -17,6 +17,7 @@ from .boundary import boundary, select, topics
 from .candidates import boundary_proposals
 from .o1_lite_contract import Lite, survey
 from .rules_drafter import draft_rules, is_title, route
+from .screening import screening, summarize
 from .skeleton_drafter import DISTINCTIONS, LAYERS, draft_skeleton
 
 
@@ -93,7 +94,7 @@ def prior_differences(previous, repo, coverage):
         }
 
 
-def run(cache, out, version="v0.3", when=None, previous=None):
+def run(cache, out, version="v0.4", when=None, previous=None):
     if out.exists():
         raise FileExistsError("use a fresh isolated directory")
     if previous and (
@@ -132,6 +133,14 @@ def run(cache, out, version="v0.3", when=None, previous=None):
     example_ids = {}
     for b in bindings:
         example_ids.setdefault(b["unit_id"], []).append(b["id"])
+    captions = {}
+    for e, _, reason in selected:
+        if (
+            reason != "excluded"
+            and e.table_context
+            and not e.table_context.is_continued
+        ) and (m := re.match(r"表\s*([A-Z]?\d+(?:\.\d+)*)", e.table_context.caption)):
+            captions[e.document_sha256, m[1]] = e.id
     for i, ((e, s, reason), topic) in enumerate(zip(selected, topics(records))):
         kind = lite.document_types[e.document_sha256].document_type
         ids = route(rules, kind, e, s) if reason != "excluded" else []
@@ -139,7 +148,9 @@ def run(cache, out, version="v0.3", when=None, previous=None):
             ids = [rules.routing_order[-1]]
         term = terms.get(e.unit_id)
         items = []
-        if e.unit_id in aliases:
+        groups = []
+        intro = bool(re.fullmatch(r"[^，。；]+(?:要求|事项|要点)[:：]", e.quote))
+        if ids and (intro or e.unit_id in aliases):
             for following in records[i + 1 :]:
                 if (
                     following.document_sha256 != e.document_sha256
@@ -148,7 +159,35 @@ def run(cache, out, version="v0.3", when=None, previous=None):
                     or not re.match(r"^\s*[-—–－]+\s*\S", following.quote)
                 ):
                     break
+                if e.quote.startswith("——") and following.quote.startswith("——"):
+                    break
                 items.append(following.id)
+                heading = re.search(
+                    r"(?:^|[；。])[-—–－]+\s*([^。；，]+(?:要点|要求|事项))[:：]$",
+                    following.quote,
+                )
+                if heading:
+                    groups.append(
+                        {
+                            "heading": heading[1],
+                            "evidence_id": following.id,
+                            "children": [],
+                        }
+                    )
+                elif (
+                    groups
+                    and not groups[-1].get("closed")
+                    and re.match(r"^[-－]\s+", following.quote)
+                ):
+                    groups[-1]["children"].append(following.id)
+                elif groups:
+                    # End the nested list, while retaining siblings of the outer list.
+                    groups[-1]["closed"] = True
+        refs = [
+            captions[e.document_sha256, n]
+            for n in re.findall(r"见表\s*([A-Z]?\d+(?:\.\d+)*)", e.quote)
+            if (e.document_sha256, n) in captions
+        ]
         rows.append(
             {
                 "document_sha256": e.document_sha256,
@@ -168,7 +207,7 @@ def run(cache, out, version="v0.3", when=None, previous=None):
                 else None,
                 "binding_ids": example_ids.get(e.unit_id, []),
                 "statement_status": "none"
-                if not ids or is_title(e)
+                if not ids or is_title(e) or intro
                 else "reference_only"
                 if (ids == [rules.routing_order[-1]] or topic == "interface")
                 and e.fact_status == "normative_source"
@@ -184,6 +223,9 @@ def run(cache, out, version="v0.3", when=None, previous=None):
                 else None,
                 "definition_owner": bool(term and term["unit_id"] == e.unit_id),
                 "alias": aliases.get(e.unit_id),
+                "table_evidence_ids": refs,
+                "list_groups": groups,
+                "list_intro": intro,
                 "list_evidence_ids": items,
                 "case_id": e.section_path[0] if topic == "case" else None,
                 "needs_review": bool(
@@ -248,6 +290,9 @@ def run(cache, out, version="v0.3", when=None, previous=None):
     write_rows(out / "grounding.jsonl", trace)
     evidence_sheet(out, records, trace, rows)
     review_evidence(out, records, trace, rows, bindings)
+    screen = list(screening(records, rows, bindings, trace))
+    write_rows(out / "screening.jsonl", screen)
+    atomic(out / "screening_summary.json", encode(summarize(screen)))
     if previous:
         write_rows(
             out / "prior_reviews.jsonl",
@@ -272,6 +317,8 @@ def run(cache, out, version="v0.3", when=None, previous=None):
                 "configs": repo.configs.current(),
                 "exports": exports,
                 "review_evidence": "review_evidence.csv",
+                "screening": "screening.jsonl",
+                "screening_summary": "screening_summary.json",
                 "manual_priors": "role_priors.json",
                 "preview": {
                     "example_count": len(bindings),
@@ -314,12 +361,55 @@ def review_evidence(out, records, trace, routes, bindings):
             "quote_preview",
             "review",
             "context",
+            "label",
+            "anchors",
+            "domain",
+            "range",
+            "subject",
+            "action",
+            "modality",
+            "polarity",
+            "condition",
+            "location",
+            "prerequisite",
+            "plan_no",
+            "row",
+            "stage",
+            "lane_condition",
+            "method",
+            "frequency",
+            "locations",
+            "plan",
+            "range_evidence_id",
+            "reference",
+            "list_groups",
+            "object_role",
+            "objects",
+            "process_context",
+            "time_origin",
+            "prevention_target",
+            "comparison",
+            "value",
+            "unit",
         ]
     )
     evidence = {e.id: e for e in records}
     examples = {b["id"]: b for b in bindings}
 
-    def add(target, basis, e, ids, raw="", key=""):
+    def add(target, basis, e, ids, raw="", key="", detail=None):
+        detail = detail or {}
+        plan = detail.get("plan", {})
+
+        def structured(value):
+            return (
+                json.dumps(value, ensure_ascii=False, sort_keys=True) if value else ""
+            )
+
+        def literal(value):
+            if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+                return "'" + value
+            return value
+
         b = examples.get(key, {})
         writer.writerow(
             [
@@ -340,6 +430,36 @@ def review_evidence(out, records, trace, routes, bindings):
                     or b.get("subject")
                     or ""
                 ),
+                detail.get("label"),
+                "、".join(detail.get("anchors", [])),
+                "、".join(detail.get("domain_anchors", [])),
+                "、".join(detail.get("range_anchors", [])),
+                b.get("subject"),
+                b.get("parameter_or_action"),
+                b.get("modality"),
+                b.get("polarity"),
+                b.get("condition"),
+                b.get("location"),
+                structured(b.get("prerequisite")),
+                detail.get("plan_no"),
+                plan.get("row", b.get("row")),
+                plan.get("stage"),
+                plan.get("condition"),
+                plan.get("method"),
+                plan.get("frequency"),
+                "、".join(plan.get("locations", [])),
+                structured(plan),
+                detail.get("range_evidence_id"),
+                structured(plan.get("reference")),
+                structured(detail.get("list_groups")),
+                b.get("subject_role"),
+                structured(b.get("objects")),
+                b.get("process_context"),
+                b.get("time_origin"),
+                b.get("prevention_target"),
+                literal(b.get("comparator")),
+                literal(b.get("value")),
+                b.get("unit"),
             ]
         )
 
@@ -352,21 +472,30 @@ def review_evidence(out, records, trace, routes, bindings):
             t.get("evidence_ids", []),
             t.get("raw") or " / ".join(t.get("anchors", [])),
             t.get("binding_id", ""),
+            detail=t,
         )
     for row in routes:
         e = evidence[row["evidence_id"]]
         add(e.document_sha256, row["selection"], e, [])
         for rule in row["rules"]:
-            ids = row["list_evidence_ids"] + (row.get("definition") or {}).get(
-                "evidence_ids", []
+            ids = (
+                row["table_evidence_ids"]
+                + row["list_evidence_ids"]
+                + (row.get("definition") or {}).get("evidence_ids", [])
             )
             for key in row["binding_ids"] or [""]:
                 b = examples.get(key, {})
-                add(
-                    rule,
-                    row["statement_status"],
-                    e,
-                    ids + b.get("evidence_ids", []),
-                    key=key,
-                )
+                for number, plan in enumerate(b.get("inspection") or [{}], 1):
+                    add(
+                        rule,
+                        row["statement_status"],
+                        e,
+                        ids + b.get("evidence_ids", []),
+                        key=key,
+                        detail={
+                            "plan": plan,
+                            "plan_no": number if plan else None,
+                            "list_groups": row["list_groups"],
+                        },
+                    )
     atomic(out / "review_evidence.csv", stream.getvalue().encode("utf-8-sig"))

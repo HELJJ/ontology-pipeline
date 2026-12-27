@@ -167,6 +167,9 @@ def test_replay_digests(trial, tmp_path):
         "bindings.jsonl",
         "boundary_proposals.jsonl",
         "evidence_index.csv",
+        "review_evidence.csv",
+        "screening.jsonl",
+        "screening_summary.json",
     ):
         assert (trial.root / name).read_bytes() == (replay / name).read_bytes()
 
@@ -364,7 +367,7 @@ def test_disposable_import_and_diff(tmp_path):
     with pytest.raises(ValueError, match="stale"):
         apply_human_review(root, root / index["exports"]["csv"])
     fresh = tmp_path / "redraft"
-    run(CACHE, fresh, version="v0.4", previous=root)
+    run(CACHE, fresh, version="v0.6", previous=root)
     diff = lines(fresh / "prior_reviews.jsonl")
     assert len(diff) == len(before) and any(
         r["prior_decision"] == "edited" for r in diff
@@ -481,6 +484,12 @@ def test_all_inspection_plans(trial):
                     plan["reference"]["code"] == "JTG F80/1"
                     and plan["reference"]["raw_cells"][-1] == "附录D检查"
                 )
+            elif b["parameter_or_action"] == "衬砌背后密实状况":
+                assert (
+                    plan["locations"] == ["拱墙", "两拱腰", "边墙脚"]
+                    and plan["frequency"] is None
+                )
+                assert "ambiguous_method_separator" in b["review"]
             else:
                 assert (
                     plan["method"]
@@ -580,3 +589,190 @@ def test_review_join(trial):
     assert all(
         r["quote_preview"] and r["section_path"] and r["evidence_ids"] for r in rows
     )
+
+
+def test_obligation_permission_and_locations(trial):
+    bindings = lines(trial.root / "bindings.jsonl")
+    trace = lines(trial.root / "grounding.jsonl")
+    check, use = [b for b in bindings if b["unit_id"] == "4e083948-293"]
+    assert (check["parameter_or_action"], check["modality"], check["condition"]) == (
+        "验收",
+        "应",
+        "",
+    )
+    assert (use["parameter_or_action"], use["modality"], use["condition"]) == (
+        "使用",
+        "后方可",
+        "合格",
+    )
+    assert (
+        use["polarity"] == "conditional_permission"
+        and use["prerequisite"]["action"] == "验收"
+    )
+    for b in (check, use):
+        assert {
+            tuple(t["range_anchors"])
+            for t in trace
+            if t.get("binding_id") == b["id"] and t["label"] in ("适用材料", "适用设备")
+        } == {("台车",), ("二衬台车型钢、液压千斤顶等材料",)}
+    permissions = [b for b in bindings if b["polarity"] == "conditional_permission"]
+    assert len(permissions) == 4 and all(
+        b["modality"].startswith("后") and b["prerequisite"] for b in permissions
+    )
+    assert {b["condition"] for b in permissions if b["unit_id"] == "cc4aa4ac-087"} == {
+        "强度达到5 MPa",
+        "强度达到设计强度的100 %",
+    }
+    assert (
+        next(b for b in permissions if b["unit_id"] == "cc4aa4ac-119")["prerequisite"][
+            "modality"
+        ]
+        == "应"
+    )
+    locations = {b["location"]: b for b in bindings if b.get("location")}
+    assert set(locations) == {"边界轮廓线", "台车模板处", "每层工作窗处"}
+    assert locations["台车模板处"]["subject"] == "注浆孔"
+    assert all("object_role_unresolved" in b["review"] for b in locations.values())
+    for t in trace:
+        if t["label"] in ("适用设备", "使用设备") or t.get("role") == "设备":
+            assert set(t.get("range_anchors", t.get("anchors", []))).isdisjoint(
+                locations
+            )
+    (signed,) = [b for b in bindings if "ambiguous_signed_limit" in b["review"]]
+    assert signed["value"] == "±50" and signed["comparator"] is None
+
+
+def test_navigation_and_nested_lists(trial):
+    rows = {r["unit_id"]: r for r in lines(trial.root / "routes.jsonl")}
+    for n in (62, 65, 86, 89, 92, 94, 117, 121, 125):
+        r = rows[f"cc4aa4ac-{n:03}"]
+        assert r["rules"] == [ORDER[3]] and r["statement_status"] == "none"
+        assert r["table_evidence_ids"] == [rows[f"cc4aa4ac-{n + 1:03}"]["evidence_id"]]
+    assert rows["cc4aa4ac-068"]["rules"] == [ORDER[2]]
+    assert rows["cc4aa4ac-068"]["table_evidence_ids"] == [
+        rows["cc4aa4ac-069"]["evidence_id"]
+    ]
+    for n in (34, 45, 50, 52, 54):
+        assert rows[f"1b6a1e6d-{n:03}"]["statement_status"] == "none"
+    for root, heading, last in ((287, 292, 298), (316, 319, 322)):
+        (group,) = rows[f"4e083948-{root}"]["list_groups"]
+        assert group["evidence_id"] == rows[f"4e083948-{heading}"]["evidence_id"]
+        assert group["children"] == [
+            rows[f"4e083948-{i}"]["evidence_id"] for i in range(heading + 1, last + 1)
+        ]
+    for n in (309, 330, 385):
+        r = rows[f"4e083948-{n}"]
+        assert r["list_evidence_ids"] and r["statement_status"] == "none"
+
+
+def test_all_unit_screen(trial):
+    from src.ontology.scope.screening import summarize
+
+    screen = lines(trial.root / "screening.jsonl")
+    evidence = {e.id: e for e in trial.iter_evidences()}
+    assert len(screen) == len(evidence) == 737 and {
+        r["evidence_id"] for r in screen
+    } == set(evidence)
+    summary = json.loads((trial.root / "screening_summary.json").read_bytes())
+    assert summarize(screen) == summary
+    assert summary["checks"]["permission"]["matches"] == 11
+    for r in screen:
+        e = evidence[r["evidence_id"]]
+        for category in r["hits"].values():
+            assert all(
+                e.quote[slice(*m["span"])] == m["raw"] for m in category["matches"]
+            )
+    lite = Lite.model_validate_json((trial.root / "o1_lite.trial.json").read_bytes())
+    for uid in (
+        "cc4aa4ac-026",
+        "4e083948-022",
+        "4e083948-053",
+        "4e083948-156",
+        "4e083948-406",
+        "1b6a1e6d-060",
+    ):
+        assert all(
+            uid not in g["modality"].get("应", [])
+            for g in lite.condition_exception_signals.values()
+        )
+    assert all(
+        "当及时" not in g["condition"]
+        for g in lite.condition_exception_signals.values()
+    )
+
+
+def test_review_export_distinct_plans(trial):
+    import csv
+
+    meta = json.loads((trial.root / "index.json").read_bytes())
+    workbook = load_workbook(trial.root / meta["exports"]["xlsx"], read_only=True)
+    targets = set()
+    for sheet in workbook:
+        with (trial.root / meta["exports"]["csv"] / (sheet.title + ".csv")).open(
+            encoding="utf-8-sig", newline=""
+        ) as stream:
+            csv_rows = [r for r in csv.reader(stream) if r and r[0]]
+        assert csv_rows == [
+            [str(c or "") for c in row] for row in sheet.values if row[0]
+        ]
+        assert all(not row[csv_rows[0].index("decision")] for row in csv_rows[1:])
+        targets.update(r[0] for r in csv_rows[1:])
+    workbook.close()
+    with (trial.root / meta["review_evidence"]).open(
+        encoding="utf-8-sig", newline=""
+    ) as stream:
+        rows = list(csv.DictReader(stream))
+    assert len({tuple(r.values()) for r in rows}) == len(rows)
+    assert {r["target_id"] for r in rows} == targets
+    plans = {
+        (b["id"], str(n)): p
+        for b in lines(trial.root / "bindings.jsonl")
+        for n, p in enumerate(b["inspection"], 1)
+    }
+    ids = {e.id for e in trial.iter_evidences()}
+    assert all(set(r["evidence_ids"].split(",")) <= ids for r in rows)
+    for key in ("检测对象", "核查指标", "绑定检验", ORDER[0]):
+        subset = [
+            r
+            for r in rows
+            if (r["label"] == key or r["target_id"] == key) and r["plan_no"]
+        ]
+        assert len(subset) == len(plans) == 25
+        assert {
+            (r["binding_id"], r["plan_no"]): json.loads(r["plan"]) for r in subset
+        } == plans
+    uses = [r for r in rows if r["unit_id"] == "4e083948-293" and r["action"] == "使用"]
+    assert uses and all(r["modality"] == "后方可" for r in uses)
+
+
+def test_preview_does_not_depend_on_unit_numbers(trial):
+    from src.ontology.scope import review_bridge as bridge
+
+    lite = Lite.model_validate_json((trial.root / "o1_lite.trial.json").read_bytes())
+    records = [
+        e.model_copy(
+            update={"unit_id": e.unit_id[:-3] + f"{999 - int(e.unit_id[-3:]):03d}"}
+        )
+        for e in trial.iter_evidences()
+    ]
+    stats = {
+        k: {"image": q.image, "equation": q.equation}
+        for k, q in lite.parse_quality.items()
+    }
+    changed = bridge.survey(records, stats, lite.generated_at)
+    brief = json.loads(Path(bridge.__file__).with_name("brief.json").read_bytes())
+    scope = bridge.boundary(changed, brief, trial.current_config("scope").version)
+    selected = list(bridge.select(scope, changed, records))
+    _, new = bridge.preview(selected, changed)
+
+    def semantic(rows):
+        return [
+            {
+                k: v
+                for k, v in r.items()
+                if k not in {"id", "unit_id", "priority_over", "joint_group"}
+            }
+            for r in rows
+        ]
+
+    assert semantic(new) == semantic(lines(trial.root / "bindings.jsonl"))

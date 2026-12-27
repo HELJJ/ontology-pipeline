@@ -57,6 +57,16 @@ def plans(freq, method, stage, row):
         "alternatives": method.split("或"),
         "row": row,
     }
+    if re.fullmatch(r"[^0-9每检测]+(?:墙|腰|拱|脚|部|处)(?:、[^0-9每检测]+)+", freq):
+        return [
+            dict(
+                **base,
+                frequency=None,
+                sampling=[],
+                locations=freq.split("、"),
+                frequency_raw=freq,
+            )
+        ]
     if not lanes:
         return [dict(**base, frequency=freq, sampling=freq.split("，"))]
     return [
@@ -222,6 +232,7 @@ def branches(text):
             item["time_origin"] = origin[1]
         if item.get("design"):
             item["prerequisite"] = {
+                "modality": item["modality"],
                 "metric": "强度",
                 "logic": "OR",
                 "before": "拆模",
@@ -230,6 +241,7 @@ def branches(text):
                     {"reference": item.pop("design")},
                 ],
             }
+            item.update(modality="后方可", polarity="conditional_permission")
         if item["parameter_or_action"] == "长度" and (
             qualifier := re.search(r"[\u4e00-\u9fff]+模板台车", text)
         ):
@@ -408,6 +420,18 @@ def preview(selected, lite):
                     + ([scope["evidence_id"]] if scope else []),
                     review=["strength_unstated"] if not data["modality"] else [],
                 )
+                if data.get("subject_role") == "pending" or any(
+                    o["role"] == "pending" for o in data.get("objects", [])
+                ):
+                    data["review"].append("object_role_unresolved")
+                if data.get("objects"):
+                    data["review"].append("coordinated_objects")
+                if data["comparator"] in ("≤", "≥", "<", ">") and str(
+                    data["value"]
+                ).startswith("±"):
+                    data["review"].append("ambiguous_signed_limit")
+                    data["comparator_raw"] = data["comparator"]
+                    data["comparator"] = None
                 if data["comparator"] == "range" and data["unit"]:
                     data["value"] = data["value"].replace(
                         " " + data["unit"] + "～", "～"
@@ -437,6 +461,8 @@ def preview(selected, lite):
                         and not x["condition"]
                     ]
                 for plan in data["inspection"]:
+                    if plan.get("locations"):
+                        data["review"].append("locations_not_frequency")
                     if plan.get("reference"):
                         data["review"].append("external_inspection_frequency_unknown")
                     if re.search("[:：]", plan.get("method") or ""):

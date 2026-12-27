@@ -273,6 +273,8 @@ def candidates(selected, lite, bindings, proposals=()):
                 "factor": b.get("factor"),
                 "modality": b.get("modality"),
                 "assertion": "requirement_only",
+                "location": b.get("location"),
+                "polarity": b.get("polarity"),
                 "raw": raw,
                 "evidence_ids": b["evidence_ids"],
             }
@@ -307,9 +309,9 @@ def candidates(selected, lite, bindings, proposals=()):
                     target=title,
                     **ctx,
                 )
-                for p in b["inspection"]:
-                    test = ("检验", p["method"] or p["reference"]["raw_cells"][-1])
-                    detail = dict(ctx, plan=p, metric=action)
+                for number, p in enumerate(b["inspection"], 1):
+                    test = ("检验", p["method"] or "检查项目")
+                    detail = dict(ctx, plan=p, plan_no=number, metric=action)
                     if p.get("reference"):
                         link(
                             req,
@@ -350,7 +352,26 @@ def candidates(selected, lite, bindings, proposals=()):
                         **ctx,
                     )
                     link(req, "约束工序", ("工序", action), "选用谓词", **ctx)
-                if b.get("subject_role"):
+                if b.get("objects"):
+                    for target in b["objects"]:
+                        if target["role"] != "pending":
+                            link(
+                                req,
+                                "适用" + target["role"],
+                                (target["role"], target["noun"]),
+                                "并列受约束对象",
+                                **ctx,
+                            )
+                elif b.get("subject_role") == "pending":
+                    if b.get("process"):
+                        link(
+                            req,
+                            "约束工序",
+                            ("工序", b["process"]),
+                            "动作指向工序，位置另存",
+                            **ctx,
+                        )
+                elif b.get("subject_role"):
                     if b["subject_role"] == "工序":
                         link(req, "约束工序", ("工序", subject), "分项操作", **ctx)
                     else:

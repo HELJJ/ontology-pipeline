@@ -143,3 +143,34 @@ def test_open_column_retains_reason():
     )
     assert {p["candidate"] for p in proposals} == {"控制要素", "控制指标"}
     assert all(p["reason"] and not p["merge_role"] for p in proposals)
+
+
+def test_alternative_gate_wording_and_boundary():
+    check, use = branches("材料和设备必须开展检查，检查合格后才可进场。")
+    assert check["modality"] == "必须" and check["parameter_or_action"] == "检查"
+    assert use["modality"] == "后才可" and use["parameter_or_action"] == "进场"
+    assert (
+        check["objects"]
+        == use["objects"]
+        == [{"noun": "材料", "role": "材料"}, {"noun": "设备", "role": "设备"}]
+    )
+    assert not list(branches("设备应进行验收。合格后方可使用。"))
+    (location,) = branches("作业区边界线宜设置反光标识。")
+    assert (
+        location["location"] == "作业区边界线" and location["subject_role"] == "pending"
+    )
+
+
+def test_modal_and_pointer_variants():
+    import re
+
+    from src.ontology.scope.o1_lite_contract import MODAL, SIGNALS
+    from src.ontology.scope.rules_drafter import table_navigation
+
+    assert re.findall(MODAL, "供应相应设备，台车应符合对应要求，适应现场。") == ["应"]
+    assert re.findall(SIGNALS["condition"], "应当及时处理，当出现偏移时应调整。") == [
+        "当出现偏移时"
+    ]
+    assert table_navigation("检查方法详见表 15。")
+    assert not table_navigation("应进行检测，检查方法见表 15。")
+    assert not table_navigation("浇筑前检查项目见表 15。")
