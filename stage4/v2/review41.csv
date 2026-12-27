@@ -1,0 +1,42 @@
+﻿序号,代理预期,旧组,新组,旧状态,旧引排名,旧语义,新状态,新引排名,新逐项语义,原件定位与理由
+1,answer,1,1,answer,1,足,answer,1/1,足,41p7 表2 数量与宜的语气一致
+2,answer,1,1,answer,1,足,answer,1/1,足,41p12-13 表8 压力位置和未满足条件齐全
+3,answer,1,1,answer,1,足,answer,1/1,足,41p7 表1 基准与倍数齐全
+4,answer,1,1,answer,1,足,answer,1/1,足,41p10 表5 两步操作齐全
+5,answer,1,1,answer,1,足,answer,1/1,足,3p22 安装项直接支持设备名称，选型与安装语气有别
+6,answer,1,1,answer,1,足,answer,1/1,足,3p22 一次浇筑功能明确，布料为另一功能
+7,answer,1,1,answer,1,足,answer,1/1,足,3p22 平台宽度未混作窗口尺寸
+8,clarify,0,0,answer,2,单景,clarify,,澄清,3p21 不同作业对象，旧摘仅一场景
+9,missing,0,0,answer,3,偏题,answer,1,原则,41p6 第4.3条给原则，旧摘为后续养护
+10,answer,0,0,answer,1,部分,answer,1,部分,38p3 仅管片分类，漏第3块工序段33的总体作用
+11,answer,0,0,answer,1,部分,answer,1,部分,101p7 仅设备能力，漏第3块定位和第4块工序段32
+12,missing,0,0,answer,3,偏题,missing,,缺证,工序段30 开工条件不能唯一指认紧前工序
+13,answer,1,1,answer,1,足,answer,1/1,足/足,衬段22 同条含两项设计值
+14,answer,1,1,answer,1,局部,partial,1,局部/保留,衬段26 处置有据，通用效力未证
+15,answer,0,0,answer,1,部分,partial,1,部分/误拒,衬段64 行为有据，第2块段62明示主体
+16,answer,1,1,answer,1,足,answer,1/1,足,41p12-13 表8 时间窗两端齐全
+17,answer,1,1,answer,1,足,answer,1/1/1/1,足/足,41p10 表5 双项共用同一依据
+18,answer,1,1,answer,1,足,answer,1,足,41p7 第5.2.8条 类型及性能有据
+19,answer,1,1,answer,1,足,answer,1/1,足,3p21 栈桥范围成立，第2块台车侧重点有别
+20,answer,1,1,answer,1,足,answer,1/1,足,3p22 安装项设备与目的匹配
+21,answer,1,1,answer,1,足,answer,1/1,足,3p23 软管对象与严格上界匹配
+22,answer,1,1,answer,1,足,answer,1/1/1/1,足/足,3p24 两类尺寸共同指向同一对象
+23,answer,0,0,answer,2,部分,answer,2,部分,38p3 同10，第3块另有总体作用
+24,answer,1,1,answer,1,足,answer,1,足,工序段31 设施方向齐全，列举顺序不证明强制时序
+25,missing,1,0,answer,1,单例,missing,,缺证,衬段88 单例长度无总体意义
+26,answer,1,1,answer,1,足,answer,1/1,足/足,衬段10 封堵墙事实，主次构件均在引文
+27,answer,1,1,answer,1,足,answer,1/1,足/足,衬段22 同13，限该设计
+28,answer,1,1,answer,1,局部,partial,1,局部/保留,衬段26 持续监测及异常处置有据，通用效力未证
+29,answer,1,1,answer,1,足,answer,1,足,排段36 多因并列，第2块段39更直接，不能断言单因必然
+30,answer,1,1,answer,1,偏题,partial,1,偏题/保留,排段17 仅检测义务，漏段19及第2块段23方法
+31,answer,0,1,answer,4,偏题,answer,1,足,14p4 第3.1条 空间及危害，旧摘维护条件
+32,answer,0,1,answer,2,偏题,answer,1,足,14p4 第3.2条 活动范围，旧摘照明
+33,answer,1,1,answer,1,偏题,answer,1,足,14p4 第3.3条 包含部分暴露，旧摘定义别项
+34,answer,0,1,answer,3,偏题,answer,1,足,14p4 第3.4条 人员职责，旧摘人数
+35,answer,1,1,answer,1,偏题,answer,1,足,14p4-5 第3.5条 跨页释义，旧仅术语
+36,answer,1,1,answer,1,偏题,answer,1,足,14p5 第3.6条 两种情形，旧仅术语
+37,answer,1,1,answer,2,偏题,answer,2,足,14p5 第3.7条 分子分母及内层限制，旧仅术语
+38,answer,0,1,answer,3,偏题,answer,1,足,14p5 第3.8条 人员周期范围和检测，旧摘适用范围
+39,answer,0,1,missing,,缺证,answer,1,足,14p5 第3.9条 主体外观和功能，旧拒
+40,answer,1,1,answer,1,偏题,answer,1/1,足,14p10 第5.14条 工况绳型数值，旧仅引导
+41,answer,1,1,answer,1,联合,answer,1/1,联合/联合,107p1 主体见同块上文，仅联合否定，分项否定未证
