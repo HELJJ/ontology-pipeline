@@ -6,6 +6,8 @@ from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from src.ontology.scope.archive import PILOT
 from src.ontology.scope.review_bridge import run
@@ -18,7 +20,7 @@ from src.step1_ingest.processing.quality_gate import (
 )
 
 
-def verify(root, previous, cache):
+def verify(root, previous, cache, word_dir):
     idx = json.loads((root / "index.json").read_bytes())
     with TemporaryDirectory() as tmp:
         replay = Path(tmp) / "replay"
@@ -53,10 +55,40 @@ def verify(root, previous, cache):
         if manifest != files(root):
             raise ValueError("replay mismatch")
     reports = {}
+    word_checks = {}
     for d, opened in zip(PILOT, idx["opened_archives"], strict=True):
         if d["document_id"] != opened["document_sha256"]:
             raise ValueError("unexpected archive")
         if d["parser"] != "MinerU":
+            original = word_dir / d["name"]
+            if sha256(original.read_bytes()).hexdigest() != d["document_id"]:
+                raise ValueError("original Word digest mismatch")
+            with ZipFile(original) as package:
+                xml = ElementTree.fromstring(package.read("word/document.xml"))
+            paragraphs = [
+                "".join(
+                    t.text or "" for t in para.iter() if t.tag.endswith("}t")
+                ).strip()
+                for para in xml.iter()
+                if para.tag.endswith("}p")
+            ]
+            quotes = [
+                e["quote"]
+                for e in map(
+                    json.loads, (root / "ir/evidence.jsonl").read_bytes().splitlines()
+                )
+                if e["document_sha256"] == d["document_id"]
+            ]
+            if len(quotes) != d["count"] or any(
+                not any(q in para for para in paragraphs) for q in quotes
+            ):
+                raise ValueError("Word source mismatch")
+            word_checks[d["doc"]] = {
+                "hash": d["document_id"],
+                "quotes_matched": len(quotes),
+                "paragraphs": len(paragraphs),
+                "identical_sequence": paragraphs == quotes,
+            }
             continue
         folder = Path(opened["path"]).parent
         if (
@@ -98,12 +130,17 @@ def verify(root, previous, cache):
             },
             "tables": tables,
         }
-    return {"replay": manifest, "matched_batches": 2, "pdf_recheck": reports}
+    return {
+        "replay": manifest,
+        "matched_batches": 2,
+        "pdf_recheck": reports,
+        "word_recheck": word_checks,
+    }
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for arg in ("root", "previous", "cache"):
+    for arg in ("root", "previous", "cache", "word_dir"):
         parser.add_argument(arg, type=Path)
     args = parser.parse_args()
     print(json.dumps(verify(**vars(args)), ensure_ascii=False, indent=2))
