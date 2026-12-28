@@ -89,7 +89,7 @@ def run():
                                 with closing(sqlite3.connect(path, timeout=0)) as probe:
                                     probe.execute("SELECT count(*) FROM events").fetchone()
                             except sqlite3.OperationalError as exc:
-                                assert exc.sqlite_errorcode == sqlite3.SQLITE_BUSY, exc
+                                assert str(exc) == "database is locked", exc
                                 break
                             assert time.monotonic() < deadline and not write.done()
                             time.sleep(0.005)

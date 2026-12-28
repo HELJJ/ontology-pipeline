@@ -2,14 +2,14 @@
 
 import json
 import os
-import shutil
+import sys
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Event
+
+from scripts.check_phase2_write import clone
 
 from src.ontology.release import Request, read_release
 from src.storage.fs_utils import DATA, LOCK
@@ -29,12 +29,11 @@ def main():
     request = Request.model_validate_json(
         json.dumps(json.loads(raw)["state"]["request"])
     )
-    with (
-        TemporaryDirectory(dir=DATA) as temp,
-        ThreadPoolExecutor(max_workers=1) as pool,
-    ):
-        copy = Path(temp) / "ledger.sqlite"
-        shutil.copyfile(root / "demo.sqlite", copy)
+    assert DATA.name.startswith("p2-write-")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        # clone() supplied a private canonical ledger. An unrelated SQLite
+        # file cannot serve as the authority for this mirror.
+        copy = root / "demo.sqlite"
         started = Event()
 
         def reader():
@@ -55,4 +54,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main() if sys.argv[1:] == ["--child"] else clone("scripts.check_phase2_lock")

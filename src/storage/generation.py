@@ -29,15 +29,15 @@ def stamp(root):
     return tuple(map(entry, paths))
 
 
-def generation(root):
+def generation(root, *, ledger=None):
     global _cache
     with LOCK:
         from .freshness import verify
 
-        verify(root)
+        verify(root, ledger=ledger)
         current = stamp(root)
         if _cache is None or current != _cache[0]:
-            data = snapshot(root, isolate=True)
+            data = snapshot(root, isolate=True, ledger=ledger)
             check(current == stamp(root), "concurrent change")
             _cache = current, data
         return _cache[1].copy()

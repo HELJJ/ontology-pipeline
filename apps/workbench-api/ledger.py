@@ -165,6 +165,10 @@ class Ledger:
     def transaction(self):
         with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
+            if getattr(self, "project_storage", False):
+                # A large preparation must not obtain EXCLUSIVE by spilling
+                # dirty pages before the projector can take the publication lock.
+                db.execute("PRAGMA cache_spill=OFF")
             db.execute("BEGIN IMMEDIATE")
             from storage_bridge import commit, cursor
 

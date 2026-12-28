@@ -117,12 +117,12 @@ def isolate_run_damage(root, inventory_now, expected):
     return isolated
 
 
-def snapshot(root, *, isolate=False):
+def snapshot(root, *, isolate=False, ledger=None):
     with LOCK:
         check(
             not (root / "ledger.pending").exists(), "workbench reconciliation pending"
         )
-        verify(root, logs=True)
+        verify(root, logs=True, ledger=ledger)
         path = root / "publication.json"
         check(path.is_file(), "unpublished indexes")
         state = read(path)

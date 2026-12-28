@@ -33,7 +33,7 @@ def projection(db, request, materials, *, preview=False):
 
     store = JsonlBackend()
     with LOCK:
-        generation = snapshot(store.root)
+        generation = snapshot(store.root, ledger=db)
         rows = [
             json.loads(b) for b in generation["ontology_manifest.jsonl"].splitlines()
         ]

@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 
 from .fs_utils import check, digest, encode, lines, read
 
@@ -72,18 +72,33 @@ def check_authority(db):
     check(not expected, "missing review head")
 
 
-def verify(root, *, logs=False):
+@contextmanager
+def _authority(dbpath, ledger):
+    # A pending DELETE-journal commit waits for the first reader and blocks
+    # new readers. Both warm and cold O1 checks must use that first snapshot.
+    if ledger is not None:
+        main = next(row[2] for row in ledger.execute("PRAGMA database_list") if row[1] == "main")
+        check(ledger.in_transaction and main == str(dbpath), "foreign or inactive ledger")
+        yield ledger
+        return
+    with closing(sqlite3.connect(dbpath.as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
+        yield db
+
+
+def verify(root, *, logs=False, ledger=None):
     if root.name != "ontology-data":
+        check(ledger is None, "invalid ledger root")
         return
     dbpath = root.parent / "wb/demo.sqlite"
     marker = root / "projected_ledger.json"
     if not marker.exists() and not (root / "ledger.json").exists():
+        check(ledger is None, "unbound workbench ledger")
         return  # standalone CLI corpus
     check(
         dbpath.is_file() and dbpath.resolve() == dbpath, "missing authoritative ledger"
     )
-    with closing(sqlite3.connect(dbpath.as_uri() + "?mode=ro", uri=True)) as db:
-        db.execute("BEGIN")
+    with _authority(dbpath, ledger) as db:
         actual = binding(db)
         expected = read(marker) if marker.exists() else baseline(root)
         check(actual == expected, "unprojected ledger change")
