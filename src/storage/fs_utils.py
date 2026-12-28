@@ -7,9 +7,9 @@ from pathlib import Path
 
 from filelock import FileLock
 
-DATA = Path("/code/ontology-pipeline/data")
+DATA = Path("/code/ontology-pipeline/t117")
 ROOT = DATA / "ontology-data"
-LEGACY = DATA / "legacy"
+LEGACY = DATA.parent / "data/legacy"
 BACKUP = DATA / "backups/storage-phase01"
 LOCK = FileLock(str(DATA / ".storage-phase01.lock"))
 

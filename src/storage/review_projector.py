@@ -4,6 +4,7 @@ import json
 import os
 import re
 
+from .heads import replay
 from .fs_utils import check, digest, jsonl, read, sha
 
 
@@ -23,7 +24,7 @@ def anchor(block_id, pages):
 
 def project(db, runs):
     histories = {}
-    states = {}
+    replay(db, runs)
     for raw in db["events"]:
         batch = raw["batch"]
         s, r = batch.split(":")
@@ -32,35 +33,12 @@ def project(db, runs):
         cmd = event["command"]
         act = event["action"]
         v = event["version"]
-        state = states.setdefault(
-            batch, dict(version=0, gate_version=0, overlay={}, waiver=None)
-        )
-        check(
-            cmd["result_sha256"] == r
-            and v == state["version"] + int(act != "recompute")
-            and cmd["base_version"] == state["version"],
-            batch,
-            v,
-        )
-        state["version"] = v
         structured = m / "raw/structured_content.json"
         bindings = []
         if act == "patch":
             pages = read(structured)["pages"]
             for e in cmd["edits"]:
                 bindings.append(anchor(e["block_id"], pages))
-                state["overlay"].setdefault(e["block_id"], {})[e["field"]] = e["value"]
-            state.update(review="in_review", waiver=None)
-        else:
-            state["gate_version"] = v
-            if act == "review":
-                state["review"] = cmd["review"]
-            elif act == "waiver":
-                state["waiver"] = {
-                    k: cmd[k] for k in ("actor", "reason", "purposes", "items")
-                }
-            else:
-                check(act == "recompute", act)
         histories.setdefault(meta["doc_id"], []).append(
             dict(
                 **raw,
@@ -72,23 +50,6 @@ def project(db, runs):
                 bindings=bindings,
                 structured_sha256=sha(structured),
             )
-        )
-    check(set(states) == {x["batch"] for x in db["heads"]}, "heads")
-    for row in db["heads"]:
-        h = json.loads(row["state"])
-        st = states[row["batch"]]
-        summary = h["summary"]
-        check(
-            st["overlay"] == h["overlay"]
-            and all(st[k] == summary[k] for k in ("review", "version", "gate_version")),
-            row["batch"],
-        )
-        w = st["waiver"]
-        actual = summary.get("waiver")
-        check(
-            bool(w) == bool(actual)
-            and all(actual[k] == v for k, v in (w or {}).items()),
-            "waiver",
         )
     return histories
 
