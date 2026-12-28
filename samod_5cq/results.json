@@ -1,0 +1,175 @@
+[
+  {
+    "cq_id": "cq-9ca41c51bd5a258b",
+    "constraint_id": "s:ev-ec5c7f4e4a80193b.17.rule",
+    "answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
+    "bindings": {
+      "mode": "宜",
+      "sk-rel-2d4567aa017a301b": {
+        "@type": "sk-cls-967aead5161ccb7b",
+        "name": "软管口与浇筑面垂直距离",
+        "@id": "s:ev-ec5c7f4e4a80193b.17.rule.sk-rel-2d4567aa017a301b.0"
+      },
+      "operator": "<=",
+      "upper": 2.2,
+      "unit": "m",
+      "sk-rel-851b53d0b82654d9": {
+        "@type": "sk-cls-c436ab931a0bd0db",
+        "name": "防水板",
+        "@id": "s:ev-ec5c7f4e4a80193b.17.rule.sk-rel-851b53d0b82654d9.0"
+      },
+      "purpose": "防止混凝土拌合物直接冲击防水板",
+      "action": "控制在"
+    },
+    "source_span": [
+      17,
+      41
+    ],
+    "graph_id": "s:ev-ec5c7f4e4a80193b.17",
+    "evidence_id": "ev-ec5c7f4e4a80193b"
+  },
+  {
+    "cq_id": "cq-65e09a25df01ed95",
+    "constraint_id": "s:ev-6b8dd7ee50c9ab73.6.rule",
+    "answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
+    "bindings": {
+      "mode": "宜",
+      "sk-rel-b6673750b434a36a": {
+        "@type": "sk-cls-f1760729fdc00dc8",
+        "name": "拱墙混凝土配合比设计",
+        "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.sk-rel-b6673750b434a36a.0"
+      },
+      "coAdd": [
+        {
+          "@type": "sk-cls-54ec4ddaf6235b37",
+          "name": "掺和料",
+          "example": {
+            "@type": "sk-cls-54ec4ddaf6235b37",
+            "name": "硅粉",
+            "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.0.example.0"
+          },
+          "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.0"
+        },
+        {
+          "@type": "sk-cls-54ec4ddaf6235b37",
+          "name": "外加剂",
+          "example": {
+            "@type": "sk-cls-54ec4ddaf6235b37",
+            "name": "减水剂",
+            "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.1.example.0"
+          },
+          "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.1"
+        }
+      ],
+      "action": "同时加入"
+    },
+    "source_span": [
+      6,
+      35
+    ],
+    "graph_id": "s:ev-6b8dd7ee50c9ab73.6",
+    "evidence_id": "ev-6b8dd7ee50c9ab73"
+  },
+  {
+    "cq_id": "cq-14a8fbe88f2942d9",
+    "constraint_id": "s:ev-e049941b6937ff40.13.rule",
+    "answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
+    "bindings": {
+      "mode": "宜",
+      "sk-rel-820924eb773bac14": {
+        "@type": "sk-cls-b79264b70c2a44c5",
+        "name": "整体衬砌台车",
+        "requires": [
+          {
+            "@type": "capability",
+            "name": "全液压自动行走",
+            "@id": "s:ev-e049941b6937ff40.13.rule.sk-rel-820924eb773bac14.0.requires.0"
+          },
+          {
+            "@type": "capability",
+            "name": "满足分仓布料",
+            "@id": "s:ev-e049941b6937ff40.13.rule.sk-rel-820924eb773bac14.0.requires.1"
+          }
+        ],
+        "@id": "s:ev-e049941b6937ff40.13.rule.sk-rel-820924eb773bac14.0"
+      },
+      "action": "采用"
+    },
+    "source_span": [
+      13,
+      37
+    ],
+    "graph_id": "s:ev-e049941b6937ff40.13",
+    "evidence_id": "ev-e049941b6937ff40"
+  },
+  {
+    "cq_id": "cq-e5c74a8fd695bdcc",
+    "constraint_id": "s:ev-225070e5228f1dfe.6.rule",
+    "answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
+    "bindings": {
+      "mode": "一般",
+      "sk-rel-820924eb773bac14": {
+        "@type": "sk-cls-b79264b70c2a44c5",
+        "name": "拱墙衬砌模板台车",
+        "@id": "s:ev-225070e5228f1dfe.6.rule.sk-rel-820924eb773bac14.0"
+      },
+      "sk-rel-2d4567aa017a301b": {
+        "@type": "sk-cls-967aead5161ccb7b",
+        "name": "长度",
+        "@id": "s:ev-225070e5228f1dfe.6.rule.sk-rel-2d4567aa017a301b.0"
+      },
+      "applies": {
+        "@type": "condition",
+        "name": "一般",
+        "@id": "s:ev-225070e5228f1dfe.6.rule.applies.0"
+      },
+      "operator": "[]",
+      "lower": 9,
+      "upper": 12.0,
+      "unit": "m"
+    },
+    "source_span": [
+      6,
+      29
+    ],
+    "graph_id": "s:ev-225070e5228f1dfe.6",
+    "evidence_id": "ev-225070e5228f1dfe"
+  },
+  {
+    "cq_id": "cq-3def0de2167ae3d2",
+    "constraint_id": "s:ev-3750a4131b6b35d3.13.rule",
+    "answer": "应防止划伤、刺破、烧伤防水板",
+    "bindings": {
+      "mode": "应",
+      "prevent": [
+        {
+          "@type": "damage",
+          "name": "划伤",
+          "@id": "s:ev-3750a4131b6b35d3.13.rule.prevent.0"
+        },
+        {
+          "@type": "damage",
+          "name": "刺破",
+          "@id": "s:ev-3750a4131b6b35d3.13.rule.prevent.1"
+        },
+        {
+          "@type": "damage",
+          "name": "烧伤",
+          "@id": "s:ev-3750a4131b6b35d3.13.rule.prevent.2"
+        }
+      ],
+      "sk-rel-851b53d0b82654d9": {
+        "@type": "sk-cls-c436ab931a0bd0db",
+        "name": "防水板",
+        "@id": "s:ev-3750a4131b6b35d3.13.rule.sk-rel-851b53d0b82654d9.0"
+      },
+      "action": "防止"
+    },
+    "source_span": [
+      13,
+      27
+    ],
+    "graph_id": "s:ev-3750a4131b6b35d3.13",
+    "evidence_id": "ev-3750a4131b6b35d3"
+  }
+]

@@ -1,0 +1,736 @@
+{
+  "@context": {
+    "@vocab": "urn:samod:",
+    "s": "urn:samod:",
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "source": {
+      "@type": "@json"
+    },
+    "upper": {
+      "@id": "s:upper",
+      "@type": "xsd:double"
+    }
+  },
+  "@graph": [
+    {
+      "@id": "s:sk-cls-042efde3dc3b8b17",
+      "@type": "owl:Class",
+      "rdfs:label": "要求"
+    },
+    {
+      "@id": "s:sk-cls-f1760729fdc00dc8",
+      "@type": "owl:Class",
+      "rdfs:label": "工序"
+    },
+    {
+      "@id": "s:sk-cls-967aead5161ccb7b",
+      "@type": "owl:Class",
+      "rdfs:label": "指标"
+    },
+    {
+      "@id": "s:sk-cls-54ec4ddaf6235b37",
+      "@type": "owl:Class",
+      "rdfs:label": "材料"
+    },
+    {
+      "@id": "s:sk-cls-b79264b70c2a44c5",
+      "@type": "owl:Class",
+      "rdfs:label": "设备"
+    },
+    {
+      "@id": "s:sk-cls-c436ab931a0bd0db",
+      "@type": "owl:Class",
+      "rdfs:label": "构件"
+    },
+    {
+      "@id": "s:condition",
+      "@type": "owl:Class",
+      "rdfs:label": "适用工况"
+    },
+    {
+      "@id": "s:damage",
+      "@type": "owl:Class",
+      "rdfs:label": "损害动作"
+    },
+    {
+      "@id": "s:capability",
+      "@type": "owl:Class",
+      "rdfs:label": "能力"
+    },
+    {
+      "@id": "s:sk-rel-b6673750b434a36a",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-042efde3dc3b8b17"
+      },
+      "rdfs:range": {
+        "@id": "s:sk-cls-f1760729fdc00dc8"
+      }
+    },
+    {
+      "@id": "s:sk-rel-2d4567aa017a301b",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-042efde3dc3b8b17"
+      },
+      "rdfs:range": {
+        "@id": "s:sk-cls-967aead5161ccb7b"
+      }
+    },
+    {
+      "@id": "s:sk-rel-820924eb773bac14",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-042efde3dc3b8b17"
+      },
+      "rdfs:range": {
+        "@id": "s:sk-cls-b79264b70c2a44c5"
+      }
+    },
+    {
+      "@id": "s:sk-rel-851b53d0b82654d9",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-042efde3dc3b8b17"
+      },
+      "rdfs:range": {
+        "@id": "s:sk-cls-c436ab931a0bd0db"
+      }
+    },
+    {
+      "@id": "s:applies",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-042efde3dc3b8b17"
+      },
+      "rdfs:range": {
+        "@id": "s:condition"
+      }
+    },
+    {
+      "@id": "s:coAdd",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-042efde3dc3b8b17"
+      },
+      "rdfs:range": {
+        "@id": "s:sk-cls-54ec4ddaf6235b37"
+      }
+    },
+    {
+      "@id": "s:example",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-54ec4ddaf6235b37"
+      },
+      "rdfs:range": {
+        "@id": "s:sk-cls-54ec4ddaf6235b37"
+      }
+    },
+    {
+      "@id": "s:requires",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-b79264b70c2a44c5"
+      },
+      "rdfs:range": {
+        "@id": "s:capability"
+      }
+    },
+    {
+      "@id": "s:prevent",
+      "@type": "owl:ObjectProperty",
+      "rdfs:domain": {
+        "@id": "s:sk-cls-042efde3dc3b8b17"
+      },
+      "rdfs:range": {
+        "@id": "s:damage"
+      }
+    },
+    {
+      "@id": "s:name",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:mode",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:action",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:operator",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:lower",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:integer"
+      }
+    },
+    {
+      "@id": "s:upper",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:double"
+      }
+    },
+    {
+      "@id": "s:unit",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:purpose",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:radiusOperator",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:radius",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:integer"
+      }
+    },
+    {
+      "@id": "s:radiusUnit",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:logic",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:range": {
+        "@id": "xsd:string"
+      }
+    },
+    {
+      "@id": "s:ev-ec5c7f4e4a80193b.17",
+      "@graph": [
+        {
+          "@type": "sk-cls-042efde3dc3b8b17",
+          "sk-rel-b6673750b434a36a": {
+            "@type": "sk-cls-f1760729fdc00dc8",
+            "name": "混凝土浇筑",
+            "@id": "s:ev-ec5c7f4e4a80193b.17.rule.sk-rel-b6673750b434a36a.0"
+          },
+          "sk-rel-2d4567aa017a301b": {
+            "@type": "sk-cls-967aead5161ccb7b",
+            "name": "软管口与浇筑面垂直距离",
+            "@id": "s:ev-ec5c7f4e4a80193b.17.rule.sk-rel-2d4567aa017a301b.0"
+          },
+          "sk-rel-851b53d0b82654d9": {
+            "@type": "sk-cls-c436ab931a0bd0db",
+            "name": "防水板",
+            "@id": "s:ev-ec5c7f4e4a80193b.17.rule.sk-rel-851b53d0b82654d9.0"
+          },
+          "purpose": "防止混凝土拌合物直接冲击防水板",
+          "action": "控制在",
+          "operator": "<=",
+          "upper": 2.2,
+          "unit": "m",
+          "mode": "宜",
+          "@id": "s:ev-ec5c7f4e4a80193b.17.rule"
+        }
+      ],
+      "source": {
+        "cq_id": "cq-9ca41c51bd5a258b",
+        "currency": "unknown",
+        "standard_code": "DB61/T 1770—2023",
+        "clause": "7.2.9",
+        "evidence": {
+          "clause_no": null,
+          "document_sha256": "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d",
+          "fact_status": "normative_source",
+          "id": "ev-ec5c7f4e4a80193b",
+          "locator": {
+            "bbox": [
+              0.09,
+              0.522,
+              0.879,
+              0.556
+            ],
+            "block_idx": 12,
+            "block_path": "/pages/11/blocks/12",
+            "page_idx": 11,
+            "physical_page": 12,
+            "printed": null,
+            "subpath": null
+          },
+          "m7_status": "WARNING",
+          "parser": "mineru",
+          "quote": "7.2.9 输送管端部宜连接软管，软管口与浇筑面垂直距离宜控制在 2.2 m 以内，防止混凝土拌合物直接冲击防水板。",
+          "release_version": 5,
+          "result_sha256": "18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3",
+          "schema_version": "2.0",
+          "section_path": [
+            "7 拱墙衬砌",
+            "7.2 控制要点"
+          ],
+          "source_text": "7.2.9 输送管端部宜连接软管，软管口与浇筑面垂直距离宜控制在 2.2 m 以内，防止混凝土拌合物直接冲击防水板。",
+          "span": [
+            0,
+            58
+          ],
+          "table_context": null,
+          "unit_id": "cc4aa4ac-112",
+          "unit_kind": "paragraph",
+          "waiver_ref": null
+        },
+        "source_span": [
+          17,
+          41
+        ],
+        "fragment": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内"
+      }
+    },
+    {
+      "@id": "s:ev-6b8dd7ee50c9ab73.6",
+      "@graph": [
+        {
+          "@type": "sk-cls-042efde3dc3b8b17",
+          "sk-rel-b6673750b434a36a": {
+            "@type": "sk-cls-f1760729fdc00dc8",
+            "name": "拱墙混凝土配合比设计",
+            "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.sk-rel-b6673750b434a36a.0"
+          },
+          "action": "同时加入",
+          "mode": "宜",
+          "coAdd": [
+            {
+              "@type": "sk-cls-54ec4ddaf6235b37",
+              "name": "掺和料",
+              "example": {
+                "@type": "sk-cls-54ec4ddaf6235b37",
+                "name": "硅粉",
+                "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.0.example.0"
+              },
+              "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.0"
+            },
+            {
+              "@type": "sk-cls-54ec4ddaf6235b37",
+              "name": "外加剂",
+              "example": {
+                "@type": "sk-cls-54ec4ddaf6235b37",
+                "name": "减水剂",
+                "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.1.example.0"
+              },
+              "@id": "s:ev-6b8dd7ee50c9ab73.6.rule.coAdd.1"
+            }
+          ],
+          "@id": "s:ev-6b8dd7ee50c9ab73.6.rule"
+        }
+      ],
+      "source": {
+        "cq_id": "cq-65e09a25df01ed95",
+        "currency": "unknown",
+        "standard_code": "DB61/T 1770—2023",
+        "clause": "7.2.8",
+        "evidence": {
+          "clause_no": null,
+          "document_sha256": "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d",
+          "fact_status": "normative_source",
+          "id": "ev-6b8dd7ee50c9ab73",
+          "locator": {
+            "bbox": [
+              0.091,
+              0.504,
+              0.679,
+              0.519
+            ],
+            "block_idx": 11,
+            "block_path": "/pages/11/blocks/11",
+            "page_idx": 11,
+            "physical_page": 12,
+            "printed": null,
+            "subpath": null
+          },
+          "m7_status": "WARNING",
+          "parser": "mineru",
+          "quote": "7.2.8 拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂。",
+          "release_version": 5,
+          "result_sha256": "18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3",
+          "schema_version": "2.0",
+          "section_path": [
+            "7 拱墙衬砌",
+            "7.2 控制要点"
+          ],
+          "source_text": "7.2.8 拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂。",
+          "span": [
+            0,
+            36
+          ],
+          "table_context": null,
+          "unit_id": "cc4aa4ac-111",
+          "unit_kind": "paragraph",
+          "waiver_ref": null
+        },
+        "source_span": [
+          6,
+          35
+        ],
+        "fragment": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂"
+      }
+    },
+    {
+      "@id": "s:ev-e049941b6937ff40.13",
+      "@graph": [
+        {
+          "@type": "sk-cls-042efde3dc3b8b17",
+          "sk-rel-b6673750b434a36a": {
+            "@type": "sk-cls-f1760729fdc00dc8",
+            "name": "二次衬砌混凝土施工",
+            "@id": "s:ev-e049941b6937ff40.13.rule.sk-rel-b6673750b434a36a.0"
+          },
+          "action": "采用",
+          "mode": "宜",
+          "sk-rel-820924eb773bac14": {
+            "@type": "sk-cls-b79264b70c2a44c5",
+            "name": "整体衬砌台车",
+            "requires": [
+              {
+                "@type": "capability",
+                "name": "全液压自动行走",
+                "@id": "s:ev-e049941b6937ff40.13.rule.sk-rel-820924eb773bac14.0.requires.0"
+              },
+              {
+                "@type": "capability",
+                "name": "满足分仓布料",
+                "@id": "s:ev-e049941b6937ff40.13.rule.sk-rel-820924eb773bac14.0.requires.1"
+              }
+            ],
+            "@id": "s:ev-e049941b6937ff40.13.rule.sk-rel-820924eb773bac14.0"
+          },
+          "@id": "s:ev-e049941b6937ff40.13.rule"
+        }
+      ],
+      "source": {
+        "cq_id": "cq-14a8fbe88f2942d9",
+        "currency": "unknown",
+        "standard_code": "DB61/T 1770—2023",
+        "clause": "4.4",
+        "evidence": {
+          "clause_no": null,
+          "document_sha256": "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d",
+          "fact_status": "normative_source",
+          "id": "ev-e049941b6937ff40",
+          "locator": {
+            "bbox": [
+              0.088,
+              0.133,
+              0.733,
+              0.149
+            ],
+            "block_idx": 2,
+            "block_path": "/pages/5/blocks/2",
+            "page_idx": 5,
+            "physical_page": 6,
+            "printed": null,
+            "subpath": null
+          },
+          "m7_status": "WARNING",
+          "parser": "mineru",
+          "quote": "4.4 二次衬砌混凝土施工宜采用全液压自动行走、满足分仓布料的整体衬砌台车。",
+          "release_version": 5,
+          "result_sha256": "18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3",
+          "schema_version": "2.0",
+          "section_path": [
+            "4 总则"
+          ],
+          "source_text": "4.4 二次衬砌混凝土施工宜采用全液压自动行走、满足分仓布料的整体衬砌台车。",
+          "span": [
+            0,
+            38
+          ],
+          "table_context": null,
+          "unit_id": "cc4aa4ac-045",
+          "unit_kind": "paragraph",
+          "waiver_ref": null
+        },
+        "source_span": [
+          13,
+          37
+        ],
+        "fragment": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车"
+      }
+    },
+    {
+      "@id": "s:ev-225070e5228f1dfe.6",
+      "@graph": [
+        {
+          "@type": "sk-cls-042efde3dc3b8b17",
+          "sk-rel-820924eb773bac14": {
+            "@type": "sk-cls-b79264b70c2a44c5",
+            "name": "拱墙衬砌模板台车",
+            "@id": "s:ev-225070e5228f1dfe.6.rule.sk-rel-820924eb773bac14.0"
+          },
+          "sk-rel-2d4567aa017a301b": {
+            "@type": "sk-cls-967aead5161ccb7b",
+            "name": "长度",
+            "@id": "s:ev-225070e5228f1dfe.6.rule.sk-rel-2d4567aa017a301b.0"
+          },
+          "applies": {
+            "@type": "condition",
+            "name": "一般",
+            "@id": "s:ev-225070e5228f1dfe.6.rule.applies.0"
+          },
+          "operator": "[]",
+          "lower": 9,
+          "upper": 12.0,
+          "unit": "m",
+          "mode": "一般",
+          "@id": "s:ev-225070e5228f1dfe.6.rule"
+        }
+      ],
+      "source": {
+        "cq_id": "cq-e5c74a8fd695bdcc",
+        "currency": "unknown",
+        "standard_code": "DB61/T 1770—2023",
+        "clause": "7.2.1",
+        "evidence": {
+          "clause_no": null,
+          "document_sha256": "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d",
+          "fact_status": "normative_source",
+          "id": "ev-225070e5228f1dfe",
+          "locator": {
+            "bbox": [
+              0.113,
+              0.87,
+              0.907,
+              0.904
+            ],
+            "block_idx": 7,
+            "block_path": "/pages/10/blocks/7",
+            "page_idx": 10,
+            "physical_page": 11,
+            "printed": null,
+            "subpath": null
+          },
+          "m7_status": "WARNING",
+          "parser": "mineru",
+          "quote": "7.2.1 拱墙衬砌模板台车的长度一般为 9 m～12 m，黄土隧道及平曲线半径小于 1200 m 的隧道台车长度不应大于 9 m。",
+          "release_version": 5,
+          "result_sha256": "18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3",
+          "schema_version": "2.0",
+          "section_path": [
+            "7 拱墙衬砌",
+            "7.2 控制要点"
+          ],
+          "source_text": "7.2.1 拱墙衬砌模板台车的长度一般为 9 m～12 m，黄土隧道及平曲线半径小于 1200 m 的隧道台车长度不应大于 9 m。",
+          "span": [
+            0,
+            66
+          ],
+          "table_context": null,
+          "unit_id": "cc4aa4ac-101",
+          "unit_kind": "paragraph",
+          "waiver_ref": null
+        },
+        "source_span": [
+          6,
+          29
+        ],
+        "fragment": "拱墙衬砌模板台车的长度一般为 9 m～12 m"
+      }
+    },
+    {
+      "@id": "s:ev-225070e5228f1dfe.30",
+      "@graph": [
+        {
+          "@type": "sk-cls-042efde3dc3b8b17",
+          "sk-rel-820924eb773bac14": {
+            "@type": "sk-cls-b79264b70c2a44c5",
+            "name": "拱墙衬砌模板台车",
+            "@id": "s:ev-225070e5228f1dfe.30.rule.sk-rel-820924eb773bac14.0"
+          },
+          "sk-rel-2d4567aa017a301b": {
+            "@type": "sk-cls-967aead5161ccb7b",
+            "name": "长度",
+            "@id": "s:ev-225070e5228f1dfe.30.rule.sk-rel-2d4567aa017a301b.0"
+          },
+          "applies": {
+            "@type": "condition",
+            "name": "黄土隧道及平曲线半径小于 1200 m 的隧道",
+            "radiusOperator": "<",
+            "radius": 1200,
+            "radiusUnit": "m",
+            "logic": "pending",
+            "@id": "s:ev-225070e5228f1dfe.30.rule.applies.0"
+          },
+          "operator": "<=",
+          "upper": 9.0,
+          "unit": "m",
+          "mode": "不应大于",
+          "@id": "s:ev-225070e5228f1dfe.30.rule"
+        }
+      ],
+      "source": {
+        "cq_id": "cq-e5c74a8fd695bdcc",
+        "currency": "unknown",
+        "standard_code": "DB61/T 1770—2023",
+        "clause": "7.2.1",
+        "evidence": {
+          "clause_no": null,
+          "document_sha256": "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d",
+          "fact_status": "normative_source",
+          "id": "ev-225070e5228f1dfe",
+          "locator": {
+            "bbox": [
+              0.113,
+              0.87,
+              0.907,
+              0.904
+            ],
+            "block_idx": 7,
+            "block_path": "/pages/10/blocks/7",
+            "page_idx": 10,
+            "physical_page": 11,
+            "printed": null,
+            "subpath": null
+          },
+          "m7_status": "WARNING",
+          "parser": "mineru",
+          "quote": "7.2.1 拱墙衬砌模板台车的长度一般为 9 m～12 m，黄土隧道及平曲线半径小于 1200 m 的隧道台车长度不应大于 9 m。",
+          "release_version": 5,
+          "result_sha256": "18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3",
+          "schema_version": "2.0",
+          "section_path": [
+            "7 拱墙衬砌",
+            "7.2 控制要点"
+          ],
+          "source_text": "7.2.1 拱墙衬砌模板台车的长度一般为 9 m～12 m，黄土隧道及平曲线半径小于 1200 m 的隧道台车长度不应大于 9 m。",
+          "span": [
+            0,
+            66
+          ],
+          "table_context": null,
+          "unit_id": "cc4aa4ac-101",
+          "unit_kind": "paragraph",
+          "waiver_ref": null
+        },
+        "source_span": [
+          30,
+          65
+        ],
+        "fragment": "黄土隧道及平曲线半径小于 1200 m 的隧道台车长度不应大于 9 m"
+      }
+    },
+    {
+      "@id": "s:ev-3750a4131b6b35d3.13",
+      "@graph": [
+        {
+          "@type": "sk-cls-042efde3dc3b8b17",
+          "sk-rel-b6673750b434a36a": {
+            "@type": "sk-cls-f1760729fdc00dc8",
+            "name": "钢筋安装",
+            "@id": "s:ev-3750a4131b6b35d3.13.rule.sk-rel-b6673750b434a36a.0"
+          },
+          "action": "防止",
+          "sk-rel-851b53d0b82654d9": {
+            "@type": "sk-cls-c436ab931a0bd0db",
+            "name": "防水板",
+            "@id": "s:ev-3750a4131b6b35d3.13.rule.sk-rel-851b53d0b82654d9.0"
+          },
+          "mode": "应",
+          "prevent": [
+            {
+              "@type": "damage",
+              "name": "划伤",
+              "@id": "s:ev-3750a4131b6b35d3.13.rule.prevent.0"
+            },
+            {
+              "@type": "damage",
+              "name": "刺破",
+              "@id": "s:ev-3750a4131b6b35d3.13.rule.prevent.1"
+            },
+            {
+              "@type": "damage",
+              "name": "烧伤",
+              "@id": "s:ev-3750a4131b6b35d3.13.rule.prevent.2"
+            }
+          ],
+          "@id": "s:ev-3750a4131b6b35d3.13.rule"
+        }
+      ],
+      "source": {
+        "cq_id": "cq-3def0de2167ae3d2",
+        "currency": "unknown",
+        "standard_code": "DB61/T 1770—2023",
+        "clause": "5.2.5",
+        "evidence": {
+          "clause_no": null,
+          "document_sha256": "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d",
+          "fact_status": "normative_source",
+          "id": "ev-3750a4131b6b35d3",
+          "locator": {
+            "bbox": [
+              0.114,
+              0.152,
+              0.563,
+              0.167
+            ],
+            "block_idx": 2,
+            "block_path": "/pages/6/blocks/2",
+            "page_idx": 6,
+            "physical_page": 7,
+            "printed": null,
+            "subpath": null
+          },
+          "m7_status": "WARNING",
+          "parser": "mineru",
+          "quote": "5.2.5 钢筋安装过程中应防止划伤、刺破、烧伤防水板。",
+          "release_version": 5,
+          "result_sha256": "18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3",
+          "schema_version": "2.0",
+          "section_path": [
+            "5 钢筋加工及安装",
+            "5.2 控制要点"
+          ],
+          "source_text": "5.2.5 钢筋安装过程中应防止划伤、刺破、烧伤防水板。",
+          "span": [
+            0,
+            28
+          ],
+          "table_context": null,
+          "unit_id": "cc4aa4ac-057",
+          "unit_kind": "paragraph",
+          "waiver_ref": null
+        },
+        "source_span": [
+          13,
+          27
+        ],
+        "fragment": "应防止划伤、刺破、烧伤防水板"
+      }
+    }
+  ]
+}

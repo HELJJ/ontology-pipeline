@@ -1,0 +1,184 @@
+[
+  {
+    "cq_id": "cq-9ca41c51bd5a258b",
+    "question": "软管口与浇筑面垂直距离宜控制在多少以内？",
+    "n": 112,
+    "constraint": {
+      "var": "?constraint",
+      "elem_id": "sk-cls-042efde3dc3b8b17"
+    },
+    "where": [
+      {
+        "elem_id": "sk-rel-b6673750b434a36a",
+        "name": "混凝土浇筑"
+      },
+      {
+        "elem_id": "sk-rel-2d4567aa017a301b",
+        "name": "软管口与浇筑面垂直距离"
+      }
+    ],
+    "select": [
+      {
+        "elem_id": "mode"
+      },
+      {
+        "elem_id": "sk-rel-2d4567aa017a301b"
+      },
+      {
+        "elem_id": "operator"
+      },
+      {
+        "elem_id": "upper"
+      },
+      {
+        "elem_id": "unit"
+      },
+      {
+        "elem_id": "sk-rel-851b53d0b82654d9"
+      },
+      {
+        "elem_id": "purpose"
+      },
+      {
+        "elem_id": "action"
+      }
+    ]
+  },
+  {
+    "cq_id": "cq-65e09a25df01ed95",
+    "question": "拱墙混凝土配合比设计宜同时加入什么？",
+    "n": 111,
+    "constraint": {
+      "var": "?constraint",
+      "elem_id": "sk-cls-042efde3dc3b8b17"
+    },
+    "where": [
+      {
+        "elem_id": "sk-rel-b6673750b434a36a",
+        "name": "拱墙混凝土配合比设计"
+      }
+    ],
+    "select": [
+      {
+        "elem_id": "mode"
+      },
+      {
+        "elem_id": "sk-rel-b6673750b434a36a"
+      },
+      {
+        "elem_id": "coAdd"
+      },
+      {
+        "elem_id": "action"
+      }
+    ]
+  },
+  {
+    "cq_id": "cq-14a8fbe88f2942d9",
+    "question": "二次衬砌混凝土施工宜采用什么？",
+    "n": 45,
+    "constraint": {
+      "var": "?constraint",
+      "elem_id": "sk-cls-042efde3dc3b8b17"
+    },
+    "where": [
+      {
+        "elem_id": "sk-rel-b6673750b434a36a",
+        "name": "二次衬砌混凝土施工"
+      }
+    ],
+    "select": [
+      {
+        "elem_id": "mode"
+      },
+      {
+        "elem_id": "sk-rel-820924eb773bac14"
+      },
+      {
+        "elem_id": "action"
+      }
+    ]
+  },
+  {
+    "cq_id": "cq-e5c74a8fd695bdcc",
+    "question": "拱墙衬砌模板台车的长度一般为多少？",
+    "n": 101,
+    "constraint": {
+      "var": "?constraint",
+      "elem_id": "sk-cls-042efde3dc3b8b17"
+    },
+    "where": [
+      {
+        "elem_id": "sk-rel-820924eb773bac14",
+        "name": "拱墙衬砌模板台车"
+      },
+      {
+        "elem_id": "sk-rel-2d4567aa017a301b",
+        "name": "长度"
+      },
+      {
+        "elem_id": "applies",
+        "name": "一般"
+      }
+    ],
+    "select": [
+      {
+        "elem_id": "mode"
+      },
+      {
+        "elem_id": "sk-rel-820924eb773bac14"
+      },
+      {
+        "elem_id": "sk-rel-2d4567aa017a301b"
+      },
+      {
+        "elem_id": "applies"
+      },
+      {
+        "elem_id": "operator"
+      },
+      {
+        "elem_id": "lower"
+      },
+      {
+        "elem_id": "upper"
+      },
+      {
+        "elem_id": "unit"
+      }
+    ]
+  },
+  {
+    "cq_id": "cq-3def0de2167ae3d2",
+    "question": "钢筋安装过程中应防止什么？",
+    "n": 57,
+    "constraint": {
+      "var": "?constraint",
+      "elem_id": "sk-cls-042efde3dc3b8b17"
+    },
+    "where": [
+      {
+        "elem_id": "sk-rel-b6673750b434a36a",
+        "name": "钢筋安装"
+      },
+      {
+        "elem_id": "sk-rel-851b53d0b82654d9",
+        "name": "防水板"
+      }
+    ],
+    "select": [
+      {
+        "elem_id": "mode"
+      },
+      {
+        "elem_id": "prevent"
+      },
+      {
+        "elem_id": "sk-rel-851b53d0b82654d9"
+      },
+      {
+        "elem_id": "action"
+      }
+    ]
+  }
+]
