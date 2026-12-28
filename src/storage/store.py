@@ -23,7 +23,7 @@ class JsonlBackend:
         self.root = root.resolve()
         self.backup = backup.resolve()
         for p in (self.root, self.backup):
-            check(not p.is_relative_to(LEGACY) and p != LEGACY.parent, p)
+            check(not p.is_relative_to(LEGACY.parent), p)
 
     def doc(self, key):
         p = self.root / "docs" / key

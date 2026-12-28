@@ -1,6 +1,7 @@
 """Offline readers only accept a complete, source-bound generation."""
 import json
 import tempfile
+import os
 from pathlib import Path
 
 from .fs_utils import LOCK, atomic, check, digest, encode, inventory, read
@@ -36,7 +37,14 @@ def publish(root, build):
             check(before==source_digest(root),"source changed during rebuild")
             # The public directory only appears after all checks have succeeded.
             atomic(root/"publication.json",encode(dict(status="ready",source=before,files=hashes)))
-            stage.rename(root/"indexes")
+            try:
+                stage.rename(root/"indexes")
+                fd=os.open(root,os.O_RDONLY)
+                try:os.fsync(fd)
+                finally:os.close(fd)
+            except OSError:
+                invalidate(root)
+                raise
 
 
 def snapshot(root):

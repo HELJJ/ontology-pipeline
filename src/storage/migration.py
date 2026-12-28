@@ -22,6 +22,7 @@ from .fs_utils import (
 )
 from .indexer import indexes, rebuild
 from .jsonl_backend import build, publish_run, references, sources
+from .publication import snapshot
 from .review_projector import append_history, project
 
 
@@ -182,7 +183,9 @@ def execute(mode):
         emit(path, encode(dict(run_id=rid)))
     if mode == "apply" and not (ROOT / "indexes").exists():
         rebuild(ROOT)
-    audit.update(regression(ROOT, indexes(ROOT)))
+    expected = indexes(ROOT)
+    check(snapshot(ROOT) == expected, 'unpublished or stale indexes')
+    audit.update(regression(ROOT, expected))
     check(sync()[:2] == (hashes, times), "legacy changed")
     audit.update(
         sync_sha256=sha(LEGACY / "sync_manifest.json"),
