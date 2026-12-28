@@ -14,7 +14,8 @@ from .fs_utils import (
     sha,
 )
 from .indexer import indexes, rebuild
-from .review_projector import append_history, stale
+from .publication import consume, invalidate
+from .review_projector import append_history, stale, validate_append
 
 
 class JsonlBackend:
@@ -83,6 +84,7 @@ class JsonlBackend:
             check(set(pointer) == {"run_id"}, pointer)
             indexes(self.root, only=doc_id, pointer=pointer)
             if pointer != dict(run_id=expected_prev_run_id):
+                invalidate(self.root)
                 atomic(p, encode(pointer))
             return pointer
 
@@ -104,24 +106,17 @@ class JsonlBackend:
             events = list(self.iter_reviews(doc_id))
             rid = self.get_current(doc_id)["run_id"]
             meta = self.get_run(doc_id, rid)
-            version = max(
-                (x["version"] for x in events if x["run_id"] == rid), default=0
-            )
-            check(
-                version == expected_version and event["version"] == version + 1,
-                "review version conflict",
-            )
             p = self.doc(doc_id)
-            check(
-                not stale(
-                    [event], meta, p / "runs" / rid / "parsed/structured_content.json"
-                ),
-                "stale evidence",
-            )
-            check(
-                event["action"] != "patch" or event["bindings"],
-                "missing patch evidence",
-            )
+            structured = p / "runs" / rid / "parsed/structured_content.json"
+            check(sha(structured)==meta["files"]["parsed/structured_content.json"],"structured drift")
+            previous = [row for other in (self.root/"docs").iterdir() for row in self.iter_reviews(other.name)]
+            try:
+                validate_append(event,meta,events,previous,expected_version,structured)
+            except (KeyError, TypeError, IndexError, AttributeError) as error:
+                raise ValueError("malformed event") from error
+            backup = self.backup / doc_id / "reviews.jsonl"
+            check(not backup.is_symlink() and (not backup.exists() or backup.read_bytes()==(p/"reviews.jsonl").read_bytes()),"backup drift")
+            invalidate(self.root)
             history = events + [event]
             append_history(self.backup / doc_id / "reviews.jsonl", history)
             append_history(p / "reviews.jsonl", history)
@@ -136,13 +131,13 @@ class JsonlBackend:
             rebuild(self.root)
 
     def iter_document_registry(self):
-        yield from lines(self.root / "indexes/document_registry.jsonl")
+        yield from consume(self.root, "document_registry.jsonl")
 
     def iter_quarantine_queue(self):
-        yield from lines(self.root / "indexes/quarantine_queue.jsonl")
+        yield from consume(self.root, "quarantine_queue.jsonl")
 
     def iter_chunk_manifest(self):
-        yield from lines(self.root / "indexes/chunk_manifest.jsonl")
+        yield from consume(self.root, "chunk_manifest.jsonl")
 
     def iter_ontology_manifest(self):
-        yield from lines(self.root / "indexes/ontology_manifest.jsonl")
+        yield from consume(self.root, "ontology_manifest.jsonl")
