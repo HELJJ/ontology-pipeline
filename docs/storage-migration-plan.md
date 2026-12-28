@@ -1,8 +1,37 @@
+# 存储架构改造与存量迁移方案 v1.1 · 230 离线实施版
+
+2026-12-28。此节替代 v1.0 中关于 Phase 0–1 的物理位置、硬链、命令和验收口径。下方折叠部分仅作历史设计记录，Windows 路径、硬链、删除、切读和服务操作均不适用于本次任务。独立复验见 [交接单](storage-handoff.md)。
+
+## 代码与数据边界
+
+本地仅代码，基于 b721a17 的 storage-phase01-230 经 Git/SSH 推送到 10.13.14.230 的 /code/ontology-pipeline/storage-ff55。plan-storage-migration 与 fix-m7-targeted-cq 在派发时同基线，方案来自附件。共享 /code/ontology-pipeline/repo 在 b607c79，未改动。测试及数据只在 230。禁止更改旧工作树、共享 checkout、8546、正式向量库、RAG 与本体逻辑。
+
+- 以 /code/ontology-pipeline/data 为固定边界。legacy 只读，完整校验 sync_manifest.json 的目录摘要、计数、大小和 SQLite 快照。ontology-data 只接收物理副本，拒绝符号链接、硬链、未认领的非空根和同名异内容。backups/storage-phase01 与文档目录独立，但同机，不提供异地灾备。
+- 原件以 SHA256 和扩展名保留。按既有逐页文本核验及主件映射归并 7 对，禁止仅凭同名归并。封面及已核实的题名、专利号、标准号、洞别里程日期参与初始命名。为满足绝对路径 180 字符限制，230 使用 53 字符上限，长名保留六位摘要。目录一经写入即冻结。新年份单独建档，按同一标准族的已确认版次连接 supersedes 与 superseded_by。首批未出现需连接的换版。后续增加新原件或调整谱系需另立增量批次，现有脚本只接受已冻结范围。
+- 每个原件保留独立批次。run_id 为来源类别首字母加结果摘要前 12 位，碰撞即拒绝。parsed/_archive 保存验签输入，parsed/_intermediate 保存中间件，quality/m7_report.json 保留原质检，quality/gate.json 为对应重放凭据。run.json 记录逐文件摘要及来源。写入异常保留 failed 状态，验证前错误直接中止，候选缺完整准入证据记录 pending。禁止移动或覆盖已有批次，异常需另行排查。
+- current.json 仅含 run_id，其他信息从已验签的 run.json 获取。默认主件，3、41 指向定向修复，三份上传候选不自动启用。工作台 active_results 与试迁指针分别保存。reviews.jsonl 按原事件序列只追加，版本与结构化内容摘要绑定，块编辑另绑定页码、坐标、原文摘要。非块级事件不虚构坐标。失配投影 needs_recheck，豁免不自动扩权。
+- 采用全局 FileLock、同目录临时文件、fsync 和原子替换。指针单独原子发布。备份优先追加，主日志与备份分别校验。批次、备份与四张索引之间无跨文件事务，执行中不得接入在线消费者。断点重跑会对照已有字节，遇不可变差异立即终止。
+- indexes 只从 docs 重建。严格切片由原 load_chunks、SectionChunker 复核，并逐块比固定对照。局部试切沿用 scripts/m7_repair_eval.py 对应 rebuild 与 regression，再核对新增试切。rebuild-new 的口径不同，未混用。RAG 仅严格或明确标记的局部降级。历史审核不为降级提供授权。本体仅接收严格、CQ 放行、证据完整、无审核失配的 PDF ready 单元。未分页 DOCX 即使含占位页码也不得用于本体。存在缺证或数据漂移时停止生成，原索引不得继续消费。
+
+## 模块兼容性和退出条件
+
+| 核查对象 | 本阶段处理 |
+|---|---|
+| M3、M4 与 M5–7 | 旧归一化仍依赖 SHA 目录名。严格回放直接读冻结归档，未让旧接口直接读取 parsed。保存原字节并对照归属和结果摘要。 |
+| R1–R5、P1/P2 | 当前 b721a17 的 TrialChunk 与 0c1c053 的 TrialUnit、OCR 和 policy hints 有差别。原对象完整保留，未知契约禁止自动放行。未对接检索服务。 |
+| 8546、O1–O9 | feat/ontology-integration 已在基线。src/ontology/release.py::read_release 仍使用 SQLite。1789769 的 Revision 需文档、结果和审核版本三元组，已保留映射。未修改消费者或执行切换。 |
+| feat-s2-ir-storage | 8eb25e4 的 src/ontology/support/ir/repository.py 已定义 OntologyIRRepository。未将文档审核与 IR 审核混用，S2 对接待独立验收。 |
+
+四项副本测试、全量离线双读、四表空目录重建和重跑一致性已通过。重跑前后共 28,047 个文件的内容、修改时间和 inode 一致。报告、实际验收数字和回退命令见交接单。Windows 长路径、在线审核派生字段完整重算、增量接入及消费者切换不在本次验收内。保持旧读取链，不授权进入上线阶段。
+
+<details>
+<summary>v1.0 历史设计与原始基线，以下操作不执行</summary>
+
 # 存储架构改造与存量迁移方案（定稿版 v1.0）
 
-> 文档状态：**定稿版 v1.0**（4 项关键决策已由主人拍板锁定，可直接进入 Phase 0 实施）  
-> 基线提交：`b721a17`（分支 `plan-storage-migration`，基于 `fix-m7-targeted-cq`）  
-> 定稿时间：2026-12-28  
+> 文档状态：**定稿版 v1.0**（4 项关键决策已由主人拍板锁定，可直接进入 Phase 0 实施）
+> 基线提交：`b721a17`（分支 `plan-storage-migration`，基于 `fix-m7-targeted-cq`）
+> 定稿时间：2026-12-28
 > 严格边界：本方案阶段未修改任何仓库业务代码、未改动任何存量目录 / `demo.sqlite` / 原件库、未重启或改动 8546 服务。
 
 ---
@@ -559,3 +588,5 @@ Phase 0 (约 5.5 人日)          Phase 1 (约 1.5 人日)              Phase 2 
 1. 新建 `src/storage/`（`naming.py`、`models.py`、`interfaces.py`、`fs_utils.py`、`jsonl_backend.py`、`review_projector.py`、`indexer.py`、`compat_legacy.py`）并补齐单元测试；
 2. 编写 `scripts/migrate_storage.py`、`scripts/rebuild_indexes.py`、`scripts/verify_migration.py`；
 3. 在 `E:\ontology-data\` 执行 Phase 1 全量试迁并跑通第 4.3 节全部硬门禁验收。
+
+</details>
