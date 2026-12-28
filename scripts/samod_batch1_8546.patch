@@ -1,17 +1,211 @@
---- a/apps/workbench-web/src/ontology/model.ts
-+++ b/apps/workbench-web/src/ontology/model.ts
-@@ -44,6 +44,8 @@
-   reports: {
-     validation: "unverified" | "failed" | "passed";
-     queries_executed: number;
-+    queries_attempted?: number;
-+    queries_passed?: number;
-     triples?: number;
-     queries?: {
-       question: string;
+diff --git a/apps/workbench-api/ontology_api.py b/apps/workbench-api/ontology_api.py
+index fe1b314..280155b 100644
+--- a/apps/workbench-api/ontology_api.py
++++ b/apps/workbench-api/ontology_api.py
+@@ -2,6 +2,8 @@
+
+ from typing import Literal
+
++import samod_preview
++
+ from deepseek_build import advance, compatible, needs_consent, start
+ from deepseek_config import configured, credential
+ from fastapi import APIRouter, HTTPException, Query, Request, Response
+@@ -85,6 +87,7 @@ def builds(request: Request):
+     service: Workbench = request.app.state.ontology
+     return {
+         "deepseek_ready": configured(),
++        "experiment": samod_preview.summary(service),
+         "handlers": list(service.handlers),
+         "external": service.policy is not None,
+         "retrieval": service.modules["terms"] is not None,
+@@ -171,6 +174,8 @@ def document_report(result, revision):
+ @router.get("/builds/{key}/report")
+ def report(request: Request, key: Digest, revision: list[str] = Query(default=[])):
+     service = request.app.state.ontology
++    if key == samod_preview.KEY:
++        return checked(samod_preview.snapshot, service, revision)["report"]
+     selected = checked(projection, service, key, revision)
+     result = checked(service.report, key)
+     if selected is not None:
+@@ -208,7 +213,10 @@ def search(
+ def download(request: Request, key: Digest, name: str):
+     if name not in ("ontology.owl", "ontology.ttl", "ontology.jsonld"):
+         raise HTTPException(404, "无此导出文件")
+-    data = checked(request.app.state.ontology.download, key, name)
++    if key == samod_preview.KEY:
++        data = checked(samod_preview.download, request.app.state.ontology, name)
++    else:
++        data = checked(request.app.state.ontology.download, key, name)
+     return Response(
+         data,
+         media_type="application/octet-stream",
+diff --git a/apps/workbench-api/samod_preview.py b/apps/workbench-api/samod_preview.py
+new file mode 100644
+index 0000000..983915d
+--- /dev/null
++++ b/apps/workbench-api/samod_preview.py
+@@ -0,0 +1,59 @@
++"""Read-only SAMOD snapshot. Never register a job or derive acceptance from validation."""
++import json
++from hashlib import sha256
++from pathlib import Path
++
++from src.ontology.release import Request, read_release, require
++
++KEY = "a577af1a913fd8ec86ef78426920fb0f72848c068a23635ea8bb8a84ec8be602"
++DIGEST = "82ef7b7ba864d30bb557e986240ae5fb716e30a5f5d0bb157fe58e8d986e0cb2"
++ROOT = Path(__file__).with_name("samod_batch1")
++
++
++def snapshot(service, revisions=None):
++    raw = (ROOT / "workbench_8546_payload.json").read_bytes().replace(b"\r\n", b"\n")
++    require(sha256(raw).hexdigest() == DIGEST, "archive changed")
++    data = json.loads(raw)
++    request = Request.model_validate_json(json.dumps(dict(
++        schema_version="1.0", config_digest=DIGEST, **data["build"]["request"]
++    )))
++    rev, = request.documents
++    if revisions is not None:
++        token = f"{rev.document_sha256}:{rev.result_sha256}:{rev.version}"
++        require(revisions == [token], "stale or unapproved revision")
++    # Snapshot IDs are offline aliases. Match the actual current released blocks.
++    released = {
++        (m.unit.text, s.physical_page, s.block, tuple(s.evidence.bbox)): m.unit_id
++        for m in read_release(service.jobs.ledger, request)
++        if {"cq", "rag"} <= set(m.purposes)
++        for s in m.unit.sources
++    }
++    report = data["report"]
++    for m in report["materials"]:
++        s, = m["unit"]["sources"]
++        key = (m["unit"]["text"], s["physical_page"], s["block"], tuple(s["evidence"]["bbox"]))
++        require(key in released, "release changed")
++        m["released_unit_id"] = released[key]
++        m["purposes"] = ["cq", "rag"]
++    report["reports"]["blocked"] = "单文档试验版仅供核对，未获业务下载授权。"
++    return data
++
++
++def summary(service):
++    try:
++        return snapshot(service)["build"]
++    except Exception:  # An unavailable experiment must not disable normal builds.
++        return None
++
++
++def download(service, name, *, accepted_digest=None):
++    # No acceptance provider is connected on the live workbench.
++    require(accepted_digest is not None and accepted_digest(KEY) == DIGEST, "unaccepted")
++    report = snapshot(service)["report"]
++    files = next(o["items"] for o in report["outputs"] if o["stage"] == "export")
++    blobs = {}
++    for row in files:
++        blob = (ROOT / row["id"]).read_bytes()
++        require(len(blob) == row["size"] and sha256(blob).hexdigest() == row["sha256"], "archive changed")
++        blobs[row["id"]] = blob
++    return blobs[name]
+diff --git a/apps/workbench-web/src/ontology/GraphStudio.vue b/apps/workbench-web/src/ontology/GraphStudio.vue
+index 421e7c5..6359afa 100644
+--- a/apps/workbench-web/src/ontology/GraphStudio.vue
++++ b/apps/workbench-web/src/ontology/GraphStudio.vue
+@@ -29,6 +29,7 @@ import { paintSky } from "./sky";
+ const props = defineProps<{
+   mode: "tree" | "tbox" | "abox";
+   report: Report;
++  catalog?: boolean;
+   label: (id: string) => string;
+ }>();
+ const emit = defineEmits<{ trace: [title: string, refs: Cite[]] }>();
+@@ -255,6 +256,11 @@ function focus(id: string, r?: Row, key = id) {
+   if (!tree && !instance && !scene.value.nodes.some((n) => n.id === id))
+     local.value = true;
+ }
++function reveal(id: string) {
++  focus(id);
++  locate();
++  canvas.value?.closest(".graph")?.scrollIntoView({ block: "start" });
++}
+ function reset() {
+   focused.value = false;
+   inspect.value = false;
+@@ -279,6 +285,7 @@ function click(c: Point) {
+   }
+   if (ids.includes(c.id) && !c.row) {
+     focus(c.id);
++    if (instance && props.catalog) locate();
+     return;
+   }
+   const links = scene.value.lines.filter((l) => l.b === c);
+@@ -723,8 +730,29 @@ watch(
+     </footer>
+   </section>
+   <p v-else>暂无可绘制的{{ title }}数据。</p>
++  <section v-if="catalog && instance" class="catalog">
++    <h3>全部实例与属性 · {{ ids.length }} 个实例</h3>
++    <div v-for="id in ids" :key="id">
++      <el-button link type="primary" @click="reveal(id)">{{ name(id) }} ↗</el-button>
++      <p v-for="r in facts(id)" :key="r.id">
++        <button @click="emit('trace', name(id), r.evidence)">
++          {{ name(r.predicate) }} · {{ name(r.object) }}
++        </button>
++      </p>
++    </div>
++  </section>
+ </template>
+ <style scoped>
++.catalog {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(min(310px,100%), 1fr));
++  gap: 12px;
++}
++.catalog h3 { grid-column: 1 / -1; }
++.catalog > div { background: #f3f8fa; padding: 14px; border-radius: 10px; }
++.catalog p { margin: 6px 0; }
++.catalog p button { border: 0; background: none; text-align: left; cursor: pointer; color: #264464; overflow-wrap: anywhere; }
++.catalog p button:hover { text-decoration: underline; }
+ .graph {
+   --rim: #96bcff30;
+   --aqua: #74f2ff;
+diff --git a/apps/workbench-web/src/ontology/Results.vue b/apps/workbench-web/src/ontology/Results.vue
+index 2029805..687fbee 100644
 --- a/apps/workbench-web/src/ontology/Results.vue
 +++ b/apps/workbench-web/src/ontology/Results.vue
-@@ -254,7 +254,7 @@
+@@ -79,6 +79,16 @@ async function load() {
+ void load();
+ async function search() {
+   if (loading.value) return;
++  if (props.build.experimental_batch) {
++    const materials = report.value?.materials ?? [];
++    const term = query.value.trim();
++    hits.value = {
++      chunks: materials.length,
++      hits: materials.filter(m => m.unit.text.includes(term))
++        .map(m => ({ text: m.unit.text, score: 1, evidence: [m] })),
++    };
++    return;
++  }
+   loading.value = true;
+   error.value = "";
+   hits.value = undefined;
+@@ -212,7 +222,7 @@ function answers(message: string): string[] {
+   }
+ }
+ async function download(name: string) {
+-  if (props.projected || report.value?.reports.blocked) return;
++  if (props.build.experimental_batch || props.projected || report.value?.reports.blocked) return;
+   try {
+     const res = await fetch(url + "/files/" + encodeURIComponent(name), {
+       signal: lifetime.signal,
+@@ -240,6 +250,7 @@ async function download(name: string) {
+     <p v-if="error" role="alert" class="block">{{ error }}</p>
+     <p v-if="!error && !report">正在核验当前版本及证据…</p>
+     <template v-if="report">
++        <div v-if="build.experimental_batch">35 个实例 · 96 条业务断言 · 185 项关联 · ABox 展示行含类型和名称</div>
+       <section
+         v-if="report.reports.queries"
+         style="padding: 12px 16px; background: #eef7f7; border-radius: 8px"
+@@ -254,7 +265,7 @@ async function download(name: string) {
            >{{ o.items.length }} {{ counts[o.stage] }}　</span
          >
          {{ report.reports.triples }} 三元组 ·
@@ -20,7 +214,21 @@
          {{ report.reports.queries.length }} 查询命中
          <details style="margin-top: 8px">
            <summary style="cursor: pointer">逐题查询、答案与原文证据</summary>
-@@ -298,7 +298,7 @@
+@@ -265,11 +276,12 @@ async function download(name: string) {
+           >
+             <summary style="cursor: pointer">
+               {{ i + 1 }}. {{ q.question }}
++              <span v-if="q.sparql_rows"> · {{ q.answers[0]?.[0] }} · {{ q.sparql_rows.length }} 行</span>
+             </summary>
+             <p>{{ q.answer }}</p>
+             <small>{{ q.selection }}</small>
+             <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{
+-              JSON.stringify([q.query, q.answers], null, 2)
++              JSON.stringify(q.sparql_rows ? [q.query, q.answers, q.sparql_rows] : [q.query, q.answers], null, 2)
+             }}</pre>
+             <el-button
+               @click="
+@@ -298,7 +310,7 @@ async function download(name: string) {
                ? "验证未通过，已阻断导出"
                : "图谱可回答性未验证，已阻断导出"
          }}
@@ -29,3 +237,182 @@
        </p>
        <p v-if="projected && (tab === 'validation' || tab === 'export')">
          验证和导出属于整项联合构建，无法拆分。请切换至完整联合范围查看。
+@@ -312,6 +324,7 @@ async function download(name: string) {
+         "
+         :key="tab"
+         :mode="tab"
++        :catalog="!!build.experimental_batch"
+         :report="report"
+         :label="label"
+         @trace="show"
+@@ -332,6 +345,7 @@ async function download(name: string) {
+           独立术语任务不提供 CQ 检索。请发起能力问题构建。
+         </p>
+         <template v-else>
++          <p v-if="build.experimental_batch">仅在本批 6 个双放行证据单元内按原文子串匹配。</p>
+           <form @submit.prevent="search">
+             <el-input
+               maxlength="100"
+@@ -356,7 +370,7 @@ async function download(name: string) {
+             @click="show('检索命中 ' + (i + 1), hit.evidence)"
+           >
+             <small
+-              >相关度 {{ hit.score.toFixed(3) }}　·　查看
++              >{{ build.experimental_batch ? "原文匹配" : "相关度 " + hit.score.toFixed(3) }}　·　查看
+               {{ hit.evidence.length }} 个单元的原文定位 ›</small
+             >{{ hit.text }}
+           </button>
+@@ -380,7 +394,7 @@ async function download(name: string) {
+             >验证依据</el-button
+           ></template
+         >
+-        <p v-if="tab === 'cq' && report.reports.draft_calls">
++        <p v-if="tab === 'cq' && report.reports.draft_calls?.length">
+           生成草稿时的模型尝试 · {{ report.reports.draft_calls.join(" → ") }}
+         </p>
+         <p v-if="tab === 'export' && report.reports.blocked" class="block">
+@@ -395,7 +409,10 @@ async function download(name: string) {
+             <p>{{ r.definition }}</p>
+           </div>
+           <div v-if="tab === 'cq'">
+-            <b>{{ r.question }}</b>
++            <b><template v-if="build.experimental_batch">{{ report.reports.queries?.find(q => q.query.cq_id === r.id)?.answers[0]?.[0] }} · </template>{{ r.question }}</b>
++            <p v-if="build.experimental_batch" class="answer">
++              {{ report.reports.queries?.find(q => q.query.cq_id === r.id)?.answer }}
++            </p>
+             <p v-for="detail in report.reports.cq?.[r.id]">
+               {{ categories[detail.category] }} ·
+               {{ categories[detail.answer_type] }} · 原文锚点「{{
+diff --git a/apps/workbench-web/src/ontology/Studio.vue b/apps/workbench-web/src/ontology/Studio.vue
+index d27373f..6b2b564 100644
+--- a/apps/workbench-web/src/ontology/Studio.vue
++++ b/apps/workbench-web/src/ontology/Studio.vue
+@@ -52,10 +52,16 @@ const selected = computed(() =>
+ const revisions = computed(() => selected.value.map(revision));
+ const missing = computed(() => selected.value.length !== chosen.value.length);
+ const scopeId = computed(() => revisions.value.map(revisionKey).join(","));
++// A snapshot is selectable for its exact document only. Keep it out of job controls.
++const available = computed(() => {
++  const jobs = data.value?.builds ?? [];
++  const trial = data.value?.experiment;
++  return trial ? [...jobs, trial] : jobs;
++});
+ const matches = computed(() =>
+   missing.value || selected.value.some((d) => blocked(d))
+     ? []
+-    : matchingBuilds(data.value?.builds ?? [], revisions.value),
++    : matchingBuilds(available.value, revisions.value),
+ );
+ const current = computed(
+   () => matches.value.find((b) => b.build_id === key.value) ?? matches.value[0],
+@@ -69,7 +75,7 @@ const tabChoice = ref<ResultTab>();
+ const tab = computed<ResultTab>({
+   get: () =>
+     tabChoice.value ??
+-    (rag ? "search" : (current.value?.completed.at(-1) ?? "search")),
++    (rag ? "search" : current.value?.experimental_batch ? "cq" : (current.value?.completed.at(-1) ?? "search")),
+   set: (t) => (tabChoice.value = t),
+ });
+ const stop = computed(() =>
+@@ -143,7 +149,7 @@ const hasJointVersions = computed(() =>
+ const matchingCount = (d: Doc) =>
+   blocked(d)
+     ? 0
+-    : matchingBuilds(data.value?.builds ?? [], [revision(d)]).length;
++    : matchingBuilds(available.value, [revision(d)]).length;
+ const metrics = computed(() => [
+   {
+     title: "审核通过",
+@@ -166,7 +172,7 @@ const metrics = computed(() => [
+     title: "RAG 与 CQ 双放行",
+     value: selected.value.reduce((n, d) => n + joint(d), 0),
+     unit: "个单元",
+-    hint: "仅在本地进行 BM25 检索",
++    hint: current.value?.experimental_batch ? "试验版仅匹配 6 个证据单元" : "仅在本地进行 BM25 检索",
+     icon: Connection,
+   },
+   {
+@@ -343,6 +349,8 @@ async function run() {
+ const warning = computed(() => {
+   const b = current.value;
+   if (!b) return "";
++  if (b.experimental_batch)
++    return "SAMOD 首批五题 · 单文档试验版 · 只读。离线验证通过，未获业务下载授权。时效未知，M7 WARNING。A101 仅呈现一般条件，A057 为强制防范替代题。";
+   if (
+     !b.compatible &&
+     b.calls.some((c) => c.model === "deepseek-v4-pro") &&
+@@ -535,7 +543,9 @@ void refresh(true);
+               <td>
+                 <button type="button" class="peek" @click="choose([d.id])">
+                   {{
+-                    matchingCount(d)
++                    data?.experiment?.request.documents[0]?.document_sha256 === d.id
++                      ? '查看成果 · SAMOD'
++                      : matchingCount(d)
+                       ? "查看成果 · " + matchingCount(d)
+                       : "查看状态"
+                   }}
+@@ -701,7 +711,7 @@ void refresh(true);
+             :key="b.build_id"
+             :value="b.build_id"
+             :label="
+-              (b.request.documents.length > 1 ? '联合 · ' : '单篇 · ') +
++              b.experimental_batch ? 'SAMOD · 单文档试验版 · 只读' : (b.request.documents.length > 1 ? '联合 · ' : '单篇 · ') +
+               (b.mode ? modes[b.mode][0] + ' · ' + status(b) + ' · ' : '') +
+               names[b.request.target] +
+               ' · ' +
+@@ -710,7 +720,7 @@ void refresh(true);
+               new Date(b.updated_at).toLocaleString()
+             "
+         /></el-select>
+-        <template v-if="current"
++        <template v-if="current && !current.experimental_batch"
+           ><el-tag>{{
+             current.error === "validation unverified"
+               ? "未验证"
+@@ -754,7 +764,7 @@ void refresh(true);
+             {{ c.count }}　</small
+           >
+         </p>
+-        <div class="tools">
++        <div class="tools" v-if="!current.experimental_batch">
+           <small
+             v-for="s in pipeline(current.request.target)"
+             :key="s"
+diff --git a/apps/workbench-web/src/ontology/model.ts b/apps/workbench-web/src/ontology/model.ts
+index bc4a033..8bb1591 100644
+--- a/apps/workbench-web/src/ontology/model.ts
++++ b/apps/workbench-web/src/ontology/model.ts
+@@ -44,6 +44,8 @@ export type Report = {
+   reports: {
+     validation: "unverified" | "failed" | "passed";
+     queries_executed: number;
++    queries_attempted?: number;
++    queries_passed?: number;
+     triples?: number;
+     queries?: {
+       question: string;
+@@ -51,6 +53,7 @@ export type Report = {
+       selection: string;
+       query: { cq_id: string };
+       answers: string[][];
++      sparql_rows?: Record<string, unknown>[];
+     }[];
+     terms?: { items: { id: string; category: string; method: string }[] };
+     cq?: Record<
+@@ -64,6 +67,7 @@ export type Report = {
+ };
+ export type Mode = "full" | "guided" | "module";
+ export type Build = {
++  experimental_batch?: string;
+   mode?: Mode | null;
+   build_id: string;
+   request: API["BuildInput"];
+@@ -83,6 +87,7 @@ export type Overview = {
+   external: boolean;
+   retrieval: boolean;
+   builds: Build[];
++  experiment?: Build | null;
+ };
+ export const names = {
+   terms: "术语提取",
