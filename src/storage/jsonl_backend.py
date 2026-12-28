@@ -29,7 +29,7 @@ def chunks_for(d,kind,m,a,q,ref):
  n=d['编号']
  if kind!='baseline':
   cs=read(a/'trial.json');key='extra'
- elif d['最终' if '最终' in d else '原门禁']=='pass':
+ elif d['原门禁']=='pass':
   doc=load_chunks(a,q,doc_dir=m)
   packer=SectionChunker(overlap_chars=0)
   packed=packer.chunk(doc);packer.audit(doc,packed)
@@ -126,4 +126,5 @@ def publish_run(doc,meta,files):
  except Exception as exc:
   if not (run/'run.json').exists():atomic(run/'run.json',encode(dict(meta,status='failed',error=str(exc))))
   raise
+
 

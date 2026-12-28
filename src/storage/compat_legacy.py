@@ -56,6 +56,9 @@ def plan(hashes):
  manifests={};used=set()
  for n,d in docs.items():
   if n!=d['主件']:continue
+  if d.get('主号') and not d['题名或里程']:
+   cover=read(d['base']/'m3'/d['SHA256']/'raw/structured_content.json')['pages'][0]
+   d['题名或里程']=next((b['content'] for b in cover['blocks'] if isinstance(b.get('content'),str) and b['content'].endswith(('规程','规范','指南'))),'')
   key=name(d)
   if key.casefold() in used:key=key[:57]+'_'+d['SHA256'][:6]
   check(key.casefold() not in used,key)
@@ -68,4 +71,5 @@ def plan(hashes):
   m['originals'].append(dict(source_sha256=s,filename=d['文件名'],number=n,is_primary=n==d['主件'],relation='primary' if n==d['主件'] else 'duplicate_text_diff_hash'))
  check(len(manifests)==131 and len({d['SHA256'] for d in docs.values()})==138,'counts')
  return docs,manifests
+
 
