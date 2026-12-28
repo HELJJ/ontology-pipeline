@@ -24,7 +24,9 @@ def run():
         def command(version):
             return dict(result_sha256=run["result_sha256"],actor="mirror",reason="isolated regression",base_version=version)
         pdf=store.get_original_path(key,source)
-        assert client.post("/api/v1/batches",files={"files":("sample.pdf",pdf.read_bytes())}).json()["items"][0]["disposition"]=="duplicate"
+        for sample,expected in ((pdf,"rejected"),(next((DATA/"wb/trials/m7-expansion/pdf").glob("*.pdf")),"duplicate")):
+            result=client.post("/api/v1/batches",files={"files":("sample.pdf",sample.read_bytes())})
+            assert result.json()["items"][0]["disposition"]==expected,result.text
         patch=dict(**command(6),edits=[dict(field="excluded",block_id="/pages/2/blocks/3",value=True)])
         assert client.post(path+"/patches",json=patch).status_code==200
         assert client.post(path+"/patches",json=patch).status_code==409
