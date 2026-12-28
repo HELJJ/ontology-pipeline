@@ -1,5 +1,5 @@
 """Rebase the copied Windows paths in a disposable Linux mirror."""
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 import sqlite3
 from src.storage.fs_utils import DATA, atomic, encode, read, check, sha
 
@@ -24,9 +24,17 @@ def prepare(wb):
                 db.execute(f"UPDATE {table} SET {col}=? WHERE rowid=?",(local(path),rowid))
         db.execute(sql)
         for key,pdf in db.execute("select document_id,pdf_path from assets"):
-            check(sha(wb.__class__(pdf))==key,key)
+            check(sha(Path(pdf))==key,key)
         check(db.execute("pragma integrity_check").fetchone()==("ok",),"db")
+    exports(wb)
     print("relocated",wb)
+
+
+def exports(wb):
+    root=wb/"storage/ontology"
+    with sqlite3.connect(root/"builds.sqlite") as db:
+        db.execute("update builds set snapshot=replace(snapshot,?,?)",
+                   ("file:///C:/OntologyWorkbench/wb-upload/storage/ontology/exports/",(root/"exports").as_uri()+"/"))
 
 if __name__=="__main__":
     prepare(DATA/"wb")
