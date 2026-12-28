@@ -106,10 +106,18 @@ index 0000000..983915d
 +        blobs[row["id"]] = blob
 +    return blobs[name]
 diff --git a/apps/workbench-web/src/ontology/GraphStudio.vue b/apps/workbench-web/src/ontology/GraphStudio.vue
-index 421e7c5..6359afa 100644
+index 421e7c5..2aba615 100644
 --- a/apps/workbench-web/src/ontology/GraphStudio.vue
 +++ b/apps/workbench-web/src/ontology/GraphStudio.vue
-@@ -29,6 +29,7 @@ import { paintSky } from "./sky";
+@@ -1,6 +1,7 @@
+ <script setup lang="ts">
+ import {
+   computed,
++  nextTick,
+   ref,
+   shallowRef,
+   onMounted,
+@@ -29,6 +30,7 @@ import { paintSky } from "./sky";
  const props = defineProps<{
    mode: "tree" | "tbox" | "abox";
    report: Report;
@@ -117,27 +125,151 @@ index 421e7c5..6359afa 100644
    label: (id: string) => string;
  }>();
  const emit = defineEmits<{ trace: [title: string, refs: Cite[]] }>();
-@@ -255,6 +256,11 @@ function focus(id: string, r?: Row, key = id) {
+@@ -157,6 +159,7 @@ const narrow = ref(false),
+   inspect = ref(false),
+   hover = ref(""),
+   chosenKey = ref("");
++const reading = computed(() => instance && props.catalog && narrow.value);
+ const scene = computed(() =>
+   layout({
+     mode: props.mode,
+@@ -185,6 +188,7 @@ const selected = computed(() =>
+   scene.value.nodes.find((n) => n.key === chosenKey.value),
+ );
+ const activeKey = computed(() => {
++  if (props.catalog && instance && focused.value) return chosenKey.value;
+   if (instance && !focused.value && !inspect.value) return hover.value;
+   return hover.value || selected.value?.key || current.value;
+ });
+@@ -252,9 +256,14 @@ function focus(id: string, r?: Row, key = id) {
+   chosenKey.value = key;
+   focused.value = true;
+   inspect.value = true;
++  if (instance && props.catalog) nextTick(locate);
    if (!tree && !instance && !scene.value.nodes.some((n) => n.id === id))
      local.value = true;
  }
 +function reveal(id: string) {
 +  focus(id);
-+  locate();
 +  canvas.value?.closest(".graph")?.scrollIntoView({ block: "start" });
 +}
  function reset() {
    focused.value = false;
    inspect.value = false;
-@@ -279,6 +285,7 @@ function click(c: Point) {
+@@ -302,6 +311,7 @@ function search(delta: number) {
    }
-   if (ids.includes(c.id) && !c.row) {
-     focus(c.id);
-+    if (instance && props.catalog) locate();
-     return;
-   }
-   const links = scene.value.lines.filter((l) => l.b === c);
-@@ -723,8 +730,29 @@ watch(
+   const i = a.indexOf(current.value);
+   const id = a[i < 0 ? 0 : (i + delta + a.length) % a.length];
++  if (instance && props.catalog) return focus(id);
+   select(id);
+   if (!tree && !instance && !scene.value.nodes.some((n) => n.id === id))
+     local.value = true;
+@@ -318,7 +328,16 @@ function toggle(id: string) {
+ function fit() {
+   const el = canvas.value;
+   if (!el) return;
+-  narrow.value = el.clientWidth < 735;
++  // Opening the inspector changes the canvas size, not the graph breakpoint.
++  narrow.value = instance && props.catalog
++    ? (el.closest(".graph")?.clientWidth ?? el.clientWidth) <= 735
++    : el.clientWidth < 735;
++  if (reading.value) {
++    el.style.setProperty("--half", el.clientHeight / 2 + "px");
++    if (!focused.value) el.scrollTop = 0;
++    return;
++  }
++  if (instance && props.catalog) el.scrollTop = 0;
+   const s = scene.value;
+   baseScale.value = Math.min(
+     el.clientWidth / s.width,
+@@ -328,10 +347,21 @@ function fit() {
+   tx.value = ty.value = 0;
+ }
+ function locate() {
++  if (reading.value) {
++    const el = canvas.value;
++    const card = el?.querySelector<HTMLElement>(".entity.chosen");
++    if (el && card) {
++      const gap = Math.max(0, (el.clientHeight - card.offsetHeight) / 2);
++      el.scrollTop = card.offsetTop - gap;
++    }
++    return;
++  }
+   const c =
+     selected.value || scene.value.nodes.find((n) => n.id === current.value);
+   if (!c) return;
+-  scale.value = Math.max(baseScale.value, 1.05);
++  scale.value = instance && props.catalog
++    ? Math.min(1.15, (canvas.value!.clientWidth - 24) / (c.width || 438))
++    : Math.max(baseScale.value, 1.05);
+   tx.value = -c.x * scale.value;
+   ty.value = -c.y * scale.value;
+ }
+@@ -346,6 +376,8 @@ function zoom(f: number, x = 0, y = 0) {
+   scale.value = z;
+ }
+ function wheel(e: WheelEvent) {
++  if (reading.value) return;
++  e.preventDefault();
+   const b = canvas.value!.getBoundingClientRect();
+   zoom(
+     Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) * 0.0015),
+@@ -355,6 +387,7 @@ function wheel(e: WheelEvent) {
+ }
+ const pointers = new Map<number, { x: number; y: number }>();
+ function pan(e: PointerEvent) {
++  if (reading.value) return;
+   if ((e.target as Element).closest("button") || e.button !== 0) return;
+   canvas.value!.setPointerCapture(e.pointerId);
+   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+@@ -394,7 +427,11 @@ function avoidOverlaps() {
+     placeLabels(plane, scale.value, scene.value.width, scene.value.height);
+ }
+ watch([labels, scene, baseScale], avoidOverlaps, { flush: "post" });
+-const observer = new ResizeObserver(fit);
++const observer = new ResizeObserver(() => {
++  fit();
++  // The first inspector layout must keep the selection centered after resize.
++  if (instance && props.catalog && focused.value) nextTick(locate);
++});
+ onMounted(() => {
+   if (!canvas.value || !sky.value) return;
+   observer.observe(canvas.value);
+@@ -488,10 +525,11 @@ watch(
+       <div
+         ref="canvas"
+         class="canvas"
++        :class="{ reading, zoomed: reading && focused }"
+         @pointerdown="pan"
+         @pointermove="move"
+         @lostpointercapture="pointers.delete($event.pointerId)"
+-        @wheel.prevent="wheel"
++        @wheel="wheel"
+         @dblclick.self="fit"
+       >
+         <div
+@@ -566,6 +604,7 @@ watch(
+               c.kind,
+               c.align || 'below',
+               {
++                chosen: reading && focused && c.key === chosenKey,
+                 lit: near.has(c.key),
+                 active: c.key === activeKey,
+                 core: c.size >= 34,
+@@ -704,9 +743,10 @@ watch(
+         >
+           溯源 ↗
+         </button>
+-        <button v-if="focused" @click="reset">退出聚焦</button>
++        <button v-if="focused" @click="reset">{{ instance && catalog ? "返回全景" : "退出聚焦" }}</button>
+       </div>
+-      <div class="controls glass">
++      <span v-if="reading">{{ focused ? "已放大" : "上下滚动 · 点按放大" }}</span>
++      <div v-else class="controls glass">
+         <button title="缩小" @click="zoom(0.8)">
+           <el-icon><Minus /></el-icon>
+         </button>
+@@ -723,8 +763,36 @@ watch(
      </footer>
    </section>
    <p v-else>暂无可绘制的{{ title }}数据。</p>
@@ -159,6 +291,13 @@ index 421e7c5..6359afa 100644
 +  grid-template-columns: repeat(auto-fit, minmax(min(310px,100%), 1fr));
 +  gap: 12px;
 +}
++.catalog .el-button {
++  max-width: 100%;
++  white-space: normal;
++  overflow-wrap: anywhere;
++  text-align: left;
++  line-height: 1.5;
++}
 +.catalog h3 { grid-column: 1 / -1; }
 +.catalog > div { background: #f3f8fa; padding: 14px; border-radius: 10px; }
 +.catalog p { margin: 6px 0; }
@@ -167,6 +306,50 @@ index 421e7c5..6359afa 100644
  .graph {
    --rim: #96bcff30;
    --aqua: #74f2ff;
+@@ -1567,4 +1635,43 @@ mark {
+     min-height: 0;
+   }
+ }
++/* Compact panoramas have no edges. Use normal flow so every property wraps
++   at readable size and native scrolling works with touch and keyboard. */
++.canvas.reading {
++  overflow: auto;
++  touch-action: pan-y;
++  cursor: auto;
++  overflow-anchor: none;
++  scrollbar-width: thin;
++}
++.reading .plane {
++  position: relative;
++  inset: auto;
++  width: auto;
++  height: auto;
++  display: grid;
++  gap: 10px;
++  padding: 6px;
++  transform: none !important;
++}
++.reading.zoomed .plane { padding-block: var(--half); }
++.reading .card.entity {
++  position: static;
++  transform: none;
++  height: auto !important;
++  width: 90%;
++  justify-self: center;
++  min-width: 0;
++  padding: 10px;
++  gap: 6px;
++}
++.reading .card.entity.chosen {
++  width: 100%;
++  background: #143655;
++  border-color: var(--aqua);
++}
++.reading .chosen .record b { font-size: 20px; }
++.reading .chosen .attribute { font-size: 17px; line-height: 1.5; }
++.reading .record { flex: 1; }
++.reading .ordinal { align-self: flex-start; }
+ </style>
 diff --git a/apps/workbench-web/src/ontology/Results.vue b/apps/workbench-web/src/ontology/Results.vue
 index 2029805..687fbee 100644
 --- a/apps/workbench-web/src/ontology/Results.vue
