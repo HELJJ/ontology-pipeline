@@ -2,9 +2,11 @@
 
 from typing import Literal
 
+import samod_preview
+
 from deepseek_build import advance, compatible, needs_consent, start
 from deepseek_config import configured, credential
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.common.schemas import Digest
@@ -65,6 +67,7 @@ def checked(fn, *args):
             "no release for requested use": "所选文档缺少目标用途放行",
             "terms not released": "术语用途未放行",
             "cq not released": "CQ 用途未放行",
+            "no joint RAG/CQ release": "当前文档没有 RAG 与 CQ 双放行单元",
             "no joint release": "无 RAG 与 CQ 同时放行的单元",
             "configuration changed": "处理器或许可已变更，请重新提交新版本",
             "duplicate plan": "相同构建正在执行或等待确认，请在构建记录中查看。",
@@ -84,6 +87,7 @@ def builds(request: Request):
     service: Workbench = request.app.state.ontology
     return {
         "deepseek_ready": configured(),
+        "experiment": samod_preview.summary(service),
         "handlers": list(service.handlers),
         "external": service.policy is not None,
         "retrieval": service.modules["terms"] is not None,
@@ -109,10 +113,73 @@ def retry_build(request: Request, key: Digest, body: Retry):
     return {"build_id": key}
 
 
+def projection(service, key, revisions):
+    """Allow a whole build or one exact revision within it, never a loose ID."""
+    if not revisions:
+        return None  # Existing build-key clients request the complete build.
+    docs = service.jobs.status(key).request.documents
+    tokens = {
+        f"{r.document_sha256}:{r.result_sha256}:{r.version}": r for r in docs
+    }
+    if len(revisions) == len(tokens) and set(revisions) == tokens.keys():
+        return None
+    if len(revisions) == 1 and revisions[0] in tokens:
+        return tokens[revisions[0]]
+    raise HTTPException(409, "所选文档或版本与构建不匹配，请刷新版本")
+
+
+def document_report(result, revision):
+    # Keep only facts whose entire citation set resolves to the chosen release.
+    # Validation, query answers, diagnostics and exports describe the whole build.
+    materials = [
+        m for m in result["materials"]
+        if m.release.document_sha256 == revision.document_sha256
+        and m.release.result_sha256 == revision.result_sha256
+        and m.release.version == revision.version
+    ]
+    refs = {m.unit_id: m.citation.model_dump(mode="json") for m in materials}
+
+    def local(row):
+        return bool(row["evidence"]) and all(
+            refs.get(c["unit_id"]) == c for c in row["evidence"]
+        )
+
+    outputs = []
+    for output in result["outputs"]:
+        stage = output["stage"]
+        if stage in ("terms", "cq", "tbox", "abox"):
+            rows = [row for row in output["items"] if local(row)]
+            outputs.append({"stage": stage, "items": rows})
+    ids = {row["id"] for o in outputs for row in o["items"]}
+    for output in outputs:
+        if output["stage"] == "cq":
+            output["items"] = [
+                dict(row, term_ids=[t for t in row["term_ids"] if t in ids])
+                for row in output["items"]
+            ]
+        if output["stage"] == "tbox":
+            output["items"] = [
+                row for row in output["items"]
+                if row["predicate"] not in ("o4:coversCQ", "o4:sourceTerm")
+                or row["object"] in ids
+            ]
+    return {
+        "outputs": outputs,
+        "materials": materials,
+        "reports": {"validation": "unverified", "queries_executed": 0},
+        "projected": True,
+    }
+
+
 @router.get("/builds/{key}/report")
-def report(request: Request, key: Digest):
+def report(request: Request, key: Digest, revision: list[str] = Query(default=[])):
     service = request.app.state.ontology
+    if key == samod_preview.KEY:
+        return checked(samod_preview.snapshot, service, revision)["report"]
+    selected = checked(projection, service, key, revision)
     result = checked(service.report, key)
+    if selected is not None:
+        return checked(document_report, result, selected)
     path = service.root / "exports" / key / "queries.json"
     if path.is_file():
         import json
@@ -133,15 +200,23 @@ def report(request: Request, key: Digest):
 
 
 @router.post("/builds/{key}/search")
-def search(request: Request, key: Digest, body: SearchInput):
-    return checked(request.app.state.ontology.search, key, body.query.strip())
+def search(
+    request: Request, key: Digest, body: SearchInput,
+    revision: list[str] = Query(default=[]),
+):
+    service = request.app.state.ontology
+    selected = checked(projection, service, key, revision)
+    return checked(service.search, key, body.query.strip(), selected)
 
 
 @router.get("/builds/{key}/files/{name}")
 def download(request: Request, key: Digest, name: str):
     if name not in ("ontology.owl", "ontology.ttl", "ontology.jsonld"):
         raise HTTPException(404, "无此导出文件")
-    data = checked(request.app.state.ontology.download, key, name)
+    if key == samod_preview.KEY:
+        data = checked(samod_preview.download, request.app.state.ontology, name)
+    else:
+        data = checked(request.app.state.ontology.download, key, name)
     return Response(
         data,
         media_type="application/octet-stream",

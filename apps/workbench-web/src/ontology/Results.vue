@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "vue";
+import GraphStudio from "./GraphStudio.vue";
+import { computed, ref, shallowRef, onBeforeUnmount, watch } from "vue";
 import {
   api,
   base,
   names,
-  concepts,
+  tabs,
+  revisionKey,
+  scopedReport,
+  type Revision,
+  type ResultTab,
   citeKey,
   type Build,
   type Report,
   type Cite,
   type Stage,
-  type Row,
 } from "./model";
-const props = defineProps<{ build: Build; rag: boolean; retrieval: boolean }>();
+const props = defineProps<{
+  build: Build;
+  tab: ResultTab;
+  scope: Revision[];
+  projected: boolean;
+  retrieval: boolean;
+}>();
 const url = base + "/" + props.build.build_id;
 const counts: Record<string, string> = {
   terms: "术语",
@@ -20,21 +30,11 @@ const counts: Record<string, string> = {
   tbox: "TBox",
   abox: "ABox",
 };
-const tabs = {
-  search: "双放行检索",
-  terms: "术语表",
-  cq: "能力问题",
-  tree: "概念树",
-  tbox: "结构图",
-  abox: "实例图",
-  validation: "验证报告",
-  export: "导出下载",
-};
-const tab = ref<keyof typeof tabs>(
-  props.rag || !props.build.completed.length
-    ? "search"
-    : props.build.completed.at(-1)!,
-);
+const tab = computed(() => props.tab);
+const lifetime = new AbortController();
+onBeforeUnmount(() => lifetime.abort());
+const params = new URLSearchParams();
+for (const rev of props.scope) params.append("revision", revisionKey(rev));
 const error = ref(""),
   query = ref(""),
   loading = ref(false),
@@ -47,6 +47,11 @@ const focus = ref<Cite[]>([]),
   caption = ref(""),
   visible = ref(false),
   filter = ref("");
+watch(tab, () => {
+  filter.value = "";
+  visible.value = false;
+  focus.value = [];
+});
 const sources = computed(() => {
   const keys = new Set(focus.value.map(citeKey));
   return report.value?.materials.filter((m) => keys.has(citeKey(m))) ?? [];
@@ -58,18 +63,51 @@ function show(title: string, evidence: Cite[]) {
 }
 async function load() {
   try {
-    report.value = await api<Report>(url + "/report");
+    const result = await api<Report>(
+      url + "/report?" + params,
+      undefined,
+      false,
+      lifetime.signal,
+    );
+    if (!scopedReport(result, props.scope, props.projected))
+      throw Error("证据与所选文档版本不一致，已隐藏结果。请刷新版本。");
+    report.value = result;
   } catch (e) {
     error.value = (e as Error).message;
   }
 }
 void load();
 async function search() {
+  if (loading.value) return;
+  if (props.build.experimental_batch) {
+    const materials = report.value?.materials ?? [];
+    const term = query.value.trim();
+    hits.value = {
+      chunks: materials.length,
+      hits: materials.filter(m => m.unit.text.includes(term))
+        .map(m => ({ text: m.unit.text, score: 1, evidence: [m] })),
+    };
+    return;
+  }
   loading.value = true;
   error.value = "";
   hits.value = undefined;
   try {
-    hits.value = await api(url + "/search", { query: query.value.trim() });
+    const result = await api<NonNullable<(typeof hits)["value"]>>(
+      url + "/search?" + params,
+      { query: query.value.trim() },
+      false,
+      lifetime.signal,
+    );
+    const allowed = new Set(report.value?.materials.map(citeKey));
+    if (
+      !result.hits.every(
+        (h) =>
+          h.evidence.length && h.evidence.every((c) => allowed.has(citeKey(c))),
+      )
+    )
+      throw Error("检索证据与当前文档不一致");
+    hits.value = result;
   } catch (e) {
     error.value = (e as Error).message;
     report.value = undefined;
@@ -92,6 +130,8 @@ const labels = computed(
     ),
 );
 const terms: Record<string, string> = {
+  "o4:coversCQ": "覆盖问题",
+  "o4:sourceTerm": "来源术语",
   "rdf:type": "类型",
   "rdfs:label": "名称",
   "rdfs:subClassOf": "上位类",
@@ -108,40 +148,18 @@ const label = (id: string) =>
   labels.value.get(id) ??
   (Object.hasOwn(terms, id) ? terms[id] : undefined) ??
   (id.startsWith("urn:") ? id.slice(0, 26) + "…" : id);
-function node(id: string, r: Row) {
-  const refs = graph.value
-    .filter((x) => x.subject === id)
-    .flatMap((x) => x.evidence);
-  show(label(id), refs.length ? refs : r.evidence);
-}
 const active = computed(() =>
   output(tab.value === "tree" ? "tbox" : (tab.value as Stage)),
 );
-const tree = computed(() => concepts(output("tbox")?.items ?? []));
-const center = ref("");
-const subjects = computed(() => [
-  ...new Set(active.value?.items.map((r) => r.subject)),
-]);
 const rows = computed(
   () =>
     active.value?.items.filter(
       (r) =>
-        (!center.value ||
-          r.subject === center.value ||
-          r.object === center.value) &&
-        (!filter.value ||
-          [
-            r.label,
-            r.question,
-            r.message,
-            r.subject,
-            r.predicate,
-            r.object,
-          ].some(
-            (t) =>
-              t &&
-              (t.includes(filter.value) || label(t).includes(filter.value)),
-          )),
+        !filter.value ||
+        [r.label, r.question, r.message, r.subject, r.predicate, r.object].some(
+          (t) =>
+            t && (t.includes(filter.value) || label(t).includes(filter.value)),
+        ),
     ) ?? [],
 );
 const categories: Record<string, string> = {
@@ -204,46 +222,50 @@ function answers(message: string): string[] {
   }
 }
 async function download(name: string) {
-  const res = await fetch(url + "/files/" + encodeURIComponent(name));
-  if (!res.ok) {
-    error.value =
-      (await res.json().catch(() => null))?.detail || "下载复验未通过";
-    report.value = undefined;
-    return;
+  if (props.build.experimental_batch || props.projected || report.value?.reports.blocked) return;
+  try {
+    const res = await fetch(url + "/files/" + encodeURIComponent(name), {
+      signal: lifetime.signal,
+    });
+    if (!res.ok) {
+      error.value =
+        (await res.json().catch(() => null))?.detail || "下载复验未通过";
+      report.value = undefined;
+      return;
+    }
+    const a = document.createElement("a");
+    const blob = await res.blob();
+    if (lifetime.signal.aborted) return;
+    a.href = URL.createObjectURL(blob);
+    a.download = props.build.build_id.slice(0, 12) + "-" + name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) {
+    if (!lifetime.signal.aborted) error.value = (e as Error).message;
   }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(await res.blob());
-  a.download = props.build.build_id.slice(0, 12) + "-" + name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 </script>
 <template>
   <section>
     <p v-if="error" role="alert" class="block">{{ error }}</p>
-    <el-tabs
-      v-model="tab"
-      @tab-change="
-        filter = '';
-        center = '';
-      "
-      ><el-tab-pane
-        v-for="(title, k) in tabs"
-        :key="k"
-        :name="k"
-        :label="title"
-    /></el-tabs>
+    <p v-if="!error && !report">正在核验当前版本及证据…</p>
     <template v-if="report">
+        <div v-if="build.experimental_batch">35 个实例 · 96 条业务断言 · 185 项关联 · ABox 展示行含类型和名称</div>
       <section
         v-if="report.reports.queries"
         style="padding: 12px 16px; background: #eef7f7; border-radius: 8px"
       >
-        <strong>矿用炮孔钻机 · 原构建 V6</strong>　
+        <strong
+          >{{
+            projected ? "单篇证据" : scope.length > 1 ? "联合构建" : "当前文档"
+          }}
+          · 查询汇总</strong
+        >　
         <span v-for="o in report.outputs.slice(0, 4)" :key="o.stage"
           >{{ o.items.length }} {{ counts[o.stage] }}　</span
         >
         {{ report.reports.triples }} 三元组 ·
-        {{ report.reports.queries_executed }} /
+        {{ report.reports.queries_passed ?? report.reports.queries_executed }} /
         {{ report.reports.queries.length }} 查询命中
         <details style="margin-top: 8px">
           <summary style="cursor: pointer">逐题查询、答案与原文证据</summary>
@@ -254,21 +276,31 @@ async function download(name: string) {
           >
             <summary style="cursor: pointer">
               {{ i + 1 }}. {{ q.question }}
+              <span v-if="q.sparql_rows"> · {{ q.answers[0]?.[0] }} · {{ q.sparql_rows.length }} 行</span>
             </summary>
             <p>{{ q.answer }}</p>
             <small>{{ q.selection }}</small>
             <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{
-              JSON.stringify([q.query, q.answers], null, 2)
+              JSON.stringify(q.sparql_rows ? [q.query, q.answers, q.sparql_rows] : [q.query, q.answers], null, 2)
             }}</pre>
             <el-button
-              @click="show(q.question, report.outputs[1].items[i].evidence)"
+              @click="
+                show(
+                  q.question,
+                  output('cq')?.items.find((row) => row.id === q.query.cq_id)
+                    ?.evidence ?? [],
+                )
+              "
               >查看原文证据</el-button
             >
           </details>
         </details>
       </section>
       <p
-        v-if="tab === 'validation' || tab === 'export' || tab === 'cq'"
+        v-if="
+          !projected &&
+          (tab === 'validation' || tab === 'export' || tab === 'cq')
+        "
         :class="report.reports.validation === 'passed' ? 'pass' : 'block'"
       >
         {{
@@ -278,14 +310,42 @@ async function download(name: string) {
               ? "验证未通过，已阻断导出"
               : "图谱可回答性未验证，已阻断导出"
         }}
-        · 实际查询 {{ report.reports.queries_executed }} 条
+        · 实际查询 {{ report.reports.queries_attempted ?? report.reports.queries_executed }} 条
       </p>
-      <template v-if="tab === 'search'">
-        <p v-if="!retrieval">本地检索处理器尚未安装。</p>
+      <p v-if="projected && (tab === 'validation' || tab === 'export')">
+        验证和导出属于整项联合构建，无法拆分。请切换至完整联合范围查看。
+      </p>
+      <p v-else-if="projected && tab !== 'search' && !active?.items.length">
+        当前文档暂无可独立归属的{{ tabs[tab] }}结果。
+      </p>
+      <GraphStudio
+        v-else-if="
+          active && (tab === 'tree' || tab === 'tbox' || tab === 'abox')
+        "
+        :key="tab"
+        :mode="tab"
+        :catalog="!!build.experimental_batch"
+        :report="report"
+        :label="label"
+        @trace="show"
+      />
+      <template v-else-if="tab === 'search'">
+        <p
+          v-if="
+            projected &&
+            !report.materials.some(
+              (m) => m.purposes.includes('cq') && m.purposes.includes('rag'),
+            )
+          "
+        >
+          当前文档没有 RAG 与 CQ 双放行单元。
+        </p>
+        <p v-else-if="!retrieval">本地检索处理器尚未安装。</p>
         <p v-else-if="build.request.target === 'terms'">
           独立术语任务不提供 CQ 检索。请发起能力问题构建。
         </p>
         <template v-else>
+          <p v-if="build.experimental_batch">仅在本批 6 个双放行证据单元内按原文子串匹配。</p>
           <form @submit.prevent="search">
             <el-input
               maxlength="100"
@@ -310,7 +370,7 @@ async function download(name: string) {
             @click="show('检索命中 ' + (i + 1), hit.evidence)"
           >
             <small
-              >相关度 {{ hit.score.toFixed(3) }}　·　查看
+              >{{ build.experimental_batch ? "原文匹配" : "相关度 " + hit.score.toFixed(3) }}　·　查看
               {{ hit.evidence.length }} 个单元的原文定位 ›</small
             >{{ hit.text }}
           </button>
@@ -321,18 +381,6 @@ async function download(name: string) {
           names[build.request.target]
         }}，已完成 {{ build.completed.length }} 个阶段。
       </p>
-      <template v-else-if="tab === 'tree'">
-        <p>按子类关系显示首个父级，完整关系见结构图。点击概念查看来源。</p>
-        <button
-          class="entry"
-          v-for="n in tree"
-          :key="n.row.id"
-          :style="{ paddingLeft: 12 + n.depth * 24 + 'px' }"
-          @click="node(n.row.subject, n.row)"
-        >
-          {{ n.depth ? "└ " : "◇ " }}{{ label(n.row.subject) }}
-        </button>
-      </template>
       <template v-else>
         <el-input
           v-if="active.items.length > 5"
@@ -346,112 +394,77 @@ async function download(name: string) {
             >验证依据</el-button
           ></template
         >
-        <p v-if="tab === 'cq' && report.reports.draft_calls">
+        <p v-if="tab === 'cq' && report.reports.draft_calls?.length">
           生成草稿时的模型尝试 · {{ report.reports.draft_calls.join(" → ") }}
         </p>
         <p v-if="tab === 'export' && report.reports.blocked" class="block">
           {{ report.reports.blocked }}
         </p>
-        <p v-if="tab === 'tbox' || tab === 'abox'">
-          {{ tab === "tbox" ? "类、属性与约束" : "实例与事实断言" }} ·
-          点击节点或关系查看证据
-          <el-select
-            v-model="center"
-            filterable
-            clearable
-            placeholder="聚焦节点及其相邻关系"
-            style="width: min(340px, 100%)"
-          >
-            <el-option
-              v-for="id in subjects"
-              :key="id"
-              :label="label(id)"
-              :value="id"
-            />
-          </el-select>
-        </p>
         <p v-if="!rows.length && active.items.length">没有匹配的结果。</p>
         <div v-for="r in rows" :key="r.id" class="result">
-          <div class="edge" v-if="tab === 'tbox' || tab === 'abox'">
-            <button :title="r.subject" @click="node(r.subject, r)">
-              {{ label(r.subject) }}
-            </button>
-            <button
-              class="arrow"
-              :title="r.predicate"
-              @click="show(label(r.predicate), r.evidence)"
-            >
-              {{ label(r.predicate) }} →
-            </button>
-            <button :title="r.object" @click="node(r.object, r)">
-              {{ label(r.object) }}
-            </button>
+          <div v-if="tab === 'terms'">
+            <b>{{ r.label }}</b>　{{
+              report.reports.terms?.items.find((i) => i.id === r.id)?.category
+            }}　{{ r.aliases.join(" / ") }}
+            <p>{{ r.definition }}</p>
           </div>
-          <template v-else>
-            <div v-if="tab === 'terms'">
-              <b>{{ r.label }}</b>　{{
-                report.reports.terms?.items.find((i) => i.id === r.id)
-                  ?.category
-              }}　{{ r.aliases.join(" / ") }}
-              <p>{{ r.definition }}</p>
-            </div>
-            <div v-if="tab === 'cq'">
-              <b>{{ r.question }}</b>
-              <p v-for="detail in report.reports.cq?.[r.id]">
-                {{ categories[detail.category] }} ·
-                {{ categories[detail.answer_type] }} · 原文锚点「{{
-                  detail.anchor
-                }}」
-              </p>
-              <p v-if="report.reports.diagnostic?.[r.id]">
-                原文定位 {{ report.reports.diagnostic[r.id].source_count }} 处 ·
-                {{
-                  report.reports.diagnostic[r.id].status === "missing_evidence"
-                    ? "证据缺失"
-                    : "尚无图谱，问题可回答性未验证"
-                }}
-              </p>
-              <small v-if="r.term_ids.length"
-                >关联术语 ·
-                {{
-                  r.term_ids
-                    .map(
-                      (id) =>
-                        output("terms")?.items.find((t) => t.id === id)
-                          ?.label ?? id,
-                    )
-                    .join("、")
-                }}</small
-              >
-            </div>
-            <div v-if="tab === 'validation'">
-              <b :class="r.severity === 'error' ? 'block' : ''"
-                >{{ categories[r.severity] }} · {{ finding(r.message) }}</b
-              >
-              <p v-if="output('cq')?.items.some((q) => q.id === r.target)">
-                {{
-                  output("cq")?.items.find((q) => q.id === r.target)?.question
-                }}
-              </p>
-              <p v-for="answer in answers(r.message)" :key="answer">
-                {{ answer }}
-              </p>
-              <details>
-                <summary>检查详情</summary>
-                {{ r.target }} · {{ r.message }}
-              </details>
-            </div>
-            <div v-if="tab === 'export'">
-              <el-button
-                :disabled="!!report.reports.blocked"
-                @click="download(r.id)"
-                >下载 {{ r.id }}</el-button
-              >　{{ r.size }} 字节 · SHA-256 {{ r.sha256 }}
-            </div>
-            <el-button link type="primary" @click="show(tabs[tab], r.evidence)"
-              >来源 {{ r.evidence.length }} ›</el-button
+          <div v-if="tab === 'cq'">
+            <b><template v-if="build.experimental_batch">{{ report.reports.queries?.find(q => q.query.cq_id === r.id)?.answers[0]?.[0] }} · </template>{{ r.question }}</b>
+            <p v-if="build.experimental_batch" class="answer">
+              {{ report.reports.queries?.find(q => q.query.cq_id === r.id)?.answer }}
+            </p>
+            <p v-for="detail in report.reports.cq?.[r.id]">
+              {{ categories[detail.category] }} ·
+              {{ categories[detail.answer_type] }} · 原文锚点「{{
+                detail.anchor
+              }}」
+            </p>
+            <p v-if="report.reports.diagnostic?.[r.id]">
+              原文定位 {{ report.reports.diagnostic[r.id].source_count }} 处 ·
+              {{
+                report.reports.diagnostic[r.id].status === "missing_evidence"
+                  ? "证据缺失"
+                  : "尚无图谱，问题可回答性未验证"
+              }}
+            </p>
+            <small v-if="r.term_ids.length"
+              >关联术语 ·
+              {{
+                r.term_ids
+                  .map(
+                    (id) =>
+                      output("terms")?.items.find((t) => t.id === id)?.label ??
+                      id,
+                  )
+                  .join("、")
+              }}</small
             >
-          </template>
+          </div>
+          <div v-if="tab === 'validation'">
+            <b :class="r.severity === 'error' ? 'block' : ''"
+              >{{ categories[r.severity] }} · {{ finding(r.message) }}</b
+            >
+            <p v-if="output('cq')?.items.some((q) => q.id === r.target)">
+              {{ output("cq")?.items.find((q) => q.id === r.target)?.question }}
+            </p>
+            <p v-for="answer in answers(r.message)" :key="answer">
+              {{ answer }}
+            </p>
+            <details>
+              <summary>检查详情</summary>
+              {{ r.target }} · {{ r.message }}
+            </details>
+          </div>
+          <div v-if="tab === 'export'">
+            <el-button
+              :disabled="!!report.reports.blocked"
+              @click="download(r.id)"
+              >下载 {{ r.id }}</el-button
+            >　{{ r.size }} 字节 · SHA-256 {{ r.sha256 }}
+          </div>
+          <el-button link type="primary" @click="show(tabs[tab], r.evidence)"
+            >来源 {{ r.evidence.length }} ›</el-button
+          >
         </div>
       </template>
     </template>
@@ -491,8 +504,7 @@ async function download(name: string) {
 </template>
 <style scoped>
 form,
-.result,
-.edge {
+.result {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -504,31 +516,6 @@ form,
   line-height: 1.75;
   overflow-wrap: anywhere;
   border-bottom: 1px solid #e5eaf2;
-}
-.edge {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  width: 100%;
-}
-.edge button {
-  border: 1px solid #b9d3f7;
-  padding: 12px;
-  background: #edf5ff;
-  color: #225491;
-  border-radius: 8px;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.edge .arrow {
-  border: 0;
-  border-bottom: 2px solid #849fc6;
-  background: white;
-  border-radius: 0;
-}
-.edge button:last-child {
-  background: #ecfafa;
-  color: #08756e;
-  border-color: #abdbd6;
 }
 .source a {
   display: block;

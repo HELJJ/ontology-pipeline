@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from "vue";
-import { useRoute } from "vue-router";
+import { computed, watch, onBeforeUnmount, ref, shallowRef } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
   DocumentChecked,
   Files,
@@ -10,6 +10,11 @@ import {
 import { reviews, gates, root, type API } from "../contract";
 import {
   api,
+  matchingBuilds,
+  revision,
+  revisionKey,
+  tabs,
+  type ResultTab,
   base,
   names,
   states,
@@ -26,7 +31,8 @@ import {
   type Overview,
 } from "./model";
 import Results from "./Results.vue";
-const route = useRoute();
+const route = useRoute(),
+  router = useRouter();
 const rag = route.path === "/rag";
 const docs = shallowRef<Doc[]>([]),
   data = shallowRef<Overview>();
@@ -43,10 +49,107 @@ const chosen = ref<string[]>([]),
 const selected = computed(() =>
   docs.value.filter((d) => chosen.value.includes(d.id)),
 );
-const current = computed(() =>
-  data.value?.builds.find((b) => b.build_id === key.value),
+const revisions = computed(() => selected.value.map(revision));
+const missing = computed(() => selected.value.length !== chosen.value.length);
+const scopeId = computed(() => revisions.value.map(revisionKey).join(","));
+// A snapshot is selectable for its exact document only. Keep it out of job controls.
+const available = computed(() => {
+  const jobs = data.value?.builds ?? [];
+  const trial = data.value?.experiment;
+  return trial ? [...jobs, trial] : jobs;
+});
+const matches = computed(() =>
+  missing.value || selected.value.some((d) => blocked(d))
+    ? []
+    : matchingBuilds(available.value, revisions.value),
 );
-const stop = computed(() => reason(selected.value, target.value));
+const current = computed(
+  () => matches.value.find((b) => b.build_id === key.value) ?? matches.value[0],
+);
+const projected = computed(
+  () =>
+    !!current.value &&
+    current.value.request.documents.length > selected.value.length,
+);
+const tabChoice = ref<ResultTab>();
+const tab = computed<ResultTab>({
+  get: () =>
+    tabChoice.value ??
+    (rag ? "search" : current.value?.experimental_batch ? "cq" : (current.value?.completed.at(-1) ?? "search")),
+  set: (t) => (tabChoice.value = t),
+});
+const stop = computed(() =>
+  missing.value
+    ? "所选文档缺少当前解析版本"
+    : reason(selected.value, target.value),
+);
+const selectionError = computed(() => {
+  if (!data.value) return error.value || "正在核对文档与构建记录…";
+  if (missing.value)
+    return "所选文档没有当前解析结果，请先在文档库核对激活版本。";
+  if (!selected.value.length)
+    return "请选择文档查看成果。勾选多份文档可查看或创建对应的联合构建。";
+  const stale = selected.value.some((d) =>
+    data.value?.builds.some((b) =>
+      b.request.documents.some(
+        (r) =>
+          r.document_sha256 === d.id &&
+          revisionKey(r) !== revisionKey(revision(d)),
+      ),
+    ),
+  );
+  if (stale)
+    return "历史构建与当前版本不匹配。请核对当前版本及放行范围，再按需构建。";
+  if (selected.value.some((d) => blocked(d)))
+    return "当前版本暂无可查看的构建。请先核对审核和质检放行状态。";
+  return selected.value.length > 1
+    ? "所选版本组合尚未联合构建。可单独查看各篇成果，或在上方选择模式构建。"
+    : "当前版本尚未构建。请在上方选择已放行的构建模式。";
+});
+function setSelection(ids: string[]) {
+  if (
+    chosen.value.length === ids.length &&
+    chosen.value.every((id, i) => ids[i] === id)
+  )
+    return;
+  chosen.value = ids;
+  key.value = "";
+  error.value = "";
+  dialog.value?.close();
+  submission.value = undefined;
+}
+function choose(ids: string[]) {
+  setSelection(ids);
+  void router.replace({
+    query: { ...route.query, doc: ids.length ? ids : undefined },
+  });
+}
+function toggle(id: string) {
+  const active = selected.value.filter((d) => !blocked(d)).map((d) => d.id);
+  choose(
+    active.includes(id) ? active.filter((k) => k !== id) : [...active, id],
+  );
+}
+function readRoute() {
+  const raw = route.query.doc;
+  const ids = Array.isArray(raw) ? raw : [raw];
+  setSelection([...new Set(ids.filter((v): v is string => !!v))]);
+}
+function openJoint(b: Build) {
+  choose(b.request.documents.map((r) => r.document_sha256));
+  key.value = b.build_id;
+}
+const hasJointVersions = computed(() =>
+  current.value?.request.documents.every((r) =>
+    docs.value.some(
+      (d) => !blocked(d) && revisionKey(revision(d)) === revisionKey(r),
+    ),
+  ),
+);
+const matchingCount = (d: Doc) =>
+  blocked(d)
+    ? 0
+    : matchingBuilds(available.value, [revision(d)]).length;
 const metrics = computed(() => [
   {
     title: "审核通过",
@@ -69,11 +172,11 @@ const metrics = computed(() => [
     title: "RAG 与 CQ 双放行",
     value: selected.value.reduce((n, d) => n + joint(d), 0),
     unit: "个单元",
-    hint: "仅在本地进行 BM25 检索",
+    hint: current.value?.experimental_batch ? "试验版仅匹配 6 个证据单元" : "仅在本地进行 BM25 检索",
     icon: Connection,
   },
   {
-    title: "工作台记录的调用",
+    title: projected.value ? "联合构建调用" : "当前构建调用",
     value: current.value?.calls.reduce((n, c) => n + c.count, 0) ?? 0,
     unit: "次",
     hint: data.value?.external ? "按提示逐次核准" : "仅单次授权后外发",
@@ -83,8 +186,14 @@ const metrics = computed(() => [
 let timer: number,
   alive = true;
 const epoch = ref(0);
+let requestId = 0;
 async function refresh(all = false) {
   clearTimeout(timer);
+  const request = ++requestId;
+  if (all) {
+    data.value = undefined;
+    epoch.value++;
+  }
   try {
     if (all) {
       const list: Doc[] = [];
@@ -96,52 +205,30 @@ async function refresh(all = false) {
         list.push(...page.items);
         more = !!page.items.length && list.length < page.total;
       }
-      const previous = docs.value;
-      const eligible = list.filter((d) => !blocked(d));
+      if (!alive || request !== requestId) return;
       docs.value = list;
-      chosen.value = list
-        .filter(
-          (d) =>
-            !blocked(d) &&
-            (previous.length
-              ? chosen.value.includes(d.id) &&
-                previous.some(
-                  (p) =>
-                    p.id === d.id &&
-                    p.result_sha256 === d.result_sha256 &&
-                    p.version === d.version,
-                )
-              : route.query.doc
-                ? d.id === route.query.doc
-                : eligible.length === 1),
-        )
-        .map((d) => d.id);
-      epoch.value++;
     }
-    data.value = await api<Overview>(base);
-    if (!current.value) {
-      const latest = data.value.builds[0];
-      key.value = latest?.build_id ?? "";
-      if (
-        !rag &&
-        latest?.mode === "guided" &&
-        latest.status === "waiting" &&
-        (!route.query.doc ||
-          latest.request.documents.some(
-            (d) => d.document_sha256 === route.query.doc,
-          ))
-      )
-        mode.value = "guided";
-    }
+    const next = await api<Overview>(base);
+    if (!alive || request !== requestId) return;
+    data.value = next;
+    if (
+      all &&
+      !rag &&
+      current.value?.mode === "guided" &&
+      current.value.status === "waiting" &&
+      !projected.value
+    )
+      mode.value = "guided";
   } catch (e) {
+    if (!alive || request !== requestId) return;
     error.value = (e as Error).message;
     if (all) {
       docs.value = [];
-      chosen.value = [];
       data.value = undefined;
     }
   } finally {
     if (
+      request === requestId &&
       alive &&
       data.value?.builds.some((b) => ["queued", "running"].includes(b.status))
     )
@@ -152,7 +239,7 @@ onBeforeUnmount(() => {
   alive = false;
   clearTimeout(timer);
 });
-void refresh(true);
+
 const dialog = ref<HTMLDialogElement>();
 const modes = {
   full: ["完整构建", "一次授权，自动执行五个阶段至验证。"],
@@ -160,13 +247,6 @@ const modes = {
   module: ["指定模块构建", "只运行选定模块，不补跑其他阶段。"],
 };
 const plans = "/api/v1/ontology/plans";
-const revisions = computed(() =>
-  selected.value.map((d) => ({
-    document_sha256: d.id,
-    result_sha256: d.result_sha256,
-    version: d.version,
-  })),
-);
 const pending = computed(() =>
   data.value?.builds.find(
     (b) =>
@@ -216,7 +296,13 @@ const submission = shallowRef<{
 let last = "",
   operation = "";
 function begin(b?: Build) {
-  if (busy.value || dialog.value?.open) return;
+  if (
+    busy.value ||
+    dialog.value?.open ||
+    missing.value ||
+    (b ? projected.value : !!stop.value)
+  )
+    return;
   const steps = b
     ? b.mode
       ? scope(b.mode, b.request.target, b.completed.length)
@@ -244,16 +330,17 @@ function begin(b?: Build) {
 async function run() {
   if (busy.value || !submission.value) return;
   const { url, body, steps } = submission.value;
+  const startScope = scopeId.value;
   dialog.value?.close();
   busy.value = true;
   error.value = "";
   try {
     const state = await api<{ build_id: string }>(url, body, remote(steps));
-    key.value = state.build_id;
+    if (startScope === scopeId.value) key.value = state.build_id;
     await refresh(true);
     if (current.value?.build_id === state.build_id) last = "";
   } catch (e) {
-    error.value = (e as Error).message;
+    if (startScope === scopeId.value) error.value = (e as Error).message;
     await refresh();
   } finally {
     busy.value = false;
@@ -262,6 +349,8 @@ async function run() {
 const warning = computed(() => {
   const b = current.value;
   if (!b) return "";
+  if (b.experimental_batch)
+    return "SAMOD 首批五题 · 单文档试验版 · 只读。离线验证通过，未获业务下载授权。时效未知，M7 WARNING。A101 仅呈现一般条件，A057 为强制防范替代题。";
   if (
     !b.compatible &&
     b.calls.some((c) => c.model === "deepseek-v4-pro") &&
@@ -313,6 +402,28 @@ const warning = computed(() => {
         : "处理器失败 · " + b.error;
   return "";
 });
+const tableView = ref<HTMLElement>();
+const modePanel = ref<HTMLElement>();
+watch(
+  [selected, filter],
+  () => {
+    const box = tableView.value;
+    const row = box?.querySelector("tr.picked");
+    if (!box || !row || selected.value.length !== 1) return;
+    const bounds = box.getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+    if (rect.top < bounds.top + 40 || rect.bottom > bounds.bottom)
+      box.scrollTop += rect.top - bounds.top - 60;
+  },
+  { flush: "post" },
+);
+function chooseMode(m: Mode, module?: "terms" | "cq") {
+  mode.value = m;
+  if (module) moduleTarget.value = module;
+  modePanel.value?.scrollIntoView({ block: "center" });
+}
+watch(() => route.query.doc, readRoute, { immediate: true });
+void refresh(true);
 </script>
 <template>
   <div class="studio">
@@ -341,7 +452,7 @@ const warning = computed(() => {
           >刷新版本</el-button
         >
       </div>
-      <div class="scroll">
+      <div class="scroll" ref="tableView">
         <table>
           <thead>
             <tr>
@@ -364,14 +475,22 @@ const warning = computed(() => {
               <td>
                 <input
                   type="checkbox"
-                  v-model="chosen"
+                  :checked="chosen.includes(d.id) && !blocked(d)"
+                  @change="toggle(d.id)"
                   :disabled="!!blocked(d)"
                   :value="d.id"
                   :aria-label="d.name"
                 />
               </td>
               <td>
-                <div class="filename" :title="d.name">{{ d.name }}</div>
+                <button
+                  type="button"
+                  class="filename"
+                  :title="d.name"
+                  @click="choose([d.id])"
+                >
+                  {{ d.name }}
+                </button>
                 <small :title="d.result_sha256"
                   >v{{ d.version }} · {{ d.pages }} 页 ·
                   {{ d.result_sha256.slice(0, 10) }}</small
@@ -393,7 +512,7 @@ const warning = computed(() => {
                 </div>
               </td>
               <td
-                v-for="key in (['terms', 'rag', 'cq'] as const)"
+                v-for="key in ['terms', 'rag', 'cq'] as const"
                 :key="key"
                 :class="
                   d.review === 'approved'
@@ -422,6 +541,15 @@ const warning = computed(() => {
               </td>
               <td>{{ joint(d) }}</td>
               <td>
+                <button type="button" class="peek" @click="choose([d.id])">
+                  {{
+                    data?.experiment?.request.documents[0]?.document_sha256 === d.id
+                      ? '查看成果 · SAMOD'
+                      : matchingCount(d)
+                      ? "查看成果 · " + matchingCount(d)
+                      : "查看状态"
+                  }}
+                </button>
                 <router-link :to="'/review/' + d.id">{{
                   blocked(d) ? "去审核" : "核对原文"
                 }}</router-link>
@@ -435,8 +563,24 @@ const warning = computed(() => {
           >查看文档库</router-link
         >
       </p>
+      <div class="selection" v-if="selected.length">
+        <b>{{
+          selected.length === 1
+            ? "当前文档"
+            : "联合范围 · " + selected.length + " 份"
+        }}</b>
+        <button
+          v-for="d in selected"
+          :key="d.id"
+          @click="choose([d.id])"
+          :title="d.result_sha256"
+        >
+          {{ d.name }} · v{{ d.version }}
+        </button>
+        <button class="clear" @click="choose([])">清空选择</button>
+      </div>
       <h3>构建模式</h3>
-      <div class="modes" role="group" aria-label="构建模式">
+      <div class="modes" ref="modePanel" role="group" aria-label="构建模式">
         <button
           v-for="(item, id) in modes"
           :key="id"
@@ -477,7 +621,7 @@ const warning = computed(() => {
             .map((s) => names[s])
             .join(" → ")
         }}</span>
-        <el-button v-if="pending" @click="key = pending.build_id"
+        <el-button v-if="pending && !missing" @click="key = pending.build_id"
           >查看已有任务 · {{ status(pending) }}</el-button
         >
         <el-button
@@ -541,14 +685,33 @@ const warning = computed(() => {
       <p v-if="error" class="block" role="alert">{{ error }}</p>
     </section>
     <section class="panel history">
-      <div class="tools">
-        <h3>构建版本</h3>
-        <el-select v-if="current" v-model="key" style="width: min(375px, 100%)"
+      <div class="heading">
+        <small>{{
+          selected.length > 1
+            ? "联合成果"
+            : projected
+              ? "联合构建 · 单篇证据"
+              : "文档成果"
+        }}</small>
+        <h3>
+          {{
+            selected.map((d) => d.name + " · v" + d.version).join("、") ||
+            "未选择可用文档"
+          }}
+        </h3>
+      </div>
+      <div class="tools" v-if="current">
+        <h3>匹配构建 · {{ matches.length }}</h3>
+        <el-select
+          :model-value="current.build_id"
+          @update:model-value="key = $event"
+          style="width: min(375px, 100%)"
           ><el-option
-            v-for="b in data?.builds"
+            v-for="b in matches"
             :key="b.build_id"
             :value="b.build_id"
             :label="
+              b.experimental_batch ? 'SAMOD · 单文档试验版 · 只读' : (b.request.documents.length > 1 ? '联合 · ' : '单篇 · ') +
               (b.mode ? modes[b.mode][0] + ' · ' + status(b) + ' · ' : '') +
               names[b.request.target] +
               ' · ' +
@@ -557,7 +720,7 @@ const warning = computed(() => {
               new Date(b.updated_at).toLocaleString()
             "
         /></el-select>
-        <template v-if="current"
+        <template v-if="current && !current.experimental_batch"
           ><el-tag>{{
             current.error === "validation unverified"
               ? "未验证"
@@ -565,7 +728,7 @@ const warning = computed(() => {
           }}</el-tag
           ><span>阶段执行 {{ current.attempt }} 次</span
           ><span class="grow" /><el-button
-            v-if="['failed', 'waiting'].includes(current.status)"
+            v-if="!projected && ['failed', 'waiting'].includes(current.status)"
             :disabled="cannotResume(current)"
             :loading="busy"
             @click="begin(current)"
@@ -579,7 +742,13 @@ const warning = computed(() => {
           ></template
         >
       </div>
-      <template v-if="current">
+      <div class="notice" v-if="projected && current">
+        仅展示证据全部来自当前版本的条目。跨文档内容、联合验证和导出仅在完整联合范围可见。
+        <el-button v-if="hasJointVersions" @click="openJoint(current)"
+          >切换至联合范围 · {{ current.request.documents.length }} 份</el-button
+        >
+      </div>
+      <template v-if="current && !projected">
         <p>
           <router-link
             v-for="r in current.request.documents"
@@ -595,7 +764,7 @@ const warning = computed(() => {
             {{ c.count }}　</small
           >
         </p>
-        <div class="tools">
+        <div class="tools" v-if="!current.experimental_batch">
           <small
             v-for="s in pipeline(current.request.target)"
             :key="s"
@@ -613,14 +782,72 @@ const warning = computed(() => {
           ><el-progress class="grow" :percentage="current.percent" />
         </div>
         <p class="notice" v-if="warning">{{ warning }}</p>
-        <Results
-          :key="key + current.completed.length + epoch"
-          :build="current"
-          :rag="rag"
-          :retrieval="!!data?.retrieval"
-        />
       </template>
-      <p v-else>暂无构建记录。请选择已批准的文档和目标阶段。</p>
+      <el-tabs v-model="tab"
+        ><el-tab-pane
+          v-for="(title, k) in tabs"
+          :key="k"
+          :name="k"
+          :label="title"
+      /></el-tabs>
+      <Results
+        v-if="current"
+        :key="
+          [current.build_id, scopeId, current.completed.length, epoch].join('/')
+        "
+        :build="current"
+        :scope="revisions"
+        :projected="projected"
+        :tab="tab"
+        :retrieval="!!data?.retrieval"
+      />
+      <div v-else class="no-results" role="status">
+        <b>{{ tabs[tab] }} · 暂无结果</b>
+        <p>{{ selectionError }}</p>
+        <router-link v-if="missing" to="/library">查看文档库</router-link>
+        <template v-else>
+          <router-link
+            v-for="d in selected.filter((x) => blocked(x))"
+            :key="d.id"
+            :to="'/review/' + d.id"
+            >去审核 · {{ d.name }}</router-link
+          >
+          <button
+            v-if="selected.length === 1 && !reason(selected, 'validation')"
+            class="peek"
+            @click="chooseMode('guided')"
+          >
+            选择分阶段构建
+          </button>
+          <button
+            v-else-if="selected.length === 1 && !reason(selected, 'terms')"
+            class="peek"
+            @click="chooseMode('module', 'terms')"
+          >
+            选择术语提取
+          </button>
+          <button
+            v-else-if="selected.length === 1 && !reason(selected, 'cq')"
+            class="peek"
+            @click="chooseMode('module', 'cq')"
+          >
+            选择 CQ 提炼
+          </button>
+          <button
+            v-for="d in (selected.length > 1
+              ? selected
+              : !chosen.length
+                ? docs
+                : []
+            ).filter((d) => matchingCount(d))"
+            :key="d.id"
+            class="peek"
+            @click="choose([d.id])"
+          >
+            查看{{ d.name }} · v{{ d.version }}
+          </button>
+        </template>
+      </div>
     </section>
   </div>
 </template>
@@ -736,5 +963,65 @@ small,
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+button.filename,
+.peek,
+.selection button {
+  font: inherit;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #185cca;
+}
+button.filename {
+  display: block;
+  text-align: left;
+  white-space: nowrap;
+}
+.peek {
+  margin-right: 14px;
+}
+.peek:hover,
+.filename:hover,
+.selection button:hover {
+  text-decoration: underline;
+}
+.selection,
+.heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.selection {
+  padding: 12px 14px;
+  background: #eff6ff;
+  border-radius: 8px;
+}
+.selection button,
+.heading h3 {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.selection .clear {
+  margin-left: auto;
+}
+.heading small {
+  background: #dff5f4;
+  padding: 5px 9px;
+  color: #126565;
+  border-radius: 5px;
+}
+.no-results {
+  background: #f6f9fd;
+  border-radius: 10px;
+  padding: 22px;
+  line-height: 1.65;
+}
+.no-results p {
+  margin: 6px 0;
+  color: #526681;
 }
 </style>

@@ -8,6 +8,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
+from pydantic import BaseModel
+
 from models import (
     Event,
     Gate,
@@ -16,15 +18,17 @@ from models import (
     Patch,
     Revision,
     RevokeWaiver,
+    Structure,
     Summary,
     Transition,
     Waiver,
     WaiverCommand,
 )
-from pydantic import BaseModel
 from rebuild import normalize, rebuild
 from samples import quarantine, report_issues, sources
 
+# isort: split
+# rebuild installs the repository root for the standalone API entry point.
 from src.step1_ingest.processing.quality_gate import eligible_waiver_units
 
 
@@ -41,7 +45,8 @@ class State(BaseModel):
             page.printed = self.printed[page.page_idx]
         for block in page.blocks:
             for field, value in self.overlay.get(block.id, {}).items():
-                setattr(block, field, value)
+                if field != "structure":
+                    setattr(block, field, value)
         return page
 
     def apply(self, sample, patch):
@@ -56,6 +61,22 @@ class State(BaseModel):
                 raise HTTPException(422, "块不存在或同一字段重复修改")
             seen.add((key, field))
             fields = self.overlay.setdefault(key, {})
+            if isinstance(edit, Structure):
+                before.append(
+                    Structure.model_validate(
+                        {**edit.model_dump(), "value": fields.get(field)}
+                    )
+                )
+                if edit.value is None:
+                    fields.pop(field, None)
+                    if not fields:
+                        del self.overlay[key]
+                else:
+                    refs = [key, *edit.value.following]
+                    if len(set(refs)) != len(refs) or not set(refs) <= blocks.keys():
+                        raise HTTPException(422, "结构映射块重复或不存在")
+                    fields[field] = edit.value.model_dump()
+                continue
             old = fields.get(field, getattr(blocks[key], field))
             before.append(edit.model_copy(update={"value": old}))
             fields[field] = edit.value
@@ -400,6 +421,26 @@ class Ledger:
             return
         try:
             artifacts = rebuild(sample, state.overlay, self.archive(sample))
+            if "structure" in artifacts:
+                trace = artifacts["structure"]
+                trace["revision"] = job.version
+                # Keep each binding tied to its own patch across later content edits.
+                history = {}
+                for event in self.audit(sample):
+                    if event.version > job.version or event.action != "patch":
+                        continue
+                    for edit, old in zip(
+                        event.command.edits, event.before, strict=True
+                    ):
+                        if isinstance(edit, Structure):
+                            history[edit.block_id] = {
+                                "version": event.version,
+                                "actor": event.command.actor,
+                                "reason": event.command.reason,
+                                "rollback": old.model_dump(mode="json"),
+                            }
+                for mapping in trace["bindings"]:
+                    mapping["patch"] = history[mapping["blocks"][0]]
             report = artifacts["report"]
             state.issues = report_issues(report, sample[2])
             state.printed = [p["printed"] for p in artifacts["units"]["pages"]]

@@ -9,9 +9,11 @@ export const labels = {
   excluded: "剔除状态",
 };
 
-export function changes({ base, value }: Draft): API["Patch"]["edits"] {
+type BlockEdit = Exclude<API["Patch"]["edits"][number], API["Structure"]>;
+
+export function changes({ base, value }: Draft): BlockEdit[] {
   const block_id = base.id;
-  const edits: API["Patch"]["edits"] = [];
+  const edits: BlockEdit[] = [];
   if (base.content !== value.content)
     edits.push({ block_id, field: "content", value: value.content });
   if (base.type !== value.type)
