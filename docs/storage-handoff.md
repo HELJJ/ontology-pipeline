@@ -1,3 +1,41 @@
+# 审核补丁阻断复验 v1.3 · 230 隔离副本
+
+本节替代下方旧交接命令。以 10.13.14.230 的 /code/ontology-pipeline 为基准，代码 storage-a251，数据 t251/ontology-data，备份 t251/backups/storage-phase01，输入 data/legacy 只读。data/ontology-data、t117 与两套旧备份保留。没有切换线上读取链或合并。回退只需停止使用本隔离版本，保留现场，继续旧读取链。
+
+## 复验顺序
+
+在隔离代码目录运行，使用专用 .venv。测试基于真实记录复制，临时空间至少 1.5 GB，进程间共享离线锁，建议顺序执行。不要在共享目录执行。
+
+```sh
+cd /code/ontology-pipeline/storage-a251
+git status -sb
+git rev-parse HEAD
+.venv/bin/python -B -m scripts.check_storage_revision -v
+.venv/bin/python -B -m scripts.check_storage_safety -v
+.venv/bin/python -B -m scripts.check_storage -v
+.venv/bin/python -B -m scripts.storage_evidence
+.venv/bin/python -B -m scripts.check_storage_idempotence
+```
+
+最后一条会先 verify，再对 t251 的冻结副本 apply 并重新核对每个文件的 SHA256、mtime_ns、inode。若只想对照源而不执行 apply，可改用 `.venv/bin/python -B -m scripts.verify_migration`。本轮复验对照 28,056 个文件（21,288 个源文件含清单、6,636 个输出和 132 个备份）。本轮首次从 t117 复制到新的同级目录 t251 后，用 `.venv/bin/python -B -m scripts.rebuild_indexes` 升级发布凭据，再复验。重复重建会增加隐藏的撤下目录，文件总数会随之变化。冻结校验仅针对首批 26 事件，不能用于已追加测试事件的副本。
+
+## 反例与恢复
+
+1. 同目录外部审计脚本 fullpatch117.py 从标准输入执行，旧提交 ba9e687 的进程内输入根改到 t251 副本，修复后使用默认隔离路径。脚本自行在临时目录复制全量数据。14 号审核基于版本 6，追加 seq 27、版本 7，排除 /pages/2/blocks/3。before.log 与 after-final.log 对照旧本体仍引用 1 行、重核为假、总数 313，修复后引用 0、重核为真、总数 231。
+2. 未重算时 14 号严格 RAG 49→0、本体 82→0。其余文档仍有 RAG 534、本体 231。直接重建与新解释器重建均一致。反复重建、批准未重算的补丁、伪造 verified 标志、旧包用于下一补丁、旧表按新日志重新封装均不能恢复旧资格。
+3. 合法路径见 scripts/check_storage_revision.py。写入前用 project_review 查询版本，用同一 JsonlBackend 的 recompute_review(doc_id, expected_version=7) 在临时副本产生不可变覆盖层派生包。只在证据核验通过且人工完成审核后才可追加 approved，测试中的批准仅发生于独立副本。显式重建后读取新代，14 号获得 RAG 49 块、本体 81 行，两者对被排除块的引用都是 0。所有新行带审核版本 8 和本次 revision_key。键值包含事件时间，不同测试运行不要求相同。
+4. 10 号降级 PDF 的 /pages/3/blocks/3 在补丁后使整篇 3 块变为 0，重算未批准时仍为 0。通过核验和测试批准后恢复 3 个降级块，排除块引用为 0，本体仍为 0。docx-proc 降级 9→0。未实现可信重算的 DOCX、定向修复、跨批次冲突持续隔离。日志与独立备份按原 inode 校验前缀和新增行。
+5. 对每个有日志文档，快照读取会复核现行派生结果与四表行。即使人工把旧表配上新的来源摘要，仍会因审核投影不一致而拒读。重算依赖仓内本地工作台代码，需从完整 checkout 执行。损坏的不可变包、校验失败或发布中断均不得手改索引或覆盖日志。先核实可信输入和独立备份，必要时在另一隔离副本恢复一致证据，重新生成并核对四表。
+
+## 证据索引
+
+- REVISION 是最终交付 SHA。final.log 的运行版本 414a9a4842ae919a2724e50e3d6d66cf7b14849b 与交付版 src 相同。额外的降级恢复测试单独运行并记录在 degraded-test.log。静态检查范围为 src/storage 与存储检查脚本，未运行在线集成测试。
+- independent.log 记录独立审计及 S4 复算，heads.log 逐字段核对六个审核头并拒绝十类损坏，negative.log 检查追加冲突、八种策略/切块漂移、失败撤代、指针切换与恢复。外部审计脚本只读，按需仅在标准输入中将输出路径指向 t251。四项旧阻断的仓内回归也包含在 final.log。
+- frozen.log 对照两套旧根，首批 6,627 个文件及 132 个备份逐项同 SHA 且 inode 独立。t117 的 6,631 个非发布凭据文件及 132 个备份同样一致，publication.json 仅增加 review_schema=2，隔离副本另留四张撤下表。冻结四表行数 131、124、583、313，摘要见 evidence.json 与 regression.json。原 138 原件、131 目录、143 批次，5,510 项复制逐一匹配。28,233 个 PDF 单元、11,978 ready。严格 151 块、降级 432 块，34 份 242 项、4 未决、5 封面和 6 阻断零误放。本体 313 条，无失配、降级、未分页 DOCX。既有 3、41、101 需重核，3 和 41 的 49 块依靠独立 S4 许可。BM25 文本 40/38/39，MRR 0.450、含标题 0.5530303。
+- 本轮没有更改算法、线上服务、正式向量库或任何旧工作区。未验证在线吞吐、跨文件断电事务、已交付快照撤销、Windows 与异机灾备。不得绕过接口直读 JSONL 或隐藏旧代。
+
+---
+
 # 230 审核和索引阻断项复验 · v1.2
 
 当前交接以此节为准，旧版命令仅作历史记录。全量测试运行提交 0b64c8360de8c20812067514459ad6a02eea8c92，后续仅补证据导出脚本和文档。最终包内 REVISION 标明交付 SHA。原分支 storage-phase01-230，原试迁代码 storage-ff55 和原目录 data/ontology-data、data/backups/storage-phase01 不参与写入。所有下述相对路径以 10.13.14.230 的 /code/ontology-pipeline 为基准。
