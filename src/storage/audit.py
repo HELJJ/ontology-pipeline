@@ -50,12 +50,16 @@ def bm25(chunks):
 def regression(root,expected):
  indexes=root/'indexes'
  for k,b in expected.items():check((indexes/k).read_bytes()==b,k)
+ check({p.name for p in indexes.iterdir()}==set(expected),'unexpected indexes')
+ registry=lines(indexes/'document_registry.jsonl')
+ check({x['number'] for x in registry if x['needs_recheck']}=={'3','41','101'},'review drift')
  chunks=lines(indexes/'chunk_manifest.jsonl')
  ontology=lines(indexes/'ontology_manifest.jsonl')
  check(len(chunks)==583 and len({c['chunk_id'] for c in chunks})==583,'chunk count')
  strict={(c['chunk_id'],u['id']) for c in chunks if c['tier']=='strict_pass' for u in c['units']}
- check(ontology and all(not x['needs_recheck'] and x['source_format']=='pdf' and x['tier']=='strict_pass' and (x['chunk_id'],x['unit_id']) in strict for x in ontology),'ontology')
+ check(len(ontology)==313 and len({x['unit_id'] for x in ontology})==313 and all(not x['needs_recheck'] and x['source_format']=='pdf' and x['tier']=='strict_pass' and (x['chunk_id'],x['unit_id']) in strict for x in ontology),'ontology')
  metrics=bm25(chunks)
  t=metrics['text']
  return dict(index_sha256={k:digest(b) for k,b in expected.items()},index_counts={k:len(b.splitlines()) for k,b in expected.items()},bm25=metrics,bm25_pass=t['coverage']>=40 and t['top5']>=38 and t['same']>=39 and round(t['mrr11'],3)>=.450 and round(metrics['embed_text']['mrr11'],3)>=.553,ontology_leaks=0)
+
 

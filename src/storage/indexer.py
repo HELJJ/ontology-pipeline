@@ -11,16 +11,20 @@ def indexes(root,*,only=None,pointer=None):
   cur=pointer or read(doc/'current.json')
   check(doc.name==manifest['doc_id'] and cur['run_id'] in manifest['runs'],doc)
   run=doc/'runs'/cur['run_id']
+  check(run.parent==doc/'runs' and run.name==cur['run_id'],run)
   meta=read(run/'run.json')
   check(meta['doc_id']==doc.name and meta['run_id']==run.name and meta['status']=='verified' and sha(run/'run.json')==manifest['runs'][run.name],doc)
   files=inventory(run);files.pop('run.json')
   check(files==meta['files'] and (run/'crops').is_dir(),run)
   s=meta['source_sha256'];r=meta['result_sha256']
+  check(any(o['source_sha256']==s and o['is_primary'] for o in manifest['originals']),doc)
+  check(read(run/'parsed/_archive/record.json')['sha256']==s,doc)
   check(sha(run/'parsed/_archive/result.zip')==r and sha(doc/'original'/(s+('.docx' if meta['kind']=='docx' else '.pdf')))==s,doc)
   reviews=doc/'reviews.jsonl'
   check(sha(reviews)==manifest['reviews_sha256'],reviews)
   mismatch=stale(lines(reviews),meta,run/'parsed/structured_content.json')
   identity=dict(doc_id=doc.name,run_id=run.name,source_sha256=s,result_sha256=r,number=meta['number'],needs_recheck=mismatch,source_format='ooxml_docx' if meta['kind']=='docx' else 'pdf')
+  check((run/'quality/m7_report.json').is_file() and (run/'parsed/middle_json.json').is_file(),doc)
   report=read(run/'quality/gate.json')
   artifact=read(run/('parsed/_intermediate/m6' if meta['kind']=='baseline' else 'parsed/_intermediate')/'semantic_units.json')
   cs=lines(run/'chunks.jsonl')
@@ -42,6 +46,7 @@ def indexes(root,*,only=None,pointer=None):
 
 def rebuild(root):
  for k,b in indexes(root).items():atomic(root/'indexes'/k,b)
+
 
 
 
