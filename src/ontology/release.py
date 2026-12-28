@@ -175,8 +175,8 @@ def _load(db, rev: Revision):
             == replayed_waiver["result_sha256"]
             == result
             and isinstance(head_waiver.get("at"), str)
-            and datetime.fromisoformat(head_waiver["at"])
-            == datetime.fromisoformat(replayed_waiver["at"]),
+            and datetime.fromisoformat(head_waiver["at"].replace("Z","+00:00"))
+            == datetime.fromisoformat(replayed_waiver["at"].replace("Z","+00:00")),
             "invalid waiver",
         )
     else:
