@@ -1,7 +1,9 @@
 """Offline projection only. Read immutable documents, never the legacy tree."""
 
-from .fs_utils import atomic, check, inventory, jsonl, lines, read, sha
+from .fs_utils import check, inventory, jsonl, lines, read, sha
 from .jsonl_backend import validate
+from .policy import check_policy
+from .publication import publish
 from .review_projector import stale
 
 
@@ -77,6 +79,7 @@ def indexes(root, *, only=None, pointer=None):
         cs = lines(run / "chunks.jsonl")
         check(lines(run / "units.jsonl") == artifact["units"], run)
         decision = validate(meta, report, artifact, cs)
+        check_policy(doc, run, manifest, meta, artifact, report, cs)
         registry.append(
             dict(
                 **identity,
@@ -122,5 +125,4 @@ def indexes(root, *, only=None, pointer=None):
 
 
 def rebuild(root):
-    for k, b in indexes(root).items():
-        atomic(root / "indexes" / k, b)
+    publish(root, indexes)
