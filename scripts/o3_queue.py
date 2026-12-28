@@ -182,6 +182,11 @@ def validate(rows, batch: dict, xs: dict[int, dict]) -> dict[str, dict]:
             continue
         row = by_id[n]
         checked = candidate.check(row, xs[n])
+        checked["raw"] = {
+            k: row[k]
+            for k in ("n", "target", "question", "anchor", "answer")
+            if k in row
+        }
         if not checked["errors"]:
             checked.update(
                 question=row["question"],
@@ -244,6 +249,11 @@ def attempt(client: httpx.Client, body: dict, log: dict, persist, clock):
             log["id"] = resp_id
         elif resp_id:
             log["id_hash"] = v.key(resp_id)
+        model_name = reply.get("model")
+        if isinstance(model_name, str) and re.fullmatch(
+            r"[A-Za-z0-9._-]{1,64}", model_name
+        ):
+            log["model"] = model_name
         usage = reply.get("usage")
         if isinstance(usage, dict):
             log["usage"] = {
