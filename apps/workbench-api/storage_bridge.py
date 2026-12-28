@@ -179,11 +179,26 @@ def reconcile(db):
             key = store.resolve_doc_id(source_sha256=source)
             manifest = store.get_manifest(key)
             if active.get(source) == result:
+                # The frozen workbench and offline pointers intentionally differ on 3/41/101.
+                # Restore that exact baseline only if there was a later selection.
                 if manifest.pop("activation_hold", None):
+                    atomic(store.doc(key) / "manifest.json", encode(manifest))
+                if manifest.get("workbench_previous_run"):
+                    previous = manifest.pop("workbench_previous_run")
+                    store.set_current(
+                        key,
+                        {"run_id": previous},
+                        expected_prev_run_id=store.get_current(key)["run_id"],
+                    )
                     atomic(store.doc(key) / "manifest.json", encode(manifest))
                 continue
             (match,) = (m for m in store.list_runs(key) if m["result_sha256"] == result)
             if match["status"] == "verified":
+                if source in active and "workbench_previous_run" not in manifest:
+                    manifest["workbench_previous_run"] = store.get_current(key)[
+                        "run_id"
+                    ]
+                    atomic(store.doc(key) / "manifest.json", encode(manifest))
                 if manifest.pop("activation_hold", None):
                     atomic(store.doc(key) / "manifest.json", encode(manifest))
                 store.set_current(

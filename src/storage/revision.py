@@ -57,8 +57,8 @@ def revision(events, meta, structured):
             if (
                 action == "patch"
                 or cmd.get("review") == "changes_requested"
-                or event["seq"]
-                > 26  # frozen approvals on 3/41 retain only their separately verified S4 scope
+                # Frozen approvals on 3/41 retain only their separately verified S4 scope.
+                or event["seq"] > 26
             ):
                 foreign_change = True
             continue

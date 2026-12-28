@@ -8,7 +8,7 @@ from pathlib import Path
 from filelock import FileLock
 
 DATA = Path(
-    os.getenv("ONTOLOGY_DATA_ROOT", "/code/ontology-pipeline/p2-53e/ontology-data")
+    os.getenv("ONTOLOGY_DATA_ROOT", "/code/ontology-pipeline/p2-e/ontology-data")
 ).parent
 if (
     not DATA.is_absolute()

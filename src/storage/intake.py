@@ -35,6 +35,7 @@ def stage(store, path, filename=None, *, code="", supersedes=None):
     source = sha(path)
     with LOCK:
         guard()
+        (store.root / "docs").mkdir(parents=True, exist_ok=True)
         existing = store.resolve_doc_id(source_sha256=source)
         if existing:
             return existing, store.get_original_path(existing, source)
