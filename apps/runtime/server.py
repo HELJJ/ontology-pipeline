@@ -17,13 +17,23 @@ msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
 os.chdir(app)
 tmp = root / "temp"
 tmp.mkdir(exist_ok=True)
+runtime = app
+if os.getenv("WB_PHASE3_ROOT"):
+    import json
+    base = Path(os.environ["WB_PHASE3_ROOT"])
+    runtime = base / "wb"
+    os.environ["ONTOLOGY_DATA_ROOT"] = str(base / "ontology-data")
+    os.environ["STORAGE_READ_MODE"] = json.loads((base / "phase3.json").read_bytes())
 for key, folder in [("WB_TRIALS", "trials"), ("WB_BENCH", "bench")]:
     os.environ.pop(key, None)
-    if (app / folder).is_dir():
-        os.environ[key] = str(app / folder)
+    if (runtime / folder).is_dir():
+        os.environ[key] = str(runtime / folder)
 os.environ.update(
-    WB_HOME=str(app / "storage"),
-    WB_DB=str(app / "demo.sqlite"),
+    WB_HOME=str(runtime / "storage"),
+    WB_DB=str(app / "demo.sqlite" if runtime == app else (
+        base / "ontology-data/operations/workbench.sqlite"
+        if os.environ["STORAGE_READ_MODE"] == "v2" else runtime / "rollback.sqlite"
+    )),
     WB_API_PORT=str(port),
     TEMP=str(tmp),
     TMP=str(tmp),

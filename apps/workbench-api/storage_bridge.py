@@ -136,11 +136,16 @@ def bind_ledger(ledger):
         and ledger.path.parent.name != "wb"
     ):
         return
+    from src.storage.cutover import ledger_path
     from src.storage.fs_utils import DATA, LOCK, ROOT, atomic, check, encode, read
 
-    if ledger.path.resolve() != DATA / "wb/demo.sqlite":
+    if ledger.path.resolve() != ledger_path(DATA):
         check(mode() == "legacy", "noncanonical workbench ledger")
         return
+    if (DATA / "phase3.json").exists():
+        from src.storage.cutover import recover
+        with ledger.transaction() as db, LOCK:
+            recover(db)
     ledger.project_storage = True
     from src.storage.freshness import baseline, binding
     from src.storage.publication import invalidate
@@ -189,6 +194,8 @@ def commit(db, before):
         # A failed commit or a stopped projector leaves a durable rebuild barrier.
         atomic(ROOT / "ledger.pending", encode({"status": "reconcile"}))
         invalidate(ROOT)
+        from src.storage.cutover import append
+        append(db, before)
         db.commit()
         try:
             reconcile(db)

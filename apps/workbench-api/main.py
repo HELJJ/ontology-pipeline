@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
 from contextlib import asynccontextmanager
 from functools import wraps
@@ -54,6 +55,18 @@ async def lifespan(app):
     path = Path(os.getenv("WB_DB", home / "ledger.sqlite3"))
     if not path.is_absolute() or not home.is_absolute():
         raise ValueError("WB_HOME and WB_DB must be absolute")
+    from contextlib import nullcontext
+    guard = nullcontext()
+    if os.getenv("ONTOLOGY_DATA_ROOT"):
+        from src.storage.cutover import service
+        guard = service(path, home)
+    with guard:
+        async with running(app, home, path):
+            yield
+
+
+@asynccontextmanager
+async def running(app, home, path):
     app.state.storage = (
         path.with_suffix(".files")
         if os.getenv("WB_DB") and not os.getenv("WB_HOME")
@@ -103,6 +116,20 @@ async def lifespan(app):
 
 
 app = FastAPI(title="解析审核工作台", version="2.0.0", lifespan=lifespan)
+@app.exception_handler(sqlite3.OperationalError)
+async def ledger_failure(request, exc):
+    code = getattr(exc, "sqlite_errorcode", None)
+    busy = (code & 255) in (5, 6) if code is not None else str(exc) in (
+        "database is locked", "database table is locked"
+    )
+    if not busy:
+        raise exc
+    return JSONResponse(
+        {"detail": "Database busy. Check receipt before resubmitting."},
+        503, headers={"Retry-After": "1"},
+    )
+
+
 docs = load()
 api = APIRouter(
     prefix="/api/v1", responses={404: {"description": "文档、页或任务不存在"}}

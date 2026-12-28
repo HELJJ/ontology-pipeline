@@ -9,8 +9,9 @@ from src.storage.fs_utils import DATA
 
 def configure(wb):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/workbench-api"))
+    from src.storage.cutover import ledger_path
     os.environ.update(
-        WB_DB=str(wb / "demo.sqlite"),
+        WB_DB=str(ledger_path(wb.parent)),
         WB_HOME=str(wb / "storage"),
         WB_BENCH=str(wb / "bench"),
         WB_TRIALS=str(wb / "trials"),

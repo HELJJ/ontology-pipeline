@@ -281,9 +281,10 @@ def _capture(db, request, bound):
         token = None
         if bound:
             from src.storage.freshness import _authority, binding
+            from src.storage.cutover import ledger_path
             from src.storage.fs_utils import DATA
 
-            with _authority(DATA / "wb/demo.sqlite", db):
+            with _authority(ledger_path(DATA), db):
                 token = binding(db)
         return token, tuple(_inputs(db, rev) for rev in request.documents)
     finally:

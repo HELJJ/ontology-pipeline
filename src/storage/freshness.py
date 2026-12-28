@@ -94,7 +94,8 @@ def verify(root, *, logs=False, ledger=None):
     if root.name != "ontology-data":
         check(ledger is None, "invalid ledger root")
         return
-    dbpath = root.parent / "wb/demo.sqlite"
+    from .cutover import ledger_path, verify_log
+    dbpath = ledger_path(root.parent)
     marker = root / "projected_ledger.json"
     if not marker.exists() and not (root / "ledger.json").exists():
         check(ledger is None and not dbpath.exists(), "unbound workbench ledger")
@@ -104,6 +105,7 @@ def verify(root, *, logs=False, ledger=None):
     )
     expected = read(marker) if marker.exists() else baseline(root)
     with _authority(dbpath, ledger) as db:
+        verify_log(db, root.parent)
         actual = binding(db)
         check(actual == expected, "unprojected ledger change")
         check_authority(db)

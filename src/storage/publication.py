@@ -54,6 +54,8 @@ def publish(root):
             )
             try:
                 stage.rename(root / "indexes")
+                if os.name == "nt":
+                    return
                 fd = os.open(root, os.O_RDONLY)
                 try:
                     os.fsync(fd)

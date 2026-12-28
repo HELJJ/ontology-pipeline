@@ -12,8 +12,11 @@ DATA = Path(
 ).parent
 if (
     not DATA.is_absolute()
-    or DATA.parent != Path("/code/ontology-pipeline")
-    or not DATA.name.startswith("p2-")
+    or not (
+        (DATA.parent == Path("/code/ontology-pipeline") and DATA.name.startswith("p2-"))
+        or (os.getenv("WB_PHASE3_ROOT") == str(DATA) and DATA.name.startswith("workbench-")
+            and DATA.is_dir() and (DATA / "wb").is_dir())
+    )
     or DATA.resolve() != DATA
     or os.getenv("ONTOLOGY_DATA_ROOT", str(DATA / "ontology-data"))
     != str(DATA / "ontology-data")

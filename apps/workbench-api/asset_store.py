@@ -263,12 +263,13 @@ class AssetStore:
             ):
                 # A read-mode change must not change the identity or location
                 # of a previously accepted upload. Never trust arbitrary DB paths.
+                from src.storage.cutover import ledger_path
                 from src.storage.fs_utils import DATA, ROOT
                 from src.storage.store import JsonlBackend
 
                 incoming = ROOT / "incoming" / document_id / "original.pdf"
                 if (
-                    self.ledger.path.resolve() != DATA / "wb/demo.sqlite"
+                    self.ledger.path.resolve() != ledger_path(DATA)
                     or path.resolve() != path
                 ):
                     raise HTTPException(409, "unexpected asset path")
