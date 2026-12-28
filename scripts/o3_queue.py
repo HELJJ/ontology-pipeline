@@ -176,7 +176,9 @@ def decide(log: dict, *, max_attempts: int = 3) -> str:
     return "interrupted"
 
 
-def validate(rows, batch: dict, xs: dict[int, dict]) -> dict[str, dict]:
+def validate(
+    rows, batch: dict, xs: dict[int, dict], *, cand_mod=candidate
+) -> dict[str, dict]:
     """Validate returned rows against candidate rules; never raises on business rejections."""
     if not isinstance(rows, list) or any(
         not isinstance(r, dict)
@@ -194,7 +196,7 @@ def validate(rows, batch: dict, xs: dict[int, dict]) -> dict[str, dict]:
             result[str(n)] = {"errors": ["missing"]}
             continue
         row = by_id[n]
-        checked = candidate.check(row, xs[n])
+        checked = cand_mod.check(row, xs[n])
         checked["raw"] = {
             k: row[k]
             for k in ("n", "target", "question", "anchor", "answer")
@@ -297,10 +299,11 @@ def run(
     clock=time.time,
     sleep=time.sleep,
     jitter=lambda: random.uniform(0.0, 0.5),
+    cand_mod=candidate,
 ) -> dict:
     """Run the pre-registered 20-batch serial queue against a caller-supplied transport."""
-    plan = candidate.manifest(xs)
-    v.require(plan == v.read(candidate.PLAN), "unregistered")
+    plan = cand_mod.manifest(xs)
+    v.require(plan == v.read(cand_mod.PLAN), "unregistered")
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     checkpoint_path = directory / "checkpoint.json"
@@ -342,7 +345,7 @@ def run(
                 ):
                     if batch_logs:
                         sleep(max(0.0, batch_logs[-1]["next_at"] - clock()))
-                    req_body = candidate.body(xs, batch["group"], batch["slots"])
+                    req_body = cand_mod.body(xs, batch["group"], batch["slots"])
                     v.require(
                         v.key([v.URL, req_body]) == batch["request"], "body drift"
                     )
@@ -361,7 +364,7 @@ def run(
                     try:
                         rows = attempt(client, req_body, log, persist, clock)
                         if log.get("http") is not None and 200 <= log["http"] < 300:
-                            answers = validate(rows, batch, xs)
+                            answers = validate(rows, batch, xs, cand_mod=cand_mod)
                             v.require(
                                 not (state["results"].keys() & answers.keys()),
                                 "duplicate result",
