@@ -510,7 +510,7 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
     cq_ids_in_output = {r["id"] for r in stage_map["cq"]["items"]}
     queries = report["reports"]["queries"]
     answered_count = sum(1 for q in queries if q["status"] == "answered")
-    if len(queries) != 5 or report["reports"]["queries_executed"] != answered_count:
+    if report["reports"]["queries_executed"] != answered_count:
         raise ValueError(
             f"Query hit counter mismatch: queries={len(queries)}, queries_executed={report['reports']['queries_executed']}, answered={answered_count}"
         )
@@ -527,7 +527,7 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
     error_findings = [r for r in val_items if r["severity"] == "error"]
     suite_summaries = report["reports"].get("suite_summaries", {})
     any_suite_failed = any(not s.get("passed", False) for s in suite_summaries.values())
-    any_query_unanswered = any(q["status"] != "answered" for q in queries)
+    any_query_unanswered = any(q["status"] != "answered" for q in queries) or len(queries) != 5
     has_failure = bool(error_findings) or any_suite_failed or any_query_unanswered
 
     val_status = report["reports"]["validation"]

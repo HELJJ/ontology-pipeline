@@ -196,9 +196,10 @@
           "check_id": "QT-A112",
           "suite": "query",
           "passed": true,
-          "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜 / 非隔离工况）并与预期答案完全一致",
+          "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜 / 非隔离工况）并完成原文溯源核验",
           "metrics": {
             "row_count": 1,
+            "provenance_ok": true,
             "rendered_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
             "expected_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内"
           }
@@ -207,9 +208,10 @@
           "check_id": "QT-A111",
           "suite": "query",
           "passed": true,
-          "detail": "A111 SPARQL 查询逐行核验材料与示例原文归属配对、情态等级（recommended/宜）及同时加入语义，按绑定还原答案一致",
+          "detail": "A111 SPARQL 查询逐行核验材料与示例原文归属配对、情态等级（recommended/宜）及同时加入语义，并完成原文溯源核验",
           "metrics": {
             "row_count": 2,
+            "provenance_ok": true,
             "rendered_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
             "expected_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂"
           }
@@ -218,9 +220,10 @@
           "check_id": "QT-A045",
           "suite": "query",
           "passed": true,
-          "detail": "A045 SPARQL 查询逐行核验台车与两项能力特征及情态等级（recommended/宜），按绑定还原答案一致",
+          "detail": "A045 SPARQL 查询逐行核验台车与两项能力特征及情态等级（recommended/宜），并完成原文溯源核验",
           "metrics": {
             "row_count": 2,
+            "provenance_ok": true,
             "rendered_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
             "expected_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车"
           }
@@ -229,9 +232,10 @@
           "check_id": "QT-A101",
           "suite": "query",
           "passed": true,
-          "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m 与情态等级（unspecified/一般为），零串入特例分支",
+          "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m 与情态等级（unspecified/一般为），零串入特例分支并完成原文溯源核验",
           "metrics": {
             "row_count": 1,
+            "provenance_ok": true,
             "rendered_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
             "expected_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m"
           }
@@ -240,9 +244,10 @@
           "check_id": "QT-A057",
           "suite": "query",
           "passed": true,
-          "detail": "A057 SPARQL 查询逐行核验三项损害、受保护构件与强制情态（required/应），按绑定还原答案一致",
+          "detail": "A057 SPARQL 查询逐行核验三项损害、受保护构件与强制情态（required/应），并完成原文溯源核验",
           "metrics": {
             "row_count": 3,
+            "provenance_ok": true,
             "rendered_answer": "应防止划伤、刺破、烧伤防水板",
             "expected_answer": "应防止划伤、刺破、烧伤防水板"
           }
@@ -316,7 +321,8 @@
       "expected_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
       "rendered_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
       "passed": true,
-      "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜 / 非隔离工况）并与预期答案完全一致",
+      "provenance_ok": true,
+      "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜 / 非隔离工况）并完成原文溯源核验",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-657d62cd5ea1bd34",
@@ -341,7 +347,8 @@
       "expected_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
       "rendered_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
       "passed": true,
-      "detail": "A111 SPARQL 查询逐行核验材料与示例原文归属配对、情态等级（recommended/宜）及同时加入语义，按绑定还原答案一致",
+      "provenance_ok": true,
+      "detail": "A111 SPARQL 查询逐行核验材料与示例原文归属配对、情态等级（recommended/宜）及同时加入语义，并完成原文溯源核验",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-8b2f5962e6a25bce",
@@ -373,7 +380,8 @@
       "expected_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
       "rendered_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
       "passed": true,
-      "detail": "A045 SPARQL 查询逐行核验台车与两项能力特征及情态等级（recommended/宜），按绑定还原答案一致",
+      "provenance_ok": true,
+      "detail": "A045 SPARQL 查询逐行核验台车与两项能力特征及情态等级（recommended/宜），并完成原文溯源核验",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-9852719f1da04ffa",
@@ -403,7 +411,8 @@
       "expected_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
       "rendered_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
       "passed": true,
-      "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m 与情态等级（unspecified/一般为），零串入特例分支",
+      "provenance_ok": true,
+      "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m 与情态等级（unspecified/一般为），零串入特例分支并完成原文溯源核验",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331",
@@ -429,7 +438,8 @@
       "expected_answer": "应防止划伤、刺破、烧伤防水板",
       "rendered_answer": "应防止划伤、刺破、烧伤防水板",
       "passed": true,
-      "detail": "A057 SPARQL 查询逐行核验三项损害、受保护构件与强制情态（required/应），按绑定还原答案一致",
+      "provenance_ok": true,
+      "detail": "A057 SPARQL 查询逐行核验三项损害、受保护构件与强制情态（required/应），并完成原文溯源核验",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",
