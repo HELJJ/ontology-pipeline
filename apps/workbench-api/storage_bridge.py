@@ -2,10 +2,22 @@
 
 import json
 import logging
+import os
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from src.storage.runtime import mode
+
+
+def _link_evidence(archive, parsed):
+    # Windows service accounts may not hold SeCreateSymbolicLinkPrivilege.
+    if os.name == "nt":
+        shutil.copytree(parsed, archive / "raw")
+        shutil.copyfile(parsed / "_archive/result.zip", archive / "result.zip")
+    else:
+        (archive / "raw").symlink_to(parsed, target_is_directory=True)
+        (archive / "result.zip").symlink_to(parsed / "_archive/result.zip")
 
 
 def checked_sample(row, sample):
@@ -59,8 +71,7 @@ def checked_sample(row, sample):
                 check(sha256(blob).hexdigest() == checksum, "preparation drift")
                 archive = Path(tmp) / source
                 archive.mkdir()
-                (archive / "raw").symlink_to(parsed, target_is_directory=True)
-                (archive / "result.zip").symlink_to(parsed / "_archive/result.zip")
+                _link_evidence(archive, parsed)
                 projected = baseline(
                     dict(dict(row), archive_path=str(archive), pdf_path=str(pdf)), blob
                 )
@@ -77,8 +88,7 @@ def checked_sample(row, sample):
         with TemporaryDirectory() as tmp:
             archive = Path(tmp) / source
             archive.mkdir()
-            (archive / "raw").symlink_to(parsed, target_is_directory=True)
-            (archive / "result.zip").symlink_to(parsed / "_archive/result.zip")
+            _link_evidence(archive, parsed)
             projected = assemble(
                 archive,
                 None,

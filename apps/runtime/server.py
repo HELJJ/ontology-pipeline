@@ -23,6 +23,9 @@ os.chdir(app)
 tmp = root / "temp"
 tmp.mkdir(exist_ok=True)
 runtime = app
+if root.name == "release" and root.parent.name.startswith("workbench-"):
+    if Path(os.getenv("WB_PHASE3_ROOT", ".")) != root.parent:
+        raise RuntimeError("Missing or mismatched WB_PHASE3_ROOT")
 if os.getenv("WB_PHASE3_ROOT"):
     import json
 

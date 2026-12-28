@@ -58,6 +58,12 @@ async def lifespan(app):
     from contextlib import nullcontext
 
     guard = nullcontext()
+    if not os.getenv("ONTOLOGY_DATA_ROOT") and (
+        os.getenv("WB_PHASE3_ROOT")
+        or (path.parent.parent / "phase3.json").exists()
+        or (path.parent.parent / "stopped.json").exists()
+    ):
+        raise ValueError("missing storage binding")
     if os.getenv("ONTOLOGY_DATA_ROOT"):
         from src.storage.cutover import service
 
