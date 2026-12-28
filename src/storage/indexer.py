@@ -3,11 +3,12 @@ from .fs_utils import read,check,lines,inventory,sha,jsonl,atomic
 from .review_projector import stale
 from .jsonl_backend import validate
 
-def indexes(root):
+def indexes(root,*,only=None,pointer=None):
  registry=[];queue=[];chunks=[];ontology=[]
  for doc in sorted((root/'docs').iterdir()):
+  if only is not None and doc.name!=only:continue
   manifest=read(doc/'manifest.json')
-  cur=read(doc/'current.json')
+  cur=pointer or read(doc/'current.json')
   check(doc.name==manifest['doc_id'] and cur['run_id'] in manifest['runs'],doc)
   run=doc/'runs'/cur['run_id']
   meta=read(run/'run.json')
@@ -36,9 +37,11 @@ def indexes(root):
     for u in c['units']:
      if u['id'] in cq['released'] and u['status']=='ready':
       ontology.append(dict(**identity,tier=tier,unit_id=u['id'],sources=u['sources'],chunk_id=c['chunk_id']))
+ check(only is None or len(registry)==1,only)
  return {k+'.jsonl':jsonl(v) for k,v in dict(document_registry=registry,quarantine_queue=queue,chunk_manifest=chunks,ontology_manifest=ontology).items()}
 
 def rebuild(root):
  for k,b in indexes(root).items():atomic(root/'indexes'/k,b)
+
 
 

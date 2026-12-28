@@ -70,8 +70,12 @@ def execute(mode):
   check({p.name for p in (doc/'runs').iterdir()}==set(m['runs']),doc)
   check({p.stem for p in (doc/'original').iterdir()}=={o['source_sha256'] for o in m['originals']} and len(list((doc/'original').iterdir()))==len(m['originals']),doc)
  check({p.name for p in (ROOT/'docs').iterdir()}==set(current),'extra docs')
- for key,rid in current.items():emit(ROOT/'docs'/key/'current.json',encode(dict(run_id=rid)))
- if mode=='apply':rebuild(ROOT)
+ for key,rid in current.items():
+  path=ROOT/'docs'/key/'current.json'
+  if mode=='apply' and not path.exists():
+   indexes(ROOT,only=key,pointer=dict(run_id=rid))
+  emit(path,encode(dict(run_id=rid)))
+ if mode=='apply' and not (ROOT/'indexes').exists():rebuild(ROOT)
  audit.update(regression(ROOT,indexes(ROOT)))
  check(sync()[:2]==(hashes,times),'legacy changed')
  audit.update(sync_sha256=sha(LEGACY/'sync_manifest.json'),max_path=max(len(str(p)) for p in (ROOT/'docs').rglob('*')),max_doc_id=max(map(len,current)))
@@ -91,4 +95,5 @@ def main():
  args=parser.parse_args()
  check(args.apply!=args.dry_run,'choose exactly one mode')
  with LOCK:execute('apply' if args.apply else 'dry')
+
 
