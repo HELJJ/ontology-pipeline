@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from pyoxigraph import DefaultGraph, RdfFormat, Triple, parse, serialize
 
-from ..builds import Builds, identity, validate
+from ..builds import Builds, matches_identity, validate
 from ..contracts import STAGES, Context, Export, ExportFile, Handler, validation_status
 from ..release import require
 from .graph import VERSION, graph
@@ -29,7 +29,7 @@ def _check(context):
         "export requires successful validation",
     )
     require(
-        identity(context.request, context.materials) == context.build_id, "wrong build"
+        matches_identity(context.build_id,context.request,context.materials), "wrong build"
     )
     for index, step in enumerate(context.previous):
         validate(
