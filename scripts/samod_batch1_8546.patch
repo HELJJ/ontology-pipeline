@@ -1,0 +1,31 @@
+--- a/apps/workbench-web/src/ontology/model.ts
++++ b/apps/workbench-web/src/ontology/model.ts
+@@ -44,6 +44,8 @@
+   reports: {
+     validation: "unverified" | "failed" | "passed";
+     queries_executed: number;
++    queries_attempted?: number;
++    queries_passed?: number;
+     triples?: number;
+     queries?: {
+       question: string;
+--- a/apps/workbench-web/src/ontology/Results.vue
++++ b/apps/workbench-web/src/ontology/Results.vue
+@@ -254,7 +254,7 @@
+           >{{ o.items.length }} {{ counts[o.stage] }}　</span
+         >
+         {{ report.reports.triples }} 三元组 ·
+-        {{ report.reports.queries_executed }} /
++        {{ report.reports.queries_passed ?? report.reports.queries_executed }} /
+         {{ report.reports.queries.length }} 查询命中
+         <details style="margin-top: 8px">
+           <summary style="cursor: pointer">逐题查询、答案与原文证据</summary>
+@@ -298,7 +298,7 @@
+               ? "验证未通过，已阻断导出"
+               : "图谱可回答性未验证，已阻断导出"
+         }}
+-        · 实际查询 {{ report.reports.queries_executed }} 条
++        · 实际查询 {{ report.reports.queries_attempted ?? report.reports.queries_executed }} 条
+       </p>
+       <p v-if="projected && (tab === 'validation' || tab === 'export')">
+         验证和导出属于整项联合构建，无法拆分。请切换至完整联合范围查看。

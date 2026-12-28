@@ -21,6 +21,7 @@ from .builder import (
     RDFS_NS,
     SamodBatch1Bundle,
 )
+from .grounding import grounding_errors
 from .models import (
     ALLOWED_XSD_DATATYPES,
     SamodCheckResult,
@@ -33,22 +34,6 @@ MANUFACTURER_MODEL_RE = re.compile(
     r"(?<![A-Za-z0-9])[A-Z]{2,5}[-_]?\d{2,}[A-Z0-9]*(?![A-Za-z0-9]))"
 )
 CATCHALL_CLASS_RE = re.compile(r"^(?:其他|其它|杂项|未分类|other|misc)$", re.IGNORECASE)
-
-# Datatype properties whose literal values must appear verbatim in bound evidence source_text
-SOURCE_GROUNDED_DP_NAMES: frozenset[str] = frozenset(
-    {
-        "clauseNo",
-        "modalityRaw",
-        "representativeExampleRaw",
-        "comparatorRaw",
-        "numericValue",
-        "minValue",
-        "maxValue",
-        "unit",
-        "valueRaw",
-        "conditionRaw",
-    }
-)
 
 
 def _class_ancestors(bundle: SamodBatch1Bundle) -> dict[str, set[str]]:
@@ -88,17 +73,18 @@ def _safe_float(val: Any) -> float | None:
         return None
 
 
-def _num_token(val: float) -> str:
-    f = float(val)
-    return str(int(f)) if f.is_integer() else f"{f:g}"
+def _primary_span(owner: Any) -> tuple[int, int]:
+    """DT-02 rejects missing citations. Keep cross-layer diagnostics available."""
+    refs = owner.provenance
+    if not refs:
+        return (-1, -1)
+    ref = refs[0] if isinstance(refs, tuple) else refs
+    span = getattr(ref, "span", None)
+    return span if isinstance(span, tuple) and len(span) == 2 else (-1, -1)
 
 
 def _span_contained(inner: tuple[int, int], outer: tuple[int, int]) -> bool:
     return outer[0] <= inner[0] and inner[1] <= outer[1]
-
-
-def _span_overlaps(a: tuple[int, int], b: tuple[int, int]) -> bool:
-    return max(a[0], b[0]) < min(a[1], b[1])
 
 
 def _order_by_source(items: set[str], source_text: str) -> list[str]:
@@ -178,9 +164,9 @@ def run_model_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
             if cn is None:
                 bad_o4_refs.append(f"{qs.unit_code}:node:{nid}")
                 continue
-            if cn.unit_id != qs.provenance.unit_id or cn.clause_no != qs.clause_no:
+            if cn.unit_id != getattr(qs.provenance, "unit_id", None) or cn.clause_no != qs.clause_no:
                 bad_o4_refs.append(
-                    f"{qs.unit_code}:node_unit_mismatch:{nid}:{cn.unit_id}!={qs.provenance.unit_id}"
+                    f"{qs.unit_code}:node_unit_mismatch:{nid}:{cn.unit_id}"
                 )
             if cn.is_quarantined_exception:
                 if cn.cq_id is not None:
@@ -386,13 +372,18 @@ def run_model_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
 
 
 def run_data_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
+    return _run_data_tests(bundle, grounding_errors(bundle))
+
+
+def _run_data_tests(
+    bundle: SamodBatch1Bundle, errors: dict[str, list[str]]
+) -> SamodSuiteSummary:
     """SAMOD Data Test: ABox schema, strict evidence ownership & source grounding, cross-layer parity."""
     checks: list[SamodCheckResult] = []
     cls_by_id = {c.elem_id: c for c in bundle.classes}
     op_by_id = {p.elem_id: p for p in bundle.object_properties}
     dp_by_id = {p.elem_id: p for p in bundle.datatype_properties}
     ins_by_id = {i.elem_id: i for i in bundle.instances}
-    ev_by_id = {e.id: e for e in bundle.evidences}
     ancestors = _class_ancestors(bundle)
 
     # Index ABox assertions by (subject_elem_id, predicate_english_label) for cross-layer checks
@@ -462,118 +453,7 @@ def run_data_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
     )
 
     # DT-02: Strict verbatim provenance, bbox, clause_no, evidence_ids ownership & source-text grounding
-    prov_errors: list[str] = []
-    for elem in (*bundle.classes, *bundle.object_properties, *bundle.datatype_properties):
-        for ev_id in elem.evidence_ids:
-            if ev_id not in ev_by_id:
-                prov_errors.append(f"tbox_missing_ev:{elem.elem_id}:{ev_id}")
-
-    def check_prov(owner_id: str, pref: Any) -> None:
-        ev = ev_by_id.get(pref.evidence_id)
-        if ev is None:
-            prov_errors.append(f"missing_ev:{owner_id}:{pref.evidence_id}")
-            return
-        a, b = pref.span
-        if not (0 <= a < b <= len(ev.source_text)) or ev.source_text[a:b] != pref.quote_excerpt:
-            prov_errors.append(f"span_mismatch:{owner_id}:{pref.span}")
-        if pref.physical_page != ev.locator.physical_page or pref.block_path != ev.locator.block_path:
-            prov_errors.append(f"locator_mismatch:{owner_id}")
-        if tuple(pref.bbox) != tuple(ev.locator.bbox):
-            prov_errors.append(f"bbox_mismatch:{owner_id}:{pref.bbox}!={ev.locator.bbox}")
-        if pref.unit_id != ev.unit_id or pref.standard_code != ev.standard_code:
-            prov_errors.append(f"unit_or_std_mismatch:{owner_id}")
-        if pref.clause_no != ev.clause_no:
-            prov_errors.append(f"clause_no_mismatch:{owner_id}:{pref.clause_no}!={ev.clause_no}")
-        if tuple(pref.section_path) != tuple(ev.section_path):
-            prov_errors.append(f"section_path_mismatch:{owner_id}")
-
-    for ins in bundle.instances:
-        if tuple(dict.fromkeys(p.evidence_id for p in ins.provenance)) != ins.evidence_ids:
-            prov_errors.append(f"ins_ev_ids_mismatch:{ins.elem_id}")
-        for pref in ins.provenance:
-            check_prov(ins.elem_id, pref)
-
-    for asrt in bundle.assertions:
-        check_prov(asrt.assertion_id, asrt.provenance)
-        ev_id = asrt.provenance.evidence_id
-        # Assert evidence_ids strictly equals (provenance.evidence_id,) -> catches onlyId mutation
-        if asrt.evidence_ids != (ev_id,):
-            prov_errors.append(
-                f"asrt_ev_ids_mismatch:{asrt.assertion_id}:{asrt.evidence_ids}!=({ev_id},)"
-            )
-        # Assert evidence_id belongs to subject (and object for object assertions) -> catches citeBoth/wrongcite
-        subj_ins = ins_by_id.get(asrt.subject_elem_id)
-        subj_spans: list[tuple[int, int]] = []
-        if subj_ins is not None:
-            if ev_id not in subj_ins.evidence_ids:
-                prov_errors.append(
-                    f"asrt_subj_ev_mismatch:{asrt.assertion_id}:{ev_id} not in {subj_ins.evidence_ids}"
-                )
-            subj_spans = [p.span for p in subj_ins.provenance if p.evidence_id == ev_id]
-        if asrt.kind == "object" and asrt.object_elem_id:
-            obj_ins = ins_by_id.get(asrt.object_elem_id)
-            obj_spans: list[tuple[int, int]] = []
-            if obj_ins is not None:
-                if ev_id not in obj_ins.evidence_ids:
-                    prov_errors.append(
-                        f"asrt_obj_ev_mismatch:{asrt.assertion_id}:{ev_id} not in {obj_ins.evidence_ids}"
-                    )
-                obj_spans = [p.span for p in obj_ins.provenance if p.evidence_id == ev_id]
-            # Object assertion span must overlap at least one provenance span of subject or object
-            if (subj_spans or obj_spans) and not any(
-                _span_overlaps(asrt.provenance.span, sp) for sp in (*subj_spans, *obj_spans)
-            ):
-                prov_errors.append(
-                    f"asrt_obj_span_unrelated:{asrt.assertion_id}:{asrt.provenance.span}"
-                )
-        # Datatype assertion span must be strictly contained in its subject instance span, and
-        # source-grounded literal values must appear verbatim in the assertion's own quote_excerpt!
-        if asrt.kind == "datatype" and asrt.predicate_elem_id in dp_by_id and ev_id in ev_by_id:
-            if subj_spans and not any(_span_contained(asrt.provenance.span, sp) for sp in subj_spans):
-                prov_errors.append(
-                    f"asrt_span_outside_subject:{asrt.assertion_id}:{asrt.provenance.span} not in {subj_spans}"
-                )
-            dp_en = dp_by_id[asrt.predicate_elem_id].english_label
-            if dp_en in SOURCE_GROUNDED_DP_NAMES:
-                excerpt = asrt.provenance.quote_excerpt
-                val = asrt.literal_value
-                if isinstance(val, (int, float)) and not isinstance(val, bool):
-                    tok = _num_token(val)
-                    if tok not in excerpt:
-                        prov_errors.append(f"asrt_num_not_in_excerpt:{asrt.assertion_id}:{tok}")
-                elif isinstance(val, str) and val != "无附加条件" and val not in excerpt:
-                    prov_errors.append(f"asrt_text_not_in_excerpt:{asrt.assertion_id}:{val}")
-
-    for cn in bundle.condition_nodes:
-        check_prov(cn.node_id, cn.provenance)
-        if cn.provenance.evidence_id != cn.evidence_ids[0]:
-            prov_errors.append(f"cnd_primary_ev_mismatch:{cn.node_id}")
-        ev = ev_by_id.get(cn.provenance.evidence_id)
-        if ev is not None:
-            if cn.condition_raw and cn.condition_raw != "无附加条件" and cn.condition_raw not in ev.source_text:
-                prov_errors.append(f"cnd_cond_not_in_source:{cn.node_id}:{cn.condition_raw}")
-            if cn.modality_raw and cn.modality_raw not in ev.source_text:
-                prov_errors.append(f"cnd_modal_not_in_source:{cn.node_id}:{cn.modality_raw}")
-            if cn.limit_spec is not None:
-                ls = cn.limit_spec
-                if ls.raw_text not in ev.source_text:
-                    prov_errors.append(f"cnd_limit_raw_not_in_source:{cn.node_id}:{ls.raw_text}")
-                if ls.unit not in ev.source_text:
-                    prov_errors.append(f"cnd_limit_unit_not_in_source:{cn.node_id}:{ls.unit}")
-                if ls.comparator_raw not in ev.source_text:
-                    prov_errors.append(f"cnd_limit_comp_not_in_source:{cn.node_id}:{ls.comparator_raw}")
-                if ls.numeric_value is not None and _num_token(ls.numeric_value) not in ev.source_text:
-                    prov_errors.append(f"cnd_limit_num_not_in_source:{cn.node_id}:{ls.numeric_value}")
-                if ls.min_value is not None and _num_token(ls.min_value) not in ev.source_text:
-                    prov_errors.append(f"cnd_limit_min_not_in_source:{cn.node_id}:{ls.min_value}")
-                if ls.max_value is not None and _num_token(ls.max_value) not in ev.source_text:
-                    prov_errors.append(f"cnd_limit_max_not_in_source:{cn.node_id}:{ls.max_value}")
-
-    for qs in bundle.query_skeletons:
-        check_prov(qs.cq_id, qs.provenance)
-        if qs.provenance.quote_excerpt != qs.expected_answer:
-            prov_errors.append(f"qs_quote_excerpt_mismatch:{qs.unit_code}")
-
+    prov_errors = [f"{code}:{issue}" for code, issues in errors.items() for issue in issues]
     dt02_ok = not prov_errors
     checks.append(
         SamodCheckResult(
@@ -659,16 +539,16 @@ def run_data_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
         if req.condition_node_id != cn.node_id:
             cross_errors.append(f"req_cnd_mismatch:{cn.node_id}:{req.condition_node_id}")
         # Branch span containment: req, linked OperatingCondition, linked QuantityLimit, and their
-        # assertions must stay strictly within cn.provenance.span (blocks sameBranch / sameClause borrowing!)
-        if req.provenance[0].span != cn.provenance.span:
-            cross_errors.append(f"req_span_mismatch:{cn.node_id}:{req.provenance[0].span}!={cn.provenance.span}")
+        # assertions must stay strictly within _primary_span(cn) (blocks sameBranch / sameClause borrowing!)
+        if _primary_span(req) != _primary_span(cn):
+            cross_errors.append(f"req_span_mismatch:{cn.node_id}:{_primary_span(req)}!={_primary_span(cn)}")
         for a in bundle.assertions:
             if a.subject_elem_id == req.elem_id and a.predicate_elem_id in op_by_id:
                 p_en = op_by_id[a.predicate_elem_id].english_label
                 if p_en in ("hasOperatingCondition", "hasQuantityLimit", "priorityOver") and not _span_contained(
-                    a.provenance.span, cn.provenance.span
+                    _primary_span(a), _primary_span(cn)
                 ):
-                    cross_errors.append(f"req_link_span_outside_branch:{cn.node_id}:{p_en}:{a.provenance.span}")
+                    cross_errors.append(f"req_link_span_outside_branch:{cn.node_id}:{p_en}:{_primary_span(a)}")
 
         # Target subject binding parity (equipment/process must match cn.target_subject_elem_id and own evidence)
         subj_targets = (
@@ -728,16 +608,16 @@ def run_data_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
                         cross_errors.append(
                             f"cross_clause_cond:{cn.node_id}:{cond_ins.evidence_ids}!={cn.evidence_ids}"
                         )
-                    if not _span_contained(cond_ins.provenance[0].span, cn.provenance.span):
+                    if not _span_contained(_primary_span(cond_ins), _primary_span(cn)):
                         cross_errors.append(
-                            f"cond_span_outside_branch:{cn.node_id}:{cond_ins.provenance[0].span} not in {cn.provenance.span}"
+                            f"cond_span_outside_branch:{cn.node_id}:{_primary_span(cond_ins)} not in {_primary_span(cn)}"
                         )
                     for ca in bundle.assertions:
                         if ca.subject_elem_id == cond_id and not _span_contained(
-                            ca.provenance.span, cn.provenance.span
+                            _primary_span(ca), _primary_span(cn)
                         ):
                             cross_errors.append(
-                                f"cond_asrt_span_outside_branch:{cn.node_id}:{ca.assertion_id}:{ca.provenance.span}"
+                                f"cond_asrt_span_outside_branch:{cn.node_id}:{ca.assertion_id}:{_primary_span(ca)}"
                             )
                     if dat_by_sp.get((cond_id, "conditionKind")) != [cn.condition_kind]:
                         cross_errors.append(
@@ -772,16 +652,16 @@ def run_data_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
                         cross_errors.append(
                             f"cross_clause_limit:{cn.node_id}:{lim_ins.evidence_ids}!={cn.evidence_ids}"
                         )
-                    if not _span_contained(lim_ins.provenance[0].span, cn.provenance.span):
+                    if not _span_contained(_primary_span(lim_ins), _primary_span(cn)):
                         cross_errors.append(
-                            f"limit_span_outside_branch:{cn.node_id}:{lim_ins.provenance[0].span} not in {cn.provenance.span}"
+                            f"limit_span_outside_branch:{cn.node_id}:{_primary_span(lim_ins)} not in {_primary_span(cn)}"
                         )
                     for la in bundle.assertions:
                         if la.subject_elem_id == lim_id and not _span_contained(
-                            la.provenance.span, cn.provenance.span
+                            _primary_span(la), _primary_span(cn)
                         ):
                             cross_errors.append(
-                                f"limit_asrt_span_outside_branch:{cn.node_id}:{la.assertion_id}:{la.provenance.span}"
+                                f"limit_asrt_span_outside_branch:{cn.node_id}:{la.assertion_id}:{_primary_span(la)}"
                             )
                     if dat_by_sp.get((lim_id, "comparator")) != [ls.comparator]:
                         cross_errors.append(f"limit_comp_mismatch:{cn.node_id}")
@@ -913,7 +793,7 @@ def _sparql_rows(store: ox.Store, query: str) -> list[dict[str, str]]:
 def _ev_id_from_iri(iri: str) -> str:
     if iri.startswith(ONT_NAMESPACE):
         return iri[len(ONT_NAMESPACE) :]
-    return iri
+    return ""
 
 
 def _single_val(rows: list[dict[str, str]], key: str) -> str | None:
@@ -925,6 +805,12 @@ def _single_val(rows: list[dict[str, str]], key: str) -> str | None:
 
 
 def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[dict[str, Any]]]:
+    return _run_query_tests(bundle, grounding_errors(bundle))
+
+
+def _run_query_tests(
+    bundle: SamodBatch1Bundle, errors: dict[str, list[str]]
+) -> tuple[SamodSuiteSummary, list[dict[str, Any]]]:
     """SAMOD Query Test: Execute real SPARQL 1.1 queries over compiled TTL and assert 5/5 exact match."""
     store = ox.Store()
     store.load(bundle.ttl_text.encode("utf-8"), ox.RdfFormat.TURTLE)
@@ -941,7 +827,7 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
         cn = cn_by_cq.get(qs.cq_id)
         if cn is None or not isinstance(exp, dict):
             return False
-        if exp.get("evidence_id") != qs.provenance.evidence_id:
+        if exp.get("evidence_id") != getattr(qs.provenance, "evidence_id", None):
             return False
         if exp.get("modality_level") != cn.modality_level or exp.get("modality_raw") != cn.modality_raw:
             return False
@@ -964,6 +850,8 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
         """Single source of truth for per-CQ provenance verification (attributes failures to that CQ only)."""
         if qs is None:
             return False, "missing_query_skeleton", None
+        if qs.unit_code in errors:
+            return False, f"{qs.unit_code}:{errors[qs.unit_code][0]}", None
         if not rows:
             return False, f"{qs.unit_code}:empty_sparql_rows", None
         row_ev_ids = {_ev_id_from_iri(r.get("ev", "")) for r in rows}
@@ -971,25 +859,8 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
             return False, f"{qs.unit_code}:multiple_or_missing_ev:{sorted(row_ev_ids)}", None
         actual_ev_id = next(iter(row_ev_ids))
         ev = ev_by_id.get(actual_ev_id)
-        if ev is None or actual_ev_id != qs.provenance.evidence_id:
+        if ev is None or actual_ev_id != getattr(qs.provenance, "evidence_id", None):
             return False, f"{qs.unit_code}:evidence_id_mismatch:{actual_ev_id}", None
-        if ev.release_version < 1:
-            return False, f"{qs.unit_code}:invalid_release_version", None
-        if ev.locator.physical_page != qs.provenance.physical_page:
-            return False, f"{qs.unit_code}:page_mismatch:{qs.provenance.physical_page}!={ev.locator.physical_page}", None
-        if ev.locator.block_path != qs.provenance.block_path:
-            return False, f"{qs.unit_code}:block_path_mismatch", None
-        if tuple(ev.locator.bbox) != tuple(qs.provenance.bbox):
-            return False, f"{qs.unit_code}:bbox_mismatch", None
-        if qs.provenance.clause_no != ev.clause_no or qs.provenance.unit_id != ev.unit_id:
-            return False, f"{qs.unit_code}:clause_or_unit_mismatch", None
-        a, b = qs.provenance.span
-        if (
-            qs.provenance.quote_excerpt != qs.expected_answer
-            or not (0 <= a < b <= len(ev.source_text))
-            or ev.source_text[a:b] != qs.expected_answer
-        ):
-            return False, f"{qs.unit_code}:quote_or_span_mismatch", None
         return True, "", ev.locator.physical_page
 
     prov_results: dict[str, tuple[bool, str, int | None]] = {}
@@ -1020,7 +891,7 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
             and row.get("unit") == exp112.get("unit")
             and row.get("mod") == exp112.get("modality_level")
             and row.get("modRaw") == exp112.get("modality_raw")
-            and ev_id == q112.provenance.evidence_id
+            and ev_id == getattr(q112.provenance, "evidence_id", None)
             and ev_id in ev_by_id
             and rendered_112 == q112.expected_answer
         )
@@ -1106,7 +977,7 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
             and co_add == exp111.get("co_addition_semantics")
             and mod == exp111.get("modality_level")
             and mod_raw == exp111.get("modality_raw")
-            and ev_id == q111.provenance.evidence_id
+            and ev_id == getattr(q111.provenance, "evidence_id", None)
             and rendered_111 == q111.expected_answer
         )
     ok_111 = sem_ok_111 and prov_ok_111
@@ -1177,7 +1048,7 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
             and caps == set(exp045.get("capabilities", ()))
             and mod == exp045.get("modality_level")
             and mod_raw == exp045.get("modality_raw")
-            and ev_id == q045.provenance.evidence_id
+            and ev_id == getattr(q045.provenance, "evidence_id", None)
             and rendered_045 == q045.expected_answer
         )
     ok_045 = sem_ok_045 and prov_ok_045
@@ -1252,7 +1123,7 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
             and row.get("mod") == exp101.get("modality_level")
             and row.get("modRaw") == exp101.get("modality_raw")
             and no_exc_leak
-            and ev_id == q101.provenance.evidence_id
+            and ev_id == getattr(q101.provenance, "evidence_id", None)
             and rendered_101 == q101.expected_answer
         )
     ok_101 = sem_ok_101 and prov_ok_101
@@ -1325,7 +1196,7 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
             and mod == exp057.get("modality_level")
             and mod_raw == exp057.get("modality_raw")
             and pol == exp057.get("polarity")
-            and ev_id == q057.provenance.evidence_id
+            and ev_id == getattr(q057.provenance, "evidence_id", None)
             and rendered_057 == q057.expected_answer
         )
     ok_057 = sem_ok_057 and prov_ok_057
@@ -1399,7 +1270,7 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
     )
     probe_rows = _sparql_rows(store, probe_q)
     by_kind = {r["condKind"]: r for r in probe_rows}
-    ev_101 = ev_by_id.get(q101.provenance.evidence_id) if q101 else None
+    ev_101 = ev_by_id.get(getattr(q101.provenance, "evidence_id", None)) if q101 else None
     iso_ok = (
         len(probe_rows) == 2
         and set(by_kind) == {"general", "special_isolated"}
@@ -1440,13 +1311,13 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
     # 7) Provenance roundtrip summary aggregated directly from per-CQ provenance checks (100% in sync!)
     resolved_pages: dict[str, int] = {}
     prov_failures: list[str] = []
-    for code in ("A112", "A111", "A045", "A101", "A057"):
+    for _, code, *_ in LOCKED_5_CQS:
         p_ok, p_err, p_page = prov_results[code]
         if p_ok and p_page is not None:
             resolved_pages[code] = p_page
         else:
-            prov_failures.append(p_err or f"{code}:provenance_failed")
-    prov_roundtrip_ok = len(executed_queries) == 5 and not prov_failures
+            prov_failures.append(f"{code}:missing_query_skeleton" if code not in qs_by_code else p_err)
+    prov_roundtrip_ok = len(executed_queries) == len(LOCKED_5_CQS) and not prov_failures
     checks.append(
         SamodCheckResult(
             check_id="QT-PROVENANCE",
@@ -1470,21 +1341,36 @@ def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[
         failed_checks=len(checks) - passed_n,
         checks=tuple(checks),
     )
-    return summary, executed_queries
+    by_code = {q["unit_code"]: q for q in executed_queries}
+    results = []
+    for n, code, cq_id, *_ in LOCKED_5_CQS:
+        if code in by_code:
+            results.append({**by_code[code], "cq_id": cq_id})
+            continue
+        row = bundle.o3_rows[n]
+        results.append({
+            "unit_code": code, "cq_id": cq_id, "question": row["question"],
+            "expected_answer": row["quote_answer"], "rendered_answer": "",
+            "attempted": False, "passed": False, "provenance_ok": False,
+            "detail": f"{code} 缺少查询骨架，未执行", "sparql_rows": [],
+            "evidence_id": row["evidence_id"],
+        })
+    return summary, results
 
 
 def run_all_samod_tests(bundle: SamodBatch1Bundle) -> dict[str, Any]:
     """Run Model Test, Data Test, and Query Test and aggregate report."""
+    errors = grounding_errors(bundle)
     model_res = run_model_tests(bundle)
-    data_res = run_data_tests(bundle)
-    query_res, executed_queries = run_query_tests(bundle)
+    data_res = _run_data_tests(bundle, errors)
+    query_res, executed_queries = _run_query_tests(bundle, errors)
     cq_passed = sum(1 for q in executed_queries if q["passed"])
     return {
         "batch_metadata": bundle.metadata.model_dump(mode="json"),
         "overall_passed": model_res.passed and data_res.passed and query_res.passed,
-        "cq_pass_ratio": f"{cq_passed}/{len(executed_queries)}",
+        "cq_pass_ratio": f"{cq_passed}/{len(LOCKED_5_CQS)}",
         "cq_passed_count": cq_passed,
-        "cq_total_count": len(executed_queries),
+        "cq_total_count": len(LOCKED_5_CQS),
         "suites": {
             "model_test": model_res.model_dump(mode="json"),
             "data_test": data_res.model_dump(mode="json"),

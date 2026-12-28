@@ -890,3 +890,182 @@ def test_cli_pipeline_e2e_and_history_immutability(monkeypatch, tmp_path):
     ):
         p = Path(tmp_path) / rel
         assert p.is_file() and p.stat().st_size > 0, f"Missing or empty output: {rel}"
+
+
+def _check_isolated_failure(bundle, code, attempts=5):
+    report = run_all_samod_tests(bundle)
+    assert not report["overall_passed"] and report["cq_pass_ratio"] == "4/5"
+    assert {"DT-02", f"QT-{code}", "QT-PROVENANCE"} <= set(_failed_check_ids(report))
+    results = report["executed_queries"]
+    assert len(results) == report["cq_total_count"] == 5
+    assert [q["unit_code"] for q in results if not q["passed"]] == [code]
+    bad = next(q for q in results if q["unit_code"] == code)
+    assert not bad["rendered_answer"] and not bad["provenance_ok"]
+    payload = build_workbench_8546_payload(bundle, report)
+    assert validate_workbench_8546_payload(payload)["export_blocked"]
+    view = payload["report"]["reports"]
+    assert view["queries_attempted"] == attempts
+    assert view["queries_executed"] == view["queries_passed"] == 4
+    assert len(view["queries"]) == 5
+    for q in view["queries"]:
+        if q["query"]["cq_id"] == bad["cq_id"]:
+            assert (
+                q["status"] == "unanswered" and not q["answer"] and q["answers"] == []
+            )
+            assert "查询命中并核验" not in q["selection"]
+        else:
+            assert q["status"] == "answered" and q["answer"] == q["expected_answer"]
+
+
+def test_all_assertion_citations(offline_bundle):
+    """Every distinct citation substitution, including unchanged RDF and same-clause swaps."""
+    from src.ontology.samod_batch1.grounding import grounding_errors
+
+    b = offline_bundle
+    owners = {q.provenance.evidence_id: q.unit_code for q in b.query_skeletons}
+    refs = {a.provenance for a in b.assertions}
+    assert len(refs) == 30
+    assert len(b.assertions) == 96
+    assert {a.predicate_elem_id for a in b.assertions} == {
+        p.elem_id for p in (*b.object_properties, *b.datatype_properties)
+    }
+    for i, a in enumerate(b.assertions):
+        code = owners[a.provenance.evidence_id]
+        before, after = b.assertions[:i], b.assertions[i + 1 :]
+
+        def changed(before=before, a=a, after=after, **kw):
+            return replace(b, assertions=before + (a.model_copy(update=kw),) + after)
+
+        for ref in refs:
+            errors = grounding_errors(changed(provenance=ref))
+            assert set(errors) == (set() if ref == a.provenance else {code}), (
+                a,
+                ref,
+                errors,
+            )
+        for field in (
+            "subject_elem_id",
+            "predicate_elem_id",
+            "object_elem_id" if a.kind == "object" else "literal_value",
+        ):
+            replacement = next(
+                getattr(x, field)
+                for x in b.assertions
+                if x.kind == a.kind and getattr(x, field) != getattr(a, field)
+            )
+            assert set(grounding_errors(changed(**{field: replacement}))) == {code}
+        other = next(e for e in owners if e != a.provenance.evidence_id)
+        for ids in (
+            (),
+            (other,),
+            (*a.evidence_ids, other),
+            (other, *a.evidence_ids),
+            a.evidence_ids * 2,
+        ):
+            assert set(grounding_errors(changed(evidence_ids=ids))) == {code}
+        assert set(grounding_errors(replace(b, assertions=before + after))) == {code}
+        assert set(grounding_errors(changed(provenance=None))) == {code}
+        same = next(
+            r
+            for r in sorted(refs, key=lambda p: p.span)
+            if r.evidence_id == a.provenance.evidence_id and r != a.provenance
+        )
+        _check_isolated_failure(changed(provenance=same), code)
+
+
+def test_locked_skeletons_and_local_metadata(offline_bundle):
+    b = offline_bundle
+    for q in b.query_skeletons:
+        remaining = tuple(e for e in b.evidences if e.id != q.provenance.evidence_id)
+        _check_isolated_failure(replace(b, evidences=remaining), q.unit_code)
+        rest = tuple(x for x in b.query_skeletons if x != q)
+        _check_isolated_failure(replace(b, query_skeletons=rest), q.unit_code, 4)
+        for kw in (
+            {"standard_code": "错"},
+            {"section_path": ("错",)},
+            {"physical_page": 1},
+            {"bbox": (0.0, 0.0, 1.0, 1.0)},
+            {"block_path": "/pages/0/blocks/0"},
+            {"quote_excerpt": "错"},
+            {"span": (0, 1)},
+            {"unit_id": "错"},
+            {"clause_no": "错"},
+        ):
+            bad = q.model_copy(
+                update={"provenance": q.provenance.model_copy(update=kw)}
+            )
+            _check_isolated_failure(
+                replace(b, query_skeletons=rest + (bad,)), q.unit_code
+            )
+        a = next(
+            x
+            for x in b.assertions
+            if x.provenance.evidence_id == q.provenance.evidence_id
+        )
+        for kw in (
+            {"provenance": a.provenance.model_copy(update={"physical_page": 1})},
+            {"evidence_ids": ()},
+            {"provenance": None},
+        ):
+            ax = tuple(x if x != a else x.model_copy(update=kw) for x in b.assertions)
+            _check_isolated_failure(replace(b, assertions=ax), q.unit_code)
+
+
+def test_source_independence_and_shared_citations(offline_bundle):
+    b = offline_bundle
+    board = next(i for i in b.instances if i.label == "防水板")
+    rest = tuple(i for i in b.instances if i != board)
+    for ref in board.provenance:
+        other = next(p for p in board.provenance if p != ref)
+        bad = board.model_copy(
+            update={"provenance": (other,), "evidence_ids": (other.evidence_id,)}
+        )
+        _check_isolated_failure(
+            replace(b, instances=rest + (bad,)), "A" + ref.unit_id[-3:]
+        )
+    for cn in b.condition_nodes:
+        nodes = tuple(n for n in b.condition_nodes if n != cn)
+        for ids in ((), cn.evidence_ids[:1], cn.evidence_ids + cn.evidence_ids[:1]):
+            bad = cn.model_copy(update={"evidence_ids": ids})
+            _check_isolated_failure(
+                replace(b, condition_nodes=nodes + (bad,)), "A" + cn.unit_id[-3:]
+            )
+
+    # Change the source and every derived citation together while keeping the graph intact.
+    def changed(x):
+        return (
+            x.model_copy(update={"standard_code": "错"})
+            if x.unit_id.endswith("-111")
+            else x
+        )
+
+    def cited(x):
+        return x.model_copy(update={"provenance": changed(x.provenance)})
+
+    tampered = replace(
+        b,
+        evidences=tuple(map(changed, b.evidences)),
+        assertions=tuple(map(cited, b.assertions)),
+        instances=tuple(
+            i.model_copy(update={"provenance": tuple(map(changed, i.provenance))})
+            for i in b.instances
+        ),
+        condition_nodes=tuple(map(cited, b.condition_nodes)),
+        query_skeletons=tuple(map(cited, b.query_skeletons)),
+    )
+    _check_isolated_failure(tampered, "A111")
+    reordered = replace(
+        b,
+        instances=rest
+        + (
+            board.model_copy(
+                update={
+                    "provenance": board.provenance[::-1],
+                    "evidence_ids": board.evidence_ids[::-1],
+                }
+            ),
+        ),
+        assertions=b.assertions[::-1],
+        query_skeletons=b.query_skeletons[::-1],
+    )
+    assert run_all_samod_tests(reordered)["overall_passed"]

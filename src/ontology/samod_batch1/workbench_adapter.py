@@ -14,8 +14,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .builder import SamodBatch1Bundle
+from .builder import LOCKED_5_CQS, SamodBatch1Bundle
 from .models import EvidenceRecord, make_id, sha256_bytes
+from .source_lock import SOURCES
 
 
 def _release_obj(ev: EvidenceRecord) -> dict[str, Any]:
@@ -47,7 +48,10 @@ def build_workbench_8546_payload(
     overall_passed = bool(test_report["overall_passed"])
     suites: dict[str, Any] = test_report["suites"]
 
-    ev_by_id = {e.id: e for e in bundle.evidences}
+    # A failed input can lack a block entirely. Show the reviewed reference in
+    # diagnostics, labelled below, without repairing the bundle or its verdict.
+    evidence = bundle.evidences if overall_passed else tuple(SOURCES.values())
+    ev_by_id = {e.id: e for e in evidence}
     cls_by_id = {c.elem_id: c for c in bundle.classes}
     op_by_id = {p.elem_id: p for p in bundle.object_properties}
     dp_by_id = {p.elem_id: p for p in bundle.datatype_properties}
@@ -68,11 +72,11 @@ def build_workbench_8546_payload(
                 out.append(c)
         return out
 
-    all_ev_cites = cites_for(tuple(e.id for e in bundle.evidences))
+    all_ev_cites = cites_for(tuple(ev_by_id))
 
     # 1) materials: exact 8546 Material structure supporting PDF page/block/bbox tracing
     materials: list[dict[str, Any]] = []
-    for idx, ev in enumerate(bundle.evidences, start=1):
+    for idx, ev in enumerate(evidence, start=1):
         materials.append(
             {
                 "release": _release_obj(ev),
@@ -136,19 +140,28 @@ def build_workbench_8546_payload(
     # 3) cq output items + reports.cq metadata
     cq_items: list[dict[str, Any]] = []
     cq_meta: dict[str, list[dict[str, str]]] = {}
-    for qs in bundle.query_skeletons:
+    for n, code, cq_id, *_ in LOCKED_5_CQS:
+        qs = qs_by_code.get(code)
+        if qs is None:
+            row = bundle.o3_rows[n]
+            cq_items.append({
+                "id": cq_id, "question": row["question"], "term_ids": [],
+                "evidence": cites_for((row["evidence_id"],)),
+            })
+            cq_meta[cq_id] = []
+            continue
         linked_term_ids = [
             term_id_by_cls[eid] for eid in qs.target_elem_ids if eid in term_id_by_cls
         ]
         cq_items.append(
             {
-                "id": qs.cq_id,
+                "id": cq_id,
                 "question": qs.question,
                 "term_ids": linked_term_ids,
-                "evidence": cites_for((qs.provenance.evidence_id,)),
+                "evidence": cites_for((SOURCES[code].id,)),
             }
         )
-        cq_meta[qs.cq_id] = [
+        cq_meta[cq_id] = [
             {
                 "category": "constraint" if qs.unit_code in ("A112", "A101", "A057") else "relation",
                 "answer_type": "number" if qs.unit_code in ("A112", "A101") else qs.answer_type,
@@ -202,13 +215,17 @@ def build_workbench_8546_payload(
     abox_items: list[dict[str, Any]] = []
 
     def add_abox(subj: str, pred: str, obj: str, ev_ids: tuple[str, ...]) -> None:
+        # Never fabricate a citation to make an invalid diagnostic graph renderable.
+        cites = cites_for(ev_ids)
+        if not overall_passed and not cites:
+            return
         abox_items.append(
             {
                 "id": make_id("ax-abox", subj, pred, obj),
                 "subject": subj,
                 "predicate": pred,
                 "object": obj,
-                "evidence": cites_for(ev_ids),
+                "evidence": cites,
             }
         )
 
@@ -219,6 +236,12 @@ def build_workbench_8546_payload(
             add_abox(ins.iri, "skos:altLabel", alias, ins.evidence_ids)
 
     for asrt in bundle.assertions:
+        if not overall_passed and (
+            asrt.subject_elem_id not in ins_by_id
+            or (asrt.kind == "object" and (asrt.object_elem_id not in ins_by_id or asrt.predicate_elem_id not in op_by_id))
+            or (asrt.kind == "datatype" and asrt.predicate_elem_id not in dp_by_id)
+        ):
+            continue
         s_iri = ins_by_id[asrt.subject_elem_id].iri
         if asrt.kind == "object":
             p_iri = op_by_id[asrt.predicate_elem_id].iri
@@ -240,44 +263,47 @@ def build_workbench_8546_payload(
     report_queries: list[dict[str, Any]] = []
 
     for eq in executed_queries:
-        qs = qs_by_code[eq["unit_code"]]
+        code = eq["unit_code"]
+        qs = qs_by_code.get(code)
+        cq_id = eq["cq_id"]
+        clause = SOURCES[code].clause_no
         passed = bool(eq["passed"])
-        ans_triples = [[qs.unit_code, qs.target_category, eq["rendered_answer"]]] if passed else []
+        ans_triples = [[code, qs.target_category, eq["rendered_answer"]]] if passed else []
         fail_reason = eq.get("detail") or f"命中 {len(eq['sparql_rows'])} 行，校验未通过"
         query_record = {
-            "question": qs.question,
+            "question": eq["question"],
             "answer": eq["rendered_answer"] if passed else "",
-            "expected_answer": qs.expected_answer,
+            "expected_answer": eq["expected_answer"],
             "selection": (
-                f"SAMOD Batch 1 ({qs.unit_code} §{qs.clause_no}) SPARQL 1.1 查询命中并核验原文溯源。"
+                f"SAMOD Batch 1 ({code} §{clause}) SPARQL 1.1 查询命中并核验原文溯源。"
                 if passed
-                else f"SAMOD Batch 1 ({qs.unit_code} §{qs.clause_no}) 查询验证未通过（命中 {len(eq['sparql_rows'])} 行）：{fail_reason}"
+                else f"SAMOD Batch 1 ({code} §{clause}) 查询验证未通过（命中 {len(eq['sparql_rows'])} 行）：{fail_reason}"
             ),
             "code": "cq",
             "status": "answered" if passed else "unanswered",
             "reason": "explicit_match" if passed else "no_explicit_match",
             "query": {
-                "cq_id": qs.cq_id,
-                "elem_ids": list(qs.target_elem_ids),
-                "intermediate_node_ids": list(qs.intermediate_node_ids),
-                "sparql": qs.sparql_query,
+                "cq_id": cq_id,
+                "elem_ids": list(qs.target_elem_ids) if qs else [],
+                "intermediate_node_ids": list(qs.intermediate_node_ids) if qs else [],
+                "sparql": qs.sparql_query if qs else "",
             },
             "answers": ans_triples,
             "sparql_rows": eq["sparql_rows"],
         }
         report_queries.append(query_record)
-        ev_cites = cites_for((eq["evidence_id"],)) or cites_for((qs.provenance.evidence_id,))
+        ev_cites = cites_for((SOURCES[code].id,))
         validation_items.append(
             {
-                "id": make_id("finding", qs.cq_id, "answered" if passed else "unanswered"),
+                "id": make_id("finding", cq_id, "answered" if passed else "unanswered"),
                 "severity": "info" if passed else "error",
-                "target": qs.cq_id,
+                "target": cq_id,
                 "message": json.dumps(
                     {
                         "code": "cq",
                         "status": "answered" if passed else "unanswered",
                         "reason": "explicit_match" if passed else fail_reason,
-                        "query": {"cq_id": qs.cq_id},
+                        "query": {"cq_id": cq_id},
                         "answers": ans_triples,
                     },
                     ensure_ascii=False,
@@ -344,7 +370,7 @@ def build_workbench_8546_payload(
         else []
     )
 
-    primary_rel = _release_obj(bundle.evidences[0])
+    primary_rel = _release_obj(evidence[0])
     build_id = sha256_bytes(
         json.dumps(
             {
@@ -371,7 +397,7 @@ def build_workbench_8546_payload(
         "validation": "passed" if overall_passed else "failed",
         # Results.vue displays `queries_executed / queries.length 查询命中`: bind to passed/matched count
         "queries_executed": passed_query_count,
-        "queries_attempted": len(report_queries),
+        "queries_attempted": sum(q.get("attempted", True) for q in executed_queries),
         "queries_passed": passed_query_count,
         "triples": bundle.triple_count,
         "queries": report_queries,
@@ -382,6 +408,7 @@ def build_workbench_8546_payload(
         "batch_metadata": bundle.metadata.model_dump(mode="json"),
     }
     if not overall_passed:
+        reports_obj["diagnostic_materials"] = "锁定原文对照，输入缺失或错引见 DT-02"
         failed_ids = [
             c["check_id"]
             for k in ("model_test", "data_test", "query_test")
@@ -510,14 +537,25 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
     cq_ids_in_output = {r["id"] for r in stage_map["cq"]["items"]}
     queries = report["reports"]["queries"]
     answered_count = sum(1 for q in queries if q["status"] == "answered")
-    if report["reports"]["queries_executed"] != answered_count:
+    locked_ids = {cq for _, _, cq, *_ in LOCKED_5_CQS}
+    if (cq_ids_in_output != locked_ids or len(stage_map["cq"]["items"]) != len(locked_ids)
+            or len(queries) != len(locked_ids)
+            or {q["query"]["cq_id"] for q in queries} != locked_ids):
+        raise ValueError("Missing or duplicate locked CQ")
+    if report["reports"]["queries_attempted"] != sum(bool(q["query"]["sparql"]) for q in queries):
+        raise ValueError("Query attempt counter mismatch")
+    if report["reports"]["queries_passed"] != answered_count or report["reports"]["queries_executed"] != answered_count:
         raise ValueError(
             f"Query hit counter mismatch: queries={len(queries)}, queries_executed={report['reports']['queries_executed']}, answered={answered_count}"
         )
     for q in queries:
         if q["query"]["cq_id"] not in cq_ids_in_output:
             raise ValueError(f"Query cq_id {q['query']['cq_id']} not in cq output")
-        if q["status"] != "answered":
+        if q["status"] == "answered":
+            if (not q["query"]["sparql"] or not q["answer"] or q["answer"] != q["expected_answer"]
+                    or len(q["answers"]) != 1 or q["answers"][0][-1] != q["answer"]):
+                raise ValueError("Answered query missing execution or exact answer")
+        else:
             if q.get("answer") or q.get("answers"):
                 raise ValueError(f"Unanswered query {q['query']['cq_id']} must not display answer text")
             if "查询命中并核验原文溯源" in q.get("selection", ""):
@@ -527,7 +565,7 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
     error_findings = [r for r in val_items if r["severity"] == "error"]
     suite_summaries = report["reports"].get("suite_summaries", {})
     any_suite_failed = any(not s.get("passed", False) for s in suite_summaries.values())
-    any_query_unanswered = any(q["status"] != "answered" for q in queries) or len(queries) != 5
+    any_query_unanswered = any(q["status"] != "answered" for q in queries)
     has_failure = bool(error_findings) or any_suite_failed or any_query_unanswered
 
     val_status = report["reports"]["validation"]
