@@ -64,6 +64,29 @@ def main():
         assert len(pending.result(timeout=60)) == 82
         print("82 approved materials after unlock")
 
+    # Force dirty pages beyond the configured page cache. In DELETE mode
+    # spilling would take EXCLUSIVE before commit, reversing the lock order.
+    from scripts.check_mirror import configure
+
+    configure(root)
+    from ledger import Ledger
+    from storage_bridge import bind_ledger
+
+    ledger = Ledger(copy)
+    bind_ledger(ledger)
+    with ledger.transaction() as writer:
+        writer.execute("PRAGMA cache_size=16")
+        writer.execute("CREATE TABLE spill_probe (payload BLOB)")
+        writer.execute("INSERT INTO spill_probe VALUES(zeroblob(4194304))")
+        with closing(sqlite3.connect(copy, timeout=0)) as other:
+            assert other.execute("SELECT count(*) FROM events").fetchone()[0] == 26
+        writer.rollback()
+    with closing(sqlite3.connect(copy)) as db:
+        assert not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='spill_probe'"
+        ).fetchone()
+    print("4 MiB uncommitted write retained concurrent read access and rolled back")
+
 
 if __name__ == "__main__":
     main() if sys.argv[1:] == ["--child"] else clone("scripts.check_phase2_lock")
