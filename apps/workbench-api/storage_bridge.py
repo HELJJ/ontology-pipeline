@@ -123,6 +123,44 @@ def cursor(db):
     )
 
 
+def bind_ledger(ledger):
+    """Stop old published bytes from surviving an intervening legacy-only write."""
+    if mode() == "legacy":
+        return
+    from src.storage.fs_utils import LOCK, ROOT, atomic, encode, read
+    from src.storage.publication import invalidate
+    from src.storage.store import JsonlBackend
+
+    store = JsonlBackend()
+    with ledger.transaction() as db, LOCK:
+        actual = list(
+            map(tuple, db.execute("select seq,batch,event from events order by seq"))
+        )
+        expected = sorted(
+            (e["seq"], e["batch"], e["event"])
+            for p in (ROOT / "docs").iterdir()
+            for e in store.iter_reviews(p.name)
+        )
+        selected = dict(db.execute("select * from active_results"))
+        marker = ROOT / "projected_active.json"
+        prior = (
+            read(marker)
+            if marker.exists()
+            else {
+                x["document_id"]: x["result_sha256"]
+                for x in read(ROOT / "ledger.json")["active_results"]
+            }
+        )
+        if (
+            actual != expected
+            or prior != selected
+            or (ROOT / "ledger.pending").exists()
+        ):
+            atomic(ROOT / "ledger.pending", encode({"status": "reconcile"}))
+            invalidate(ROOT)
+            reconcile(db)
+
+
 def commit(db, before):
     if before is None or not db.total_changes or cursor(db) == before:
         return
@@ -279,4 +317,8 @@ def reconcile(db):
                 and store.get_current(key)["run_id"] == meta["run_id"]
             ):
                 store.recompute_review(key, expected_version=state.version)
+        atomic(
+            ROOT / "projected_active.json",
+            encode(dict(db.execute("select * from active_results"))),
+        )
         (ROOT / "ledger.pending").unlink(missing_ok=True)

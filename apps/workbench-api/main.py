@@ -70,6 +70,9 @@ async def lifespan(app):
             "outside isolated mirror",
         )
     app.state.ledger = Ledger(path)
+    from storage_bridge import bind_ledger
+
+    bind_ledger(app.state.ledger)
     app.state.reviews = app.state.ledger.register(docs)
     app.state.ledger.recover()
     state = app.state

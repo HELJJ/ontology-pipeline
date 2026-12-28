@@ -80,6 +80,26 @@ def run():
     with TestClient(app) as client:
         assert client.get("/api/v1/documents/" + key).status_code == 200
         print("restart PASS")
+    os.environ["STORAGE_READ_MODE"] = "legacy"
+    with TestClient(app) as client:
+        command = dict(
+            result_sha256=result,
+            base_version=0,
+            actor="offline",
+            reason="intervening legacy review",
+            review="in_review",
+        )
+        assert (
+            client.post(
+                "/api/v1/documents/" + key + "/review", json=command
+            ).status_code
+            == 200
+        )
+    os.environ["STORAGE_READ_MODE"] = "v2"
+    with TestClient(app) as client:
+        assert client.get("/api/v1/retrieval?q=drill").status_code == 409
+        assert len(list(store.iter_reviews(doc))) == 1
+        print("legacy increment projected once, prior generation blocked")
 
 
 if __name__ == "__main__":
