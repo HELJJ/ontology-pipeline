@@ -25,7 +25,7 @@ def snapshot(service, revisions=None):
     # Snapshot IDs are offline aliases. Match the actual current released blocks.
     released = {
         (m.unit.text, s.physical_page, s.block, tuple(s.evidence.bbox)): m.unit_id
-        for m in read_release(service.jobs.ledger, request)
+        for m in read_release(service.jobs.ledger, request, _preview=True)
         if {"cq", "rag"} <= set(m.purposes)
         for s in m.unit.sources
     }

@@ -1,0 +1,83 @@
+"""The workbench owns transactions. JSONL is a replayable projection, never a second command sink."""
+import json
+import logging
+import os
+
+def mode():
+    value=os.getenv("STORAGE_READ_MODE","legacy")
+    if value not in ("legacy","dual_verify","v2"):
+        raise ValueError("invalid STORAGE_READ_MODE")
+    return value
+
+
+def search(query,field="text"):
+    from scripts.m7_repair_eval import probe_field
+    from .store import JsonlBackend
+    from .fs_utils import LOCK,check
+    check(mode()!="legacy" and field in ("text","embed_text") and query.strip(),"manifest search disabled or invalid")
+    with LOCK:
+        chunks=list(JsonlBackend().iter_chunk_manifest())
+        return [dict(score=s,chunk=c) for s,_,c in probe_field(chunks,field)(query)] if chunks else []
+
+
+def projection(db,request,materials,*,preview=False):
+    """Intersect approved SQLite revisions with strict published unit and block identities."""
+    from .fs_utils import LOCK, check
+    from .store import JsonlBackend
+    from .publication import snapshot
+    store=JsonlBackend()
+    with LOCK:
+        generation=snapshot(store.root)
+        rows=[json.loads(b) for b in generation["ontology_manifest.jsonl"].splitlines()]
+        chunks={c["chunk_id"]:c for c in map(json.loads,generation["chunk_manifest.jsonl"].splitlines())}
+        approved={}
+        for rev in request.documents:
+            s,r=rev.document_sha256,rev.result_sha256
+            key=store.resolve_doc_id(source_sha256=s)
+            check(key,"missing original")
+            batch=s+":"+r
+            log=[(e["seq"],e["event"]) for e in store.iter_reviews(key) if e["batch"]==batch]
+            check(log and log==[tuple(row) for row in db.execute("SELECT seq,event FROM events WHERE batch=? ORDER BY seq",(batch,))],"unprojected review")
+            if preview:
+                continue
+            current=store.get_current(key)["run_id"]
+            state=store.project_review(key)
+            check(not state["needs_recheck"] and state["review"]=="approved" and state["version"]==rev.version,"not approved for publication")
+            for row in rows:
+                if (row["doc_id"],row["run_id"],row["source_sha256"],row["result_sha256"])!=(key,current,s,r):
+                    continue
+                c=chunks[row["chunk_id"]]
+                check(not row["needs_recheck"] and row["tier"]==c["tier"]=="strict_pass" and
+                      row["source_format"]=="pdf" and c["run_id"]==current and c["doc_id"]==key,"manifest mismatch")
+                unit,=(u for u in c["units"] if u["id"]==row["unit_id"])
+                check(unit["status"]=="ready" and unit["sources"]==row["sources"],"location mismatch")
+                approved[s,unit["id"]]=unit
+        if preview:
+            return materials
+        result=[]
+        for m in materials:
+            unit=approved.get((m.release.document_sha256,m.unit_id))
+            if unit is not None:
+                check(m.unit.model_dump(mode="json")==unit,"reviewed unit mismatch")
+                result.append(m)
+        check({m.release.document_sha256 for m in result}=={r.document_sha256 for r in request.documents},"empty strict release")
+        for purpose in ("terms","cq"):
+            check(purpose not in request.stages or any(purpose in m.purposes for m in result),"missing purpose")
+        return tuple(result)
+
+
+def select(db,request,materials,*,preview=False):
+    if mode()=="legacy":
+        return materials
+    try:
+        selected=projection(db,request,materials,preview=preview)
+    except (ValueError,OSError,KeyError) as exc:
+        if mode()=="v2":
+            raise PermissionError("manifest release unavailable") from exc
+        logging.warning("dual_verify ontology mismatch: %s",exc)
+        return materials
+    if mode()=="dual_verify":
+        if selected!=materials:
+            logging.warning("dual_verify ontology scope %s -> %s",len(materials),len(selected))
+        return materials
+    return selected

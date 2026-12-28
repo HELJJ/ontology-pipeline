@@ -262,7 +262,7 @@ def _load(db, rev: Revision):
     return materials
 
 
-def read_release(ledger: Path, request: Request) -> tuple[Material, ...]:
+def read_release(ledger: Path, request: Request, *, _preview=False) -> tuple[Material, ...]:
     with closing(
         sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)
     ) as db:
@@ -283,4 +283,5 @@ def read_release(ledger: Path, request: Request) -> tuple[Material, ...]:
                     any(purpose in m.purposes for m in materials),
                     f"{purpose} not released",
                 )
-        return tuple(materials)
+        from src.storage.runtime import select
+        return select(db,request,tuple(materials),preview=_preview)

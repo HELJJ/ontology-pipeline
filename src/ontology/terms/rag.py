@@ -1,7 +1,7 @@
 """Build-scoped CQ retrieval. No RAG path feeds the terms handler."""
 
 from src.ontology.builds import Builds
-from src.ontology.contracts import Context
+from src.ontology.contracts import Context, Revision
 from src.step1_ingest.path_b_rag.chunker import SectionChunker
 from src.step1_ingest.path_b_rag.contracts import RagChunk
 from src.step1_ingest.path_b_rag.embedder import TEIEmbedder
@@ -29,11 +29,17 @@ class CQIndex:
         jobs: Builds,
         context: Context,
         *,
+        revision: Revision | None = None,
         embedder: TEIEmbedder | None = None,
         index: HybridIndex | None = None,
     ):
         if context.stage != "cq" or "cq" not in context.request.stages:
             raise PermissionError("requires CQ context")
+        # Projection is for local lookup only. Never publish a subset to a shared index.
+        if revision is not None and (
+            revision not in context.request.documents or index is not None
+        ):
+            raise PermissionError("wrong revision or index scope")
         self._jobs = jobs
         self._ctx = context
         self._check()
@@ -51,6 +57,8 @@ class CQIndex:
         chunks = []
         chunker = None
         for rev in context.request.documents:
+            if revision is not None and rev != revision:
+                continue
             released = context.rag_chunks(rev.document_sha256, RagChunk)
             if not released:
                 continue

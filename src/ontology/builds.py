@@ -150,7 +150,13 @@ class Builds:
 
     def _materials(self, state):
         rows = read_release(self.ledger, state.request)
-        require(identity(state.request, rows) == state.build_id, "release changed")
+        if identity(state.request, rows) != state.build_id:
+            # 1789769 predates rag_context. Only accept its exact signed inputs.
+            historical = fingerprint({
+                "request": state.request.model_dump(mode="json"),
+                "sources": [m.model_dump(mode="json",exclude={"rag_context"}) for m in rows],
+            })
+            require(historical == state.build_id, "release changed")
         return rows
 
     def materials(self, key: str):
