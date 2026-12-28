@@ -77,8 +77,12 @@ def _authority(dbpath, ledger):
     # A pending DELETE-journal commit waits for the first reader and blocks
     # new readers. Both warm and cold O1 checks must use that first snapshot.
     if ledger is not None:
-        main = next(row[2] for row in ledger.execute("PRAGMA database_list") if row[1] == "main")
-        check(ledger.in_transaction and main == str(dbpath), "foreign or inactive ledger")
+        main = next(
+            row[2] for row in ledger.execute("PRAGMA database_list") if row[1] == "main"
+        )
+        check(
+            ledger.in_transaction and main == str(dbpath), "foreign or inactive ledger"
+        )
         yield ledger
         return
     with closing(sqlite3.connect(dbpath.as_uri() + "?mode=ro", uri=True)) as db:

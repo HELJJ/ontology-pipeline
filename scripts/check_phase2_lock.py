@@ -2,17 +2,17 @@
 
 import json
 import os
-import sys
 import sqlite3
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from threading import Event
 
 from scripts.check_phase2_write import clone
-
 from src.ontology.release import Request, read_release
-from src.storage.fs_utils import DATA, LOCK
+from src.storage.freshness import verify
+from src.storage.fs_utils import DATA, LOCK, ROOT
 
 
 def main():
@@ -34,6 +34,18 @@ def main():
         # clone() supplied a private canonical ledger. An unrelated SQLite
         # file cannot serve as the authority for this mirror.
         copy = root / "demo.sqlite"
+        with closing(sqlite3.connect(copy)) as inactive, closing(
+            sqlite3.connect(":memory:")
+        ) as foreign:
+            foreign.execute("BEGIN")
+            for db in (inactive, foreign):
+                try:
+                    verify(ROOT, ledger=db)
+                except ValueError as exc:
+                    assert "foreign or inactive ledger" in str(exc)
+                else:
+                    raise AssertionError("accepted a detached read snapshot")
+        print("inactive and foreign transactions rejected")
         started = Event()
 
         def reader():
