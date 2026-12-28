@@ -7,7 +7,7 @@
 1. 8546 只读盘点为 127.0.0.1，PID 34616，Python 3.14 pythonw.exe -I -S -B C:\OntologyWorkbench\server.py。server.py / control.py 的 SHA256 分别为 cb718c49… 和 5f10eaba…。旧配置使用 wb-upload 下的 demo.sqlite、storage、trials、bench、env 和工作台静态资源。新部署需额外安装 filelock，已更新 stage.ps1。旧实例不识别新锁，正式必须另行排空和停止。
 2. Windows/watermark.log 对真实线上 SQLite 及迁移副本只读比较，12 表有序摘要相同，路径按原件和 result.zip 内容归一；8 资产、9 候选、8 活动、6 头、26 事件、3 批、3 项、3 解析、3 尝试、2 激活、2 作业、3 准备。两份 succeeded、SAMOD 载荷、三格式导出与 queries.json 摘要相同，见 build-hash.log。维护窗口须重新采样。
 3. E:\ontology\知识库文档 160 PDF、6 DOCX，另有 162 字节 Office 锁文件。去重后 155 份，冻结 138 份无缺失。新增清单按哈希见 watermark.log。Windows 18546 再上传额外 14 PDF，13 个 created 并按摘要回读验证，279c4abd 限制提取被拒绝。未把新上传自动送解析或批准。3 个有效 DOCX 走 OOXML，增加 0/1/24 分块，四表 134/127/608/313；额外临时文件按哈希改名后 BadZipFile，未发布，后续代码加格式前检。见 intake.log、docx.log、dpapi.log。
-4. Windows 独立根 E:\workbench-131。首次按默认 tar 解包非 ASCII 路径错误，重新用 Python tarfile UTF-8 物理解包。首次两张清单行序与 Linux 不同，导出 URI 残留 Linux 前缀致一份报告 409。修正排序和 URI 后四表逐字节相同，见 win2-out.log。旧库已设只读并移出测试根，独立打包 release 使用纯复制、无 symlink 权限依赖。控制器 18546 启动/健康/停止，两个报告 200（11.144/2.063 秒），检索 200，未重建 demo.sqlite。Windows 当前用户 DPAPI 用临时测试值往返，损坏配置、受限 PDF 用例通过，未读取真实密钥。见 smoke-stage.log、launcher.log、service.log、dpapi.log。
+4. Windows 独立根 E:\workbench-131。首次按默认 tar 解包非 ASCII 路径错误，重新用 Python tarfile UTF-8 物理解包。首次两张清单行序与 Linux 不同，导出 URI 残留 Linux 前缀致一份报告 409。修正排序和 URI 后四表逐字节相同，见 win2-out.log。旧库已设只读并移出 wb 目录，独立打包 release 使用纯复制、无 symlink 权限依赖。控制器 18546 启动/健康/停止，两个报告 200（11.144/2.063 秒），检索 200，未重建 demo.sqlite。Windows 当前用户 DPAPI 用临时测试值往返，损坏配置、受限 PDF 用例通过，未读取真实密钥。见 smoke-stage.log、launcher.log、service.log、dpapi.log。
 5. Windows 增量回退含 21 资产、17 批，双备各 9133 项用时 29.890 秒，回退 10.718 秒，resume 9.213 秒，12 表逐一匹配，旧库仍缺席。legacy 报告均 200，v2 专用检索返回预期 404，见 Windows/rollback.log、legacy-smoke.log。
 
 ## 230 独立根和测试证据
