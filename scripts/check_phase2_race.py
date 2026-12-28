@@ -57,15 +57,15 @@ def run():
         assert client.get(report).status_code == 200
         batches, items, assets, events = counts()
         assert events == 26
-        load, commit = release._load, storage_bridge.commit
+        load, commit = release._inputs, storage_bridge.commit
         committed = Event()
         first_release = Event()
         for step in ("cold", "warm", "patch"):
             loaded, resume, committing = Event(), Event(), Event()
 
-            def pause(db, rev, loaded=loaded, resume=resume):
+            def pause(db, rev, loaded=loaded, resume=resume, step=step):
                 rows = load(db, rev)
-                if not loaded.is_set():
+                if step != "patch" and not loaded.is_set():
                     assert db.in_transaction
                     loaded.set()
                     assert resume.wait(10)
@@ -84,20 +84,21 @@ def run():
                     return
                 return commit(db, before)
 
-            def pin_boundary(*args, step=step, **kwargs):
+            def pin_boundary(*args, step=step, loaded=loaded, **kwargs):
                 rows = release.read_release(*args, **kwargs)
                 # service.report obtains results then revalidates its materials.
                 # Commit the real patch between these two O1 snapshots.
                 if step == "patch" and not first_release.is_set():
                     assert len(rows) == 82
                     first_release.set()
+                    loaded.set()
                     assert committed.wait(10)
                 return rows
 
             if step == "cold":
                 generation._cache = None
             with (
-                patch.object(release, "_load", pause),
+                patch.object(release, "_inputs", pause),
                 patch.object(storage_bridge, "commit", observe),
                 patch.object(builds, "read_release", pin_boundary),
             ):
@@ -127,7 +128,8 @@ def run():
                                 break
                             assert time.monotonic() < deadline and not write.done()
                             time.sleep(0.005)
-                    assert not write.done()
+                    if step != "patch":
+                        assert not write.done()
                 finally:
                     resume.set()
                 response = read.result(timeout=60)

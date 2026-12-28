@@ -102,9 +102,9 @@ def verify(root, *, logs=False, ledger=None):
     check(
         dbpath.is_file() and dbpath.resolve() == dbpath, "missing authoritative ledger"
     )
+    expected = read(marker) if marker.exists() else baseline(root)
     with _authority(dbpath, ledger) as db:
         actual = binding(db)
-        expected = read(marker) if marker.exists() else baseline(root)
         check(actual == expected, "unprojected ledger change")
         check_authority(db)
     if logs:

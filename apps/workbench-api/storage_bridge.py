@@ -214,7 +214,7 @@ def reconcile(db):
         for source, result, path, name, archive in db.execute("""
             SELECT a.document_id,c.result_sha256,a.pdf_path,a.name,c.archive_path
             FROM candidates c JOIN assets a USING(document_id)
-            JOIN preparations p USING(document_id,result_sha256) WHERE p.status='ready'"""):
+            JOIN preparations p USING(document_id,result_sha256) WHERE p.status='ready'""").fetchall():
             key = store.resolve_doc_id(source_sha256=source)
             if key and any(m["result_sha256"] == result for m in store.list_runs(key)):
                 continue
@@ -231,7 +231,7 @@ def reconcile(db):
                 expected=store.get_current(key)["run_id"] if key else None,
                 activate=not key,
             )
-        for source, result in db.execute("select * from active_results"):
+        for source, result in db.execute("select * from active_results").fetchall():
             key = store.resolve_doc_id(source_sha256=source)
             manifest = store.get_manifest(key)
             if active.get(source) == result:

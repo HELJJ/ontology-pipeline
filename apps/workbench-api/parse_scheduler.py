@@ -58,7 +58,7 @@ def _task(db, key):
     attempts = []
     for item in db.execute(
         "SELECT * FROM attempts WHERE task_id=? ORDER BY number", (key,)
-    ):
+    ).fetchall():
         data = dict(item)
         del data["task_id"]
         for field in ("started_at", "finished_at"):

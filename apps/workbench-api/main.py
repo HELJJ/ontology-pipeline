@@ -177,7 +177,7 @@ def queue(
 ) -> Queue:
     items = [
         s
-        for s in map(detail, app.state.reviews.copy())
+        for s in map(_visible_summary, app.state.ledger.summaries(app.state.reviews.values()))
         if q.casefold() in s.name.casefold() and review in (None, s.review)
     ]
     return Queue(total=len(items), items=items[offset : offset + limit])
@@ -186,7 +186,10 @@ def queue(
 @api.get(route)
 @snapshot
 def detail(document_id: str) -> Summary:
-    summary = app.state.ledger.state(get(document_id)).summary
+    return _visible_summary(app.state.ledger.state(get(document_id)).summary)
+
+
+def _visible_summary(summary: Summary) -> Summary:
     stale = summary.gate_version != summary.version
     for purpose in (summary.gate.terms, summary.gate.rag, summary.gate.cq):
         if stale or summary.quality == "FAILED" or purpose.decision != "pass":

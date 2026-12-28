@@ -3,9 +3,9 @@
 from contextlib import contextmanager
 from threading import Lock
 
+from .freshness import verify
 from .fs_utils import LOCK, check
 from .publication import _read_snapshot
-from .freshness import verify
 
 _cache = None
 

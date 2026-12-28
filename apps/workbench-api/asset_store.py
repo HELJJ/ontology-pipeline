@@ -214,7 +214,7 @@ class AssetStore:
                 """SELECT position,name,document_id,disposition,error FROM batch_items
                    WHERE batch_id=? ORDER BY position""",
                 (batch_id,),
-            )
+            ).fetchall()
             return Batch(
                 id=batch_id,
                 created_at=datetime.fromisoformat(row[0]).replace(tzinfo=timezone.utc),

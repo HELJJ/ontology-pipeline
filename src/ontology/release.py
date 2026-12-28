@@ -64,9 +64,12 @@ def _inputs(db, rev: Revision):
     ).fetchone()
     require(row is not None, "inactive or unreviewed result")
     events = tuple(
-        map(tuple, db.execute(
-            "SELECT seq,event FROM events WHERE batch=? ORDER BY seq", (batch,)
-        ))
+        map(
+            tuple,
+            db.execute(
+                "SELECT seq,event FROM events WHERE batch=? ORDER BY seq", (batch,)
+            ),
+        )
     )
     jobs = {
         key: (meta, blob)
@@ -323,6 +326,7 @@ def read_release(
                     any(purpose in m.purposes for m in materials),
                     f"{purpose} not released",
                 )
+
         def confirm():
             with lock:
                 require(

@@ -135,7 +135,9 @@ def select(inputs, request, materials, confirm, *, preview=False):
         confirm()
         return materials
     try:
-        selected = projection(inputs, request, materials, preview=preview, confirm=confirm)
+        selected = projection(
+            inputs, request, materials, preview=preview, confirm=confirm
+        )
     except (ValueError, OSError, KeyError) as exc:
         if mode() == "v2":
             raise PermissionError("manifest release unavailable") from exc

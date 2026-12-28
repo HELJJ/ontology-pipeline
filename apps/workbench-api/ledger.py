@@ -187,6 +187,19 @@ class Ledger:
             return State.model_validate_json(row[0])
         return State(summary=sample[0].model_copy(deep=True), issues=sample[3])
 
+    def summaries(self, samples):
+        # One statement for the entire queue. Never keep a read cursor open
+        # while Pydantic validates the heads or the response is serialized.
+        with closing(sqlite3.connect(self.path)) as reader:
+            heads = dict(reader.execute("SELECT batch,state FROM heads").fetchall())
+        for sample in samples:
+            raw = heads.get(batch(sample))
+            yield (
+                State.model_validate_json(raw).summary
+                if raw is not None
+                else sample[0].model_copy(deep=True)
+            )
+
     def save(self, db, sample, state):
         db.execute(
             "INSERT OR REPLACE INTO heads VALUES (?,?)",
@@ -200,7 +213,7 @@ class Ledger:
                 for row in db.execute(
                     "SELECT event FROM events WHERE batch=? ORDER BY seq",
                     (batch(sample),),
-                )
+                ).fetchall()
             ]
 
     def _current_artifacts(self, db, sample, state):
