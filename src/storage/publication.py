@@ -63,7 +63,9 @@ def _verify_review_rows(root, data):
     from .indexer import indexes
 
     reviewed = {
-        p.parent.name for p in (root / "docs").glob("*/reviews.jsonl") if p.stat().st_size
+        p.parent.name
+        for p in (root / "docs").glob("*/reviews.jsonl")
+        if p.stat().st_size
     }
     expected = {name: bytearray() for name in data}
     for key in sorted(reviewed):
@@ -71,7 +73,8 @@ def _verify_review_rows(root, data):
             expected[name].extend(payload)
     for name, payload in data.items():
         actual = b"".join(
-            row for row in payload.splitlines(keepends=True)
+            row
+            for row in payload.splitlines(keepends=True)
             if json.loads(row)["doc_id"] in reviewed
         )
         check(actual == expected[name], "review projection drift", name)
