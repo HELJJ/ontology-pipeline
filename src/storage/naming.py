@@ -20,7 +20,7 @@ def name(row):
  key=re.sub(r'[^\w.+]+','-',key).strip('._- ')
  check(key,filename)
  if re.match(r'(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)',key):key='doc_'+key
- return key if len(key)<=64 else key[:57].rstrip('._-')+'_'+digest(key.encode())[:6]
+ return key if len(key)<=53 else key[:46].rstrip('._-')+'_'+digest(key.encode())[:6]
 
 def lineage(manifests):
  families={}
@@ -35,4 +35,5 @@ def lineage(manifests):
   for old,new in zip(group,group[1:]):
    if old['edition']!=new['edition']:
     new['supersedes']=old['doc_id'];old['superseded_by']=new['doc_id']
+
 
