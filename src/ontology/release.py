@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -265,9 +265,20 @@ def _load(db, rev: Revision):
 def read_release(
     ledger: Path, request: Request, *, _preview=False
 ) -> tuple[Material, ...]:
-    with closing(
-        sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)
-    ) as db:
+    from src.storage.runtime import mode, select
+
+    # Never wait on an offline reindex while already holding a SQLite read lock.
+    lock = nullcontext()
+    if mode() != "legacy":
+        from src.storage.fs_utils import LOCK
+
+        lock = LOCK
+    with (
+        lock,
+        closing(
+            sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)
+        ) as db,
+    ):
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
         materials = []
@@ -285,6 +296,4 @@ def read_release(
                     any(purpose in m.purposes for m in materials),
                     f"{purpose} not released",
                 )
-        from src.storage.runtime import select
-
         return select(db, request, tuple(materials), preview=_preview)
