@@ -1,0 +1,455 @@
+{
+  "batch_metadata": {
+    "release_stage": "experimental",
+    "batch_tag": "samod_batch1",
+    "ontology_version": "0.1.0-experimental-samod-batch1",
+    "project_slug": "tunnel-secondary-lining",
+    "namespace": "urn:ontology:tunnel-secondary-lining:",
+    "skeleton_version": "v0.8",
+    "skeleton_digest": "9c3a497108d3f4de6a89d7bf197fc02794df62e3c070ce508a9829c3ce6d8c31",
+    "rules_version": "v0.8",
+    "rules_digest": "ec3b6e4d0eabc95ae313a4db25dea6fbb4b0a641a8288313482f57dbca89e3d3",
+    "scope_version": "v0.8",
+    "scope_digest": "4da192f8cb89c139d3ca74cc6524b43047061aed14570dd7f7a7faaa9a0c2e33",
+    "source_round": "o3_trial_v4",
+    "blind_test_used": false,
+    "llm_calls_made": 0,
+    "o2_sync_note": "试验版（experimental / samod_batch1）；全部类与骨干关系通过 skeleton_anchor_id 绑定 O2 骨架，若后续 O2 v0.7/v0.8 专家审核修订骨架或规则，可按锚点与确定性 ID 平滑同步。"
+  },
+  "overall_passed": true,
+  "cq_pass_ratio": "5/5",
+  "cq_passed_count": 5,
+  "cq_total_count": 5,
+  "suites": {
+    "model_test": {
+      "suite": "model",
+      "passed": true,
+      "total_checks": 5,
+      "passed_checks": 5,
+      "failed_checks": 0,
+      "checks": [
+        {
+          "check_id": "MT-01",
+          "suite": "model",
+          "passed": true,
+          "detail": "TBox 类继承层级无环且父类/互斥引用全部闭合",
+          "metrics": {
+            "class_count": 23,
+            "acyclic": true,
+            "dangling_parents": [],
+            "dangling_disjoints": []
+          }
+        },
+        {
+          "check_id": "MT-02",
+          "suite": "model",
+          "passed": true,
+          "detail": "所有对象/数据属性及 5 题 O4 查询骨架 elem_id 引用零孤立、零未定义",
+          "metrics": {
+            "object_property_count": 13,
+            "datatype_property_count": 18,
+            "query_skeleton_count": 5,
+            "bad_props": [],
+            "bad_o4_refs": []
+          }
+        },
+        {
+          "check_id": "MT-03",
+          "suite": "model",
+          "passed": true,
+          "detail": "全部 TBox 类与关系合法锚定 O2 v0.8 顶层骨架，且无“其他/杂项”兜底类",
+          "metrics": {
+            "skeleton_version": "v0.8",
+            "bad_sk_cls": [],
+            "bad_sk_rel": [],
+            "catchall_hits": []
+          }
+        },
+        {
+          "check_id": "MT-04",
+          "suite": "model",
+          "passed": true,
+          "detail": "多工况中间节点结构合规，数值/比较符/单位统一挂接于 QuantityLimit 且完整无缺",
+          "metrics": {
+            "intermediate_classes": [
+              "EquipmentSelectionRequirement",
+              "MixDesignRequirement",
+              "NormativeRequirement",
+              "OperatingCondition",
+              "ParameterLimitRequirement",
+              "PreventiveRequirement",
+              "QuantityLimit"
+            ],
+            "misplaced_qty_dps": [],
+            "incomplete_limits": []
+          }
+        },
+        {
+          "check_id": "MT-05",
+          "suite": "model",
+          "passed": true,
+          "detail": "TTL/OWL/JSON-LD 三格式语法与三元组数往返一致，且显式标记 experimental / samod_batch1",
+          "metrics": {
+            "triple_counts": {
+              "ttl": 911,
+              "owl": 911,
+              "jsonld": 911
+            },
+            "experimental_tagged": true,
+            "parse_errors": []
+          }
+        }
+      ]
+    },
+    "data_test": {
+      "suite": "data",
+      "passed": true,
+      "total_checks": 6,
+      "passed_checks": 6,
+      "failed_checks": 0,
+      "checks": [
+        {
+          "check_id": "DT-01",
+          "suite": "data",
+          "passed": true,
+          "detail": "ABox 全部实例类型、断言定义域/值域（含类继承闭包）及 XSD 词法校验 100% 通过",
+          "metrics": {
+            "instance_count": 35,
+            "assertion_count": 96,
+            "schema_errors": []
+          }
+        },
+        {
+          "check_id": "DT-02",
+          "suite": "data",
+          "passed": true,
+          "detail": "每个实例、断言与中间节点均保留精确原文溯源（文档/章节/页码/块路径/bbox/字符偏移逐字一致）",
+          "metrics": {
+            "evidence_count": 6,
+            "provenance_errors": []
+          }
+        },
+        {
+          "check_id": "DT-03",
+          "suite": "data",
+          "passed": true,
+          "detail": "严守不建厂商型号实例粒度规则（扫描全部实例主名与别名零违规）",
+          "metrics": {
+            "vendor_model_violations": []
+          }
+        },
+        {
+          "check_id": "DT-04",
+          "suite": "data",
+          "passed": true,
+          "detail": "零独立业务盲测集混入、零外部 LLM 调用，且 O3 历史缓存（v1～v4 及 v3_rerun）零篡改",
+          "metrics": {
+            "reg_errors": [],
+            "history_unchanged": true,
+            "history_folders_verified": [
+              "o3_trial_v1",
+              "o3_trial_v2",
+              "o3_trial_v3",
+              "o3_trial_v3_rerun",
+              "o3_trial_v4"
+            ]
+          }
+        },
+        {
+          "check_id": "DT-05",
+          "suite": "data",
+          "passed": true,
+          "detail": "A101 多工况中间节点精确拆为 2 支（一般工况 9–12 m 与隔离特例 <=9 m），无笛卡尔积且优先边闭合",
+          "metrics": {
+            "a101_branch_count": 2,
+            "general_node_id": "cnd-2fbe84617ff7bb24",
+            "isolated_node_id": "cnd-38c32992bfec713c"
+          }
+        },
+        {
+          "check_id": "DT-06",
+          "suite": "data",
+          "passed": true,
+          "detail": "跨条款共享构件「防水板」同时精确溯源至 §5.2.5（A057）与 §7.2.9（A112）",
+          "metrics": {
+            "waterproofing_sheet_elem_id": "el-ins-21ca0f80fc627bdb",
+            "evidence_ids": [
+              "ev-3750a4131b6b35d3",
+              "ev-ec5c7f4e4a80193b"
+            ]
+          }
+        }
+      ]
+    },
+    "query_test": {
+      "suite": "query",
+      "passed": true,
+      "total_checks": 7,
+      "passed_checks": 7,
+      "failed_checks": 0,
+      "checks": [
+        {
+          "check_id": "QT-A112",
+          "suite": "query",
+          "passed": true,
+          "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜）并与预期答案完全一致",
+          "metrics": {
+            "row_count": 1,
+            "rendered_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
+            "expected_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内"
+          }
+        },
+        {
+          "check_id": "QT-A111",
+          "suite": "query",
+          "passed": true,
+          "detail": "A111 SPARQL 查询同时返回硅粉等掺和料及减水剂等外加剂（同时加入 / 宜）且与预期答案一致",
+          "metrics": {
+            "row_count": 2,
+            "rendered_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
+            "expected_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂"
+          }
+        },
+        {
+          "check_id": "QT-A045",
+          "suite": "query",
+          "passed": true,
+          "detail": "A045 SPARQL 查询准确返回整体衬砌台车及两项能力特征（全液压自动行走、满足分仓布料 / 宜）",
+          "metrics": {
+            "row_count": 2,
+            "rendered_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
+            "expected_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车"
+          }
+        },
+        {
+          "check_id": "QT-A101",
+          "suite": "query",
+          "passed": true,
+          "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m，零串入黄土/小半径例外分支",
+          "metrics": {
+            "row_count": 1,
+            "rendered_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
+            "expected_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m"
+          }
+        },
+        {
+          "check_id": "QT-A057",
+          "suite": "query",
+          "passed": true,
+          "detail": "A057 SPARQL 查询精确返回三项损害行为（划伤、刺破、烧伤）与防水板及强制情态「应」",
+          "metrics": {
+            "row_count": 3,
+            "rendered_answer": "应防止划伤、刺破、烧伤防水板",
+            "expected_answer": "应防止划伤、刺破、烧伤防水板"
+          }
+        },
+        {
+          "check_id": "QT-A101-ISOLATION",
+          "suite": "query",
+          "passed": true,
+          "detail": "A101 反向隔离探针验证：全图精确 2 支中间节点无笛卡尔积，特例支 priorityOver 指向一般支并标记隔离待裁定",
+          "metrics": {
+            "branch_rows": [
+              {
+                "req": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331",
+                "condKind": "general",
+                "quarantined": "false",
+                "logic": "SINGLE",
+                "valRaw": "9 m～12 m",
+                "prio": ""
+              },
+              {
+                "req": "urn:ontology:tunnel-secondary-lining:el-req-78ca21d4d5156b18",
+                "condKind": "special_isolated",
+                "quarantined": "true",
+                "logic": "AMBIGUOUS_PENDING",
+                "valRaw": "不应大于 9 m",
+                "prio": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331"
+              }
+            ]
+          }
+        },
+        {
+          "check_id": "QT-PROVENANCE",
+          "suite": "query",
+          "passed": true,
+          "detail": "全部 5 题 SPARQL 返回的证据 IRI 均成功回溯至真实原文页码/块路径且答案逐字命中原文",
+          "metrics": {
+            "resolved_physical_pages": {
+              "A112": 12,
+              "A111": 12,
+              "A045": 6,
+              "A101": 11,
+              "A057": 7
+            }
+          }
+        }
+      ]
+    }
+  },
+  "executed_queries": [
+    {
+      "unit_code": "A112",
+      "cq_id": "cq-9ca41c51bd5a258b",
+      "question": "软管口与浇筑面垂直距离宜控制在多少以内？",
+      "expected_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
+      "rendered_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
+      "passed": true,
+      "sparql_rows": [
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-657d62cd5ea1bd34",
+          "paramLabel": "软管口与浇筑面垂直距离",
+          "comp": "<=",
+          "compRaw": "以内",
+          "val": "2.2",
+          "unit": "m",
+          "mod": "recommended",
+          "modRaw": "宜",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-ec5c7f4e4a80193b"
+        }
+      ],
+      "evidence_id": "ev-ec5c7f4e4a80193b"
+    },
+    {
+      "unit_code": "A111",
+      "cq_id": "cq-65e09a25df01ed95",
+      "question": "拱墙混凝土配合比设计宜同时加入什么？",
+      "expected_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
+      "rendered_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
+      "passed": true,
+      "sparql_rows": [
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-8b2f5962e6a25bce",
+          "procLabel": "拱墙混凝土配合比设计",
+          "matLabel": "减水剂等外加剂",
+          "repRaw": "减水剂等",
+          "coAdd": "simultaneous_co_addition",
+          "mod": "recommended",
+          "modRaw": "宜",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-6b8dd7ee50c9ab73"
+        },
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-8b2f5962e6a25bce",
+          "procLabel": "拱墙混凝土配合比设计",
+          "matLabel": "硅粉等掺和料",
+          "repRaw": "硅粉等",
+          "coAdd": "simultaneous_co_addition",
+          "mod": "recommended",
+          "modRaw": "宜",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-6b8dd7ee50c9ab73"
+        }
+      ],
+      "evidence_id": "ev-6b8dd7ee50c9ab73"
+    },
+    {
+      "unit_code": "A045",
+      "cq_id": "cq-14a8fbe88f2942d9",
+      "question": "二次衬砌混凝土施工宜采用什么？",
+      "expected_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
+      "rendered_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
+      "passed": true,
+      "sparql_rows": [
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-9852719f1da04ffa",
+          "procLabel": "二次衬砌混凝土施工",
+          "eqLabel": "整体衬砌台车",
+          "capLabel": "全液压自动行走",
+          "mod": "recommended",
+          "modRaw": "宜",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-e049941b6937ff40"
+        },
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-9852719f1da04ffa",
+          "procLabel": "二次衬砌混凝土施工",
+          "eqLabel": "整体衬砌台车",
+          "capLabel": "满足分仓布料",
+          "mod": "recommended",
+          "modRaw": "宜",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-e049941b6937ff40"
+        }
+      ],
+      "evidence_id": "ev-e049941b6937ff40"
+    },
+    {
+      "unit_code": "A101",
+      "cq_id": "cq-e5c74a8fd695bdcc",
+      "question": "拱墙衬砌模板台车的长度一般为多少？",
+      "expected_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
+      "rendered_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
+      "passed": true,
+      "sparql_rows": [
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331",
+          "eqLabel": "拱墙衬砌模板台车",
+          "paramLabel": "拱墙衬砌模板台车的长度",
+          "condKind": "general",
+          "condRaw": "一般",
+          "comp": "range_closed",
+          "minVal": "9",
+          "maxVal": "12",
+          "unit": "m",
+          "modRaw": "一般为",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-225070e5228f1dfe"
+        }
+      ],
+      "evidence_id": "ev-225070e5228f1dfe"
+    },
+    {
+      "unit_code": "A057",
+      "cq_id": "cq-3def0de2167ae3d2",
+      "question": "钢筋安装过程中应防止什么？",
+      "expected_answer": "应防止划伤、刺破、烧伤防水板",
+      "rendered_answer": "应防止划伤、刺破、烧伤防水板",
+      "passed": true,
+      "sparql_rows": [
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",
+          "procLabel": "钢筋安装",
+          "hazLabel": "划伤",
+          "compLabel": "防水板",
+          "mod": "required",
+          "modRaw": "应",
+          "pol": "preventive_mandatory",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-3750a4131b6b35d3"
+        },
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",
+          "procLabel": "钢筋安装",
+          "hazLabel": "刺破",
+          "compLabel": "防水板",
+          "mod": "required",
+          "modRaw": "应",
+          "pol": "preventive_mandatory",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-3750a4131b6b35d3"
+        },
+        {
+          "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",
+          "procLabel": "钢筋安装",
+          "hazLabel": "烧伤",
+          "compLabel": "防水板",
+          "mod": "required",
+          "modRaw": "应",
+          "pol": "preventive_mandatory",
+          "ev": "urn:ontology:tunnel-secondary-lining:ev-3750a4131b6b35d3"
+        }
+      ],
+      "evidence_id": "ev-3750a4131b6b35d3"
+    }
+  ],
+  "o3_history_immutability": {
+    "unchanged": true,
+    "digests": {
+      "o3_trial_v1": "1406ccf4fc1d0dcb92e4cae69b26c07de2242da23561fd76bfd0f6c8ad7e9c15",
+      "o3_trial_v2": "310fac7fff8d97168f6b459b2f4867ea8cc806e8700715c58251e0a9e8c13858",
+      "o3_trial_v3": "b965d87bbd7b2089944508aa7aa03a92653d333ee7ef831f91e2e797b706b31a",
+      "o3_trial_v3_rerun": "2d02a9a65e5636ca2d9a09caed380e3b313157152204f9e8befbbd6a40a10297",
+      "o3_trial_v4": "7961bd581ae9a23f9853caea22522b3e0efb96a6cb86d9853fbdc487d2aa7866"
+    }
+  },
+  "rdf_exports": {
+    "triple_count": 911,
+    "ontology_ttl_sha256": "d3b9b01745cbb63277fbd506d8af3d3602b6ab5bca544b51582c9b0a490115ef",
+    "ontology_owl_sha256": "2832b62a69aeedd8b435736f1b492ec567c00a4cf81cd99f0915412168d52f88",
+    "ontology_jsonld_sha256": "bdacc627d21d1725d06bf7e3238f5c34af5ce48ce9de73266941a55f3a40a7e2"
+  }
+}

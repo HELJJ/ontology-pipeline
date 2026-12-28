@@ -1,0 +1,19 @@
+{
+  "contract_valid": true,
+  "stages": [
+    "terms",
+    "cq",
+    "tbox",
+    "abox",
+    "validation",
+    "export"
+  ],
+  "materials_count": 6,
+  "tbox_class_count": 23,
+  "tbox_triple_rows": 372,
+  "abox_instance_count": 35,
+  "abox_triple_rows": 171,
+  "queries_answered": 5,
+  "triples": 911,
+  "validation_status": "passed"
+}

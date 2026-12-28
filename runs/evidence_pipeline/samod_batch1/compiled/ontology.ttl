@@ -1,0 +1,687 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix ont: <urn:ontology:tunnel-secondary-lining:> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+ont:batchTag a owl:AnnotationProperty .
+ont:conditionNodeId a owl:AnnotationProperty .
+ont:coversCQ a owl:AnnotationProperty .
+ont:el-cls-025f911809de1c5b a owl:Class ;
+	rdfs:label "ConcretePouringProcess"@en , "混凝土浇筑工序"@zh ;
+	rdfs:subClassOf ont:el-cls-a65579d039d1c810 ;
+	skos:altLabel "二次衬砌混凝土施工"@zh ;
+	skos:definition "拱墙衬砌混凝土经输送管与软管浇筑的作业活动。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-f1760729fdc00dc8 .
+ont:el-cls-12a35bca4222c24b a owl:Class ;
+	rdfs:label "ConstructionEquipment"@en , "施工设备"@zh ;
+	rdfs:subClassOf ont:sk-cls-b79264b70c2a44c5 ;
+	skos:altLabel "施工机具"@zh ;
+	skos:definition "二次衬砌施工所采用的模板台车与输送机具（粒度止于装备类型，严禁建立厂商型号实例）。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-b79264b70c2a44c5 .
+ont:el-cls-2057f17cfe84b427 a owl:Class ;
+	rdfs:label "NormativeClause"@en , "规范条款"@zh ;
+	rdfs:subClassOf ont:sk-cls-66d4e1bbacfa6b3a ;
+	skos:altLabel "条款"@zh ;
+	skos:definition "标准规范文档中承载具体施工质量控制要求的独立条款。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-66d4e1bbacfa6b3a .
+ont:el-cls-2c3715214091fc8d a owl:Class ;
+	rdfs:label "DamageHazard"@en , "施工损害风险"@zh ;
+	rdfs:subClassOf ont:sk-cls-435808c64f98aecf ;
+	skos:altLabel "损害行为"@zh ;
+	skos:definition "施工过程中需防范的对受保护构件造成的物理或热力损害行为。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-435808c64f98aecf .
+ont:el-cls-31da5998d4dbc4c6 a owl:Class ;
+	rdfs:label "NormativeRequirement"@en , "规范要求"@zh ;
+	rdfs:subClassOf ont:sk-cls-042efde3dc3b8b17 ;
+	skos:altLabel "要求节点"@zh ;
+	skos:definition "从标准条款结构化出的中间约束节点，统一关联对象、工序、参数、工况、量值限值与规范强度，防止多工况丢条件与笛卡尔积。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-042efde3dc3b8b17 .
+ont:el-cls-4d716b19e5c98896 a owl:Class ;
+	rdfs:label "MineralAdmixture"@en , "掺和料"@zh ;
+	rdfs:subClassOf ont:el-cls-c0b673888ea346d1 ;
+	skos:altLabel "硅粉等掺和料"@zh ;
+	skos:definition "混凝土配合比中加入的矿物掺和料类材料（如原文所列硅粉等）。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 ;
+	ont:skeletonAnchor ont:sk-cls-54ec4ddaf6235b37 .
+ont:el-cls-65b4db7aaae754c0 a owl:Class ;
+	rdfs:label "ParameterLimitRequirement"@en , "参数限值要求"@zh ;
+	rdfs:subClassOf ont:el-cls-31da5998d4dbc4c6 ;
+	skos:altLabel "数值限值要求"@zh ;
+	skos:definition "对施工参数或设备几何指标给出定量上限或范围限值的规范要求中间节点。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-042efde3dc3b8b17 .
+ont:el-cls-72088187e927bd45 a owl:Class ;
+	rdfs:label "RebarInstallationProcess"@en , "钢筋安装工序"@zh ;
+	rdfs:subClassOf ont:el-cls-a65579d039d1c810 ;
+	skos:altLabel "钢筋安装"@zh ;
+	skos:definition "二次衬砌钢筋现场安装过程。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 ;
+	ont:skeletonAnchor ont:sk-cls-f1760729fdc00dc8 .
+ont:el-cls-7bf8bf01c8efb25f a owl:Class ;
+	rdfs:label "DeliveryHose"@en , "输送软管"@zh ;
+	rdfs:subClassOf ont:el-cls-12a35bca4222c24b ;
+	skos:altLabel "软管"@zh ;
+	skos:definition "连接于混凝土输送管端部的浇筑软管。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-b79264b70c2a44c5 .
+ont:el-cls-8f7427eda92f461c a owl:Class ;
+	rdfs:label "OperatingCondition"@en , "适用工况"@zh ;
+	rdfs:subClassOf ont:sk-cls-042efde3dc3b8b17 ;
+	skos:altLabel "工况条件"@zh ;
+	skos:definition "限定规范要求生效边界的适用条件中间节点（如一般工况与已隔离的特殊工况边界）。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-042efde3dc3b8b17 .
+ont:el-cls-90278bb91aecbef2 a owl:Class ;
+	rdfs:label "WaterproofingSheet"@en , "防水板"@zh ;
+	rdfs:subClassOf ont:el-cls-ca07b154fb51743b ;
+	skos:definition "二次衬砌背后铺设的防水构件，在钢筋安装及混凝土浇筑中均需防损保护。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-c436ab931a0bd0db .
+ont:el-cls-93a644dbb5d040f9 a owl:Class ;
+	rdfs:label "ConcreteMixDesignProcess"@en , "混凝土配合比设计工序"@zh ;
+	rdfs:subClassOf ont:el-cls-a65579d039d1c810 ;
+	skos:altLabel "配合比设计"@zh ;
+	skos:definition "拱墙衬砌混凝土配合比设计活动。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 ;
+	ont:skeletonAnchor ont:sk-cls-f1760729fdc00dc8 .
+ont:el-cls-973d9959a6f7dd21 a owl:Class ;
+	rdfs:label "PreventiveRequirement"@en , "强制防范要求"@zh ;
+	rdfs:subClassOf ont:el-cls-31da5998d4dbc4c6 ;
+	skos:altLabel "风险防范约束"@zh ;
+	skos:definition "以强制性情态（如“应防止”）规定施工阶段须避免特定损害行为的防范约束节点（区分于严格禁止词“严禁/不得”）。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 ;
+	ont:skeletonAnchor ont:sk-cls-042efde3dc3b8b17 .
+ont:el-cls-a1764bdb905890ec a owl:Class ;
+	rdfs:label "QuantityLimit"@en , "量值限值"@zh ;
+	rdfs:subClassOf ont:sk-cls-967aead5161ccb7b ;
+	skos:altLabel "定量限值"@zh ;
+	skos:definition "承载工程参数比较符、数值或区间上下限及单位的结构化量值节点。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-967aead5161ccb7b .
+ont:el-cls-a65579d039d1c810 a owl:Class ;
+	rdfs:label "ConstructionProcess"@en , "施工工序"@zh ;
+	rdfs:subClassOf ont:sk-cls-f1760729fdc00dc8 ;
+	skos:altLabel "工序"@zh ;
+	skos:definition "公路隧道二次衬砌施工及配合比设计过程中的具体作业活动或阶段。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-f1760729fdc00dc8 .
+ont:el-cls-c0b673888ea346d1 a owl:Class ;
+	rdfs:label "ConstructionMaterial"@en , "施工材料"@zh ;
+	rdfs:subClassOf ont:sk-cls-54ec4ddaf6235b37 ;
+	owl:disjointWith ont:el-cls-12a35bca4222c24b ;
+	skos:altLabel "材料"@zh ;
+	skos:definition "拌合或投入拱墙衬砌混凝土施工中的材料类别与拌合物。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-54ec4ddaf6235b37 .
+ont:el-cls-ca07b154fb51743b a owl:Class ;
+	rdfs:label "EngineeringComponent"@en , "工程构件"@zh ;
+	rdfs:subClassOf ont:sk-cls-c436ab931a0bd0db ;
+	owl:disjointWith ont:el-cls-12a35bca4222c24b ;
+	skos:altLabel "受保护构件"@zh ;
+	skos:definition "隧道衬砌体系中已铺设或受保护的实体构件。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-c436ab931a0bd0db .
+ont:el-cls-da0e5cb10b9fb8e8 a owl:Class ;
+	rdfs:label "MixDesignRequirement"@en , "配比组成要求"@zh ;
+	rdfs:subClassOf ont:el-cls-31da5998d4dbc4c6 ;
+	skos:altLabel "配合比材料要求"@zh ;
+	skos:definition "对混凝土配合比设计中需同时加入的材料类别与组合关系做出规定的规范要求中间节点。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 ;
+	ont:skeletonAnchor ont:sk-cls-042efde3dc3b8b17 .
+ont:el-cls-e500be0dc7c39632 a owl:Class ;
+	rdfs:label "ChemicalAdmixture"@en , "外加剂"@zh ;
+	rdfs:subClassOf ont:el-cls-c0b673888ea346d1 ;
+	skos:altLabel "减水剂等外加剂"@zh ;
+	skos:definition "混凝土配合比中加入的化学外加剂类材料（如原文所列减水剂等）。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 ;
+	ont:skeletonAnchor ont:sk-cls-54ec4ddaf6235b37 .
+ont:el-cls-e680fe723d7e9386 a owl:Class ;
+	rdfs:label "EquipmentSelectionRequirement"@en , "设备选用要求"@zh ;
+	rdfs:subClassOf ont:el-cls-31da5998d4dbc4c6 ;
+	skos:altLabel "装备选用要求"@zh ;
+	skos:definition "对施工工序推荐采用的装备及其功能特征做出规定的规范要求中间节点。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 ;
+	ont:skeletonAnchor ont:sk-cls-042efde3dc3b8b17 .
+ont:el-cls-f8cafb0d70431791 a owl:Class ;
+	rdfs:label "ControlParameter"@en , "控制指标"@zh ;
+	rdfs:subClassOf ont:sk-cls-967aead5161ccb7b ;
+	skos:altLabel "质量控制参数"@zh ;
+	skos:definition "施工质量控制中被定量约束的几何或工艺参数。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-cls-967aead5161ccb7b .
+ont:el-cls-fe1fee9b1c70ac14 a owl:Class ;
+	rdfs:label "EquipmentCapability"@en , "设备功能特征"@zh ;
+	rdfs:subClassOf ont:sk-cls-b79264b70c2a44c5 ;
+	skos:altLabel "功能要求"@zh ;
+	skos:definition "施工设备具备的结构或作业功能特性（按 O2 规则仅表达能力特征，不等同于规范许可）。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 ;
+	ont:skeletonAnchor ont:sk-cls-b79264b70c2a44c5 .
+ont:el-cls-fe245b9e22fb95c7 a owl:Class ;
+	rdfs:label "LiningTrolley"@en , "衬砌台车"@zh ;
+	rdfs:subClassOf ont:el-cls-12a35bca4222c24b ;
+	skos:altLabel "拱墙衬砌模板台车"@zh , "整体衬砌台车"@zh , "模板台车"@zh ;
+	skos:definition "用于公路隧道二次衬砌混凝土成型的模板台车类施工装备。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-e049941b6937ff40 ;
+	ont:skeletonAnchor ont:sk-cls-b79264b70c2a44c5 .
+ont:el-dp-34f640f77806b0e4 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-8f7427eda92f461c ;
+	rdfs:label "conditionLogicStatus"@en , "工况逻辑状态"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "多条件连接逻辑判定状态（NONE/SINGLE/AMBIGUOUS_PENDING）。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-41f099c0f02fe07e a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "unit"@en , "计量单位"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "量值限值的工程计量单位符号。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-42a011506cd7249d a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-c0b673888ea346d1 ;
+	rdfs:label "representativeExampleRaw"@en , "代表示例原文"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "原文中以“等”字列举的代表性材料名称（如硅粉等、减水剂等），保留开放列举语义。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 .
+ont:el-dp-461a846a3b17fe35 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "comparator"@en , "比较符"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "标准化数值比较符（<=、range_closed 等）。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-5ba8b0775da072b1 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-8f7427eda92f461c ;
+	rdfs:label "conditionKind"@en , "工况类型"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "适用工况类别（unconditional/general/special_isolated）。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-6429e82df1425fef a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "maxValue"@en , "区间上限"@zh ;
+	rdfs:range xsd:decimal ;
+	skos:definition "闭区间限值的上限数值。"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-dp-9bd697bdfa4f8a60 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-da0e5cb10b9fb8e8 ;
+	rdfs:label "coAdditionSemantics"@en , "组合加入语义"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "配合比中多类材料需同时加入的组合关系标识。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 .
+ont:el-dp-9c800c756e0ad1c5 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "minValue"@en , "区间下限"@zh ;
+	rdfs:range xsd:decimal ;
+	skos:definition "闭区间限值的下限数值。"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-dp-b093330386d64307 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "modalityRaw"@en , "规范强度原文"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "原文逐字出现的强弱情态词（如宜、应、不应、一般为）。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-bd492842095b418b a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "standardCode"@en , "标准编号"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "条款所属工程标准或指南的编号。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-c0a6982aab68ec70 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-8f7427eda92f461c ;
+	rdfs:label "isQuarantinedException"@en , "是否已隔离例外分支"@zh ;
+	rdfs:range xsd:boolean ;
+	skos:definition "布尔标记：true 表示该分支为待业务裁定且已从一般工况查询中严格隔离的例外分支。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-c71d64e04eac0294 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "comparatorRaw"@en , "比较符原文"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "原文中实际出现的比较或区间表达（如以内、～、不应大于）。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-cb43256309224bb0 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "numericValue"@en , "单值限值"@zh ;
+	rdfs:range xsd:decimal ;
+	skos:definition "单边界数值限值的数值部分。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-e4ca415f2f57adf9 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "modalityLevel"@en , "规范强度等级"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "标准化规范约束强度等级（mandatory/required/recommended/prohibited/unspecified）。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-e8230fc7cdb48e35 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "clauseNo"@en , "条款号"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "规范条款在标准正文中的精确条款编号。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-ec012df198ea719c a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "valueRaw"@en , "量值原文"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "原文逐字量值与比较表述（如 2.2 m 以内、9 m～12 m）。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-fb56d63322dd8197 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "polarity"@en , "约束极性"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "规范要求的语义极性（positive/preventive_mandatory/prohibition_isolated_pending）。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b .
+ont:el-dp-fe3541cc533bc934 a owl:DatatypeProperty ;
+	rdfs:domain ont:el-cls-8f7427eda92f461c ;
+	rdfs:label "conditionRaw"@en , "工况原文"@zh ;
+	rdfs:range xsd:string ;
+	skos:definition "原文中的工况或适用条件表述。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-02e48eaebcecfb9d a owl:NamedIndividual , ont:el-cls-e500be0dc7c39632 ;
+	rdfs:label "减水剂等外加剂"@zh ;
+	skos:altLabel "外加剂"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:el-dp-42a011506cd7249d "减水剂等" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 .
+ont:el-ins-10ae2294f991380f a owl:NamedIndividual , ont:el-cls-025f911809de1c5b ;
+	rdfs:label "二次衬砌混凝土施工"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 .
+ont:el-ins-1c09b58a0fd4e8a3 a owl:NamedIndividual , ont:el-cls-fe245b9e22fb95c7 ;
+	rdfs:label "拱墙衬砌模板台车"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-ins-21ca0f80fc627bdb a owl:NamedIndividual , ont:el-cls-90278bb91aecbef2 ;
+	rdfs:label "防水板"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-2fcf0cb8817b4b61 a owl:NamedIndividual , ont:el-cls-72088187e927bd45 ;
+	rdfs:label "钢筋安装"@zh ;
+	skos:altLabel "钢筋安装过程"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 .
+ont:el-ins-3bad3e2a562d609c a owl:NamedIndividual , ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "不应大于 9 m（特殊工况隔离限值）"@zh ;
+	ont:el-dp-41f099c0f02fe07e "m" ;
+	ont:el-dp-461a846a3b17fe35 "<=" ;
+	ont:el-dp-c71d64e04eac0294 "不应大于" ;
+	ont:el-dp-cb43256309224bb0 "9"^^xsd:decimal ;
+	ont:el-dp-ec012df198ea719c "不应大于 9 m" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-ins-3e3cce88aa307dbf a owl:NamedIndividual , ont:el-cls-fe245b9e22fb95c7 ;
+	rdfs:label "整体衬砌台车"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:el-op-80e30052b0457216 ont:el-ins-62032d735c94c935 , ont:el-ins-aba1c91d64759bc4 ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 .
+ont:el-ins-4859dbbe1d2583ee a owl:NamedIndividual , ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "DB61/T 1770—2023 §4.4"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:el-dp-bd492842095b418b "DB61/T 1770—2023" ;
+	ont:el-dp-e8230fc7cdb48e35 "4.4" ;
+	ont:el-op-56938f1070d34c88 ont:el-req-9852719f1da04ffa ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 .
+ont:el-ins-4c6cccc407b000fb a owl:NamedIndividual , ont:el-cls-2c3715214091fc8d ;
+	rdfs:label "划伤"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:el-op-57fac1ec83984201 ont:el-ins-21ca0f80fc627bdb ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 .
+ont:el-ins-5c30a44ec9360128 a owl:NamedIndividual , ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "2.2 m 以内（<= 2.2 m）"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:el-dp-41f099c0f02fe07e "m" ;
+	ont:el-dp-461a846a3b17fe35 "<=" ;
+	ont:el-dp-c71d64e04eac0294 "以内" ;
+	ont:el-dp-cb43256309224bb0 2.2 ;
+	ont:el-dp-ec012df198ea719c "2.2 m 以内" ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-62032d735c94c935 a owl:NamedIndividual , ont:el-cls-fe1fee9b1c70ac14 ;
+	rdfs:label "全液压自动行走"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 .
+ont:el-ins-6dacb604df728418 a owl:NamedIndividual , ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "DB61/T 1770—2023 §7.2.1"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:el-dp-bd492842095b418b "DB61/T 1770—2023" ;
+	ont:el-dp-e8230fc7cdb48e35 "7.2.1" ;
+	ont:el-op-56938f1070d34c88 ont:el-req-78ca21d4d5156b18 , ont:el-req-dae354fd38a13331 ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-ins-748c99f6042550af a owl:NamedIndividual , ont:el-cls-8f7427eda92f461c ;
+	rdfs:label "一般工况（§7.2.1）"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:el-dp-34f640f77806b0e4 "SINGLE" ;
+	ont:el-dp-5ba8b0775da072b1 "general" ;
+	ont:el-dp-c0a6982aab68ec70 false ;
+	ont:el-dp-fe3541cc533bc934 "一般" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-ins-7867c9db077211f7 a owl:NamedIndividual , ont:el-cls-f8cafb0d70431791 ;
+	rdfs:label "软管口与浇筑面垂直距离"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-7a4ec69f6723f687 a owl:NamedIndividual , ont:el-cls-8f7427eda92f461c ;
+	rdfs:label "黄土隧道及平曲线半径小于 1200 m 的隧道（待裁定隔离边界）"@zh ;
+	ont:el-dp-34f640f77806b0e4 "AMBIGUOUS_PENDING" ;
+	ont:el-dp-5ba8b0775da072b1 "special_isolated" ;
+	ont:el-dp-c0a6982aab68ec70 true ;
+	ont:el-dp-fe3541cc533bc934 "黄土隧道及平曲线半径小于 1200 m 的隧道" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-ins-7cc36e6cb8c8e314 a owl:NamedIndividual , ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "DB61/T 1770—2023 §7.2.9"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:el-dp-bd492842095b418b "DB61/T 1770—2023" ;
+	ont:el-dp-e8230fc7cdb48e35 "7.2.9" ;
+	ont:el-op-56938f1070d34c88 ont:el-req-657d62cd5ea1bd34 ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-80df457f247c32bf a owl:NamedIndividual , ont:el-cls-2c3715214091fc8d ;
+	rdfs:label "刺破"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:el-op-57fac1ec83984201 ont:el-ins-21ca0f80fc627bdb ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 .
+ont:el-ins-9899c8ad01c80428 a owl:NamedIndividual , ont:el-cls-2c3715214091fc8d ;
+	rdfs:label "烧伤"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:el-op-57fac1ec83984201 ont:el-ins-21ca0f80fc627bdb ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 .
+ont:el-ins-a975cf3df4c9bb31 a owl:NamedIndividual , ont:el-cls-93a644dbb5d040f9 ;
+	rdfs:label "拱墙混凝土配合比设计"@zh ;
+	skos:altLabel "拱墙混凝土配合比"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 .
+ont:el-ins-aba1c91d64759bc4 a owl:NamedIndividual , ont:el-cls-fe1fee9b1c70ac14 ;
+	rdfs:label "满足分仓布料"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 .
+ont:el-ins-b44fd32902afecbe a owl:NamedIndividual , ont:el-cls-a1764bdb905890ec ;
+	rdfs:label "9 m～12 m（一般工况区间）"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:el-dp-41f099c0f02fe07e "m" ;
+	ont:el-dp-461a846a3b17fe35 "range_closed" ;
+	ont:el-dp-6429e82df1425fef "12"^^xsd:decimal ;
+	ont:el-dp-9c800c756e0ad1c5 "9"^^xsd:decimal ;
+	ont:el-dp-c71d64e04eac0294 "～" ;
+	ont:el-dp-ec012df198ea719c "9 m～12 m" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-ins-c59aa0f16dd8f45f a owl:NamedIndividual , ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "DB61/T 1770—2023 §7.2.8"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:el-dp-bd492842095b418b "DB61/T 1770—2023" ;
+	ont:el-dp-e8230fc7cdb48e35 "7.2.8" ;
+	ont:el-op-56938f1070d34c88 ont:el-req-8b2f5962e6a25bce ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 .
+ont:el-ins-c5e864884ff3fac8 a owl:NamedIndividual , ont:el-cls-025f911809de1c5b ;
+	rdfs:label "拱墙混凝土浇筑"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-dcd5de7ad2b35bfa a owl:NamedIndividual , ont:el-cls-f8cafb0d70431791 ;
+	rdfs:label "拱墙衬砌模板台车的长度"@zh ;
+	skos:altLabel "台车长度"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-ins-e18fbfe183174f6d a owl:NamedIndividual , ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "DB61/T 1770—2023 §5.2.5"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:el-dp-bd492842095b418b "DB61/T 1770—2023" ;
+	ont:el-dp-e8230fc7cdb48e35 "5.2.5" ;
+	ont:el-op-56938f1070d34c88 ont:el-req-905107031c783e03 ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 .
+ont:el-ins-ea57a865631a6a15 a owl:NamedIndividual , ont:el-cls-2c3715214091fc8d ;
+	rdfs:label "混凝土拌合物直接冲击防水板"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:el-op-57fac1ec83984201 ont:el-ins-21ca0f80fc627bdb ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-ebc148241d17d086 a owl:NamedIndividual , ont:el-cls-4d716b19e5c98896 ;
+	rdfs:label "硅粉等掺和料"@zh ;
+	skos:altLabel "掺和料"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:el-dp-42a011506cd7249d "硅粉等" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 .
+ont:el-ins-eca7fc23d31babed a owl:NamedIndividual , ont:el-cls-7bf8bf01c8efb25f ;
+	rdfs:label "输送管端部软管"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-ins-f39826e5fd7e683f a owl:NamedIndividual , ont:el-cls-8f7427eda92f461c ;
+	rdfs:label "拱墙衬砌软管浇筑常规条件"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:el-dp-34f640f77806b0e4 "NONE" ;
+	ont:el-dp-5ba8b0775da072b1 "unconditional" ;
+	ont:el-dp-c0a6982aab68ec70 false ;
+	ont:el-dp-fe3541cc533bc934 "软管口与浇筑面垂直距离" ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-op-314104af8f6d5618 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-65b4db7aaae754c0 ;
+	rdfs:label "constrainsParameter"@en , "限定参数"@zh ;
+	rdfs:range ont:el-cls-f8cafb0d70431791 ;
+	skos:definition "参数限值要求限定特定工程控制指标。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-rel-2d4567aa017a301b .
+ont:el-op-33c10d4b3b0816b3 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-e680fe723d7e9386 ;
+	rdfs:label "recommendsEquipment"@en , "推荐采用设备"@zh ;
+	rdfs:range ont:el-cls-12a35bca4222c24b ;
+	skos:definition "设备选用要求指向该工序推荐采用的施工设备。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 ;
+	ont:skeletonAnchor ont:sk-rel-10ed396ad38f6c89 .
+ont:el-op-4233e0f506162377 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "constrainsProcess"@en , "约束工序"@zh ;
+	rdfs:range ont:el-cls-a65579d039d1c810 ;
+	skos:definition "规范要求约束特定施工工序或配合比设计工序。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-rel-b6673750b434a36a .
+ont:el-op-56938f1070d34c88 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-2057f17cfe84b427 ;
+	rdfs:label "prescribes"@en , "规定"@zh ;
+	rdfs:range ont:el-cls-31da5998d4dbc4c6 ;
+	skos:definition "规范条款规定具体的规范要求中间节点。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-3def0de2167ae3d2" , "cq-65e09a25df01ed95" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-3750a4131b6b35d3 , ont:ev-6b8dd7ee50c9ab73 , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-rel-0c06ee49b56f5938 .
+ont:el-op-57fac1ec83984201 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-2c3715214091fc8d ;
+	rdfs:label "endangersComponent"@en , "危害受保护构件"@zh ;
+	rdfs:range ont:el-cls-ca07b154fb51743b ;
+	skos:definition "损害风险所指向的潜在受损工程构件。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-ec5c7f4e4a80193b .
+ont:el-op-5ef417938f7627a3 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "hasOperatingCondition"@en , "绑定适用工况"@zh ;
+	rdfs:range ont:el-cls-8f7427eda92f461c ;
+	skos:definition "规范要求绑定生效的适用工况中间节点，隔离一般工况与特殊例外工况。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-op-5fafb7e2fc4307eb a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "priorityOver"@en , "优先覆盖"@zh ;
+	rdfs:range ont:el-cls-31da5998d4dbc4c6 ;
+	skos:definition "特殊工况要求节点在优先语义上覆盖一般工况要求节点（用于隔离边界表达）。"@zh ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-op-714f29b024174c9b a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "protectsComponent"@en , "保护构件"@zh ;
+	rdfs:range ont:el-cls-ca07b154fb51743b ;
+	skos:definition "规范要求在施工防损目标上保护的工程构件。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" , "cq-9ca41c51bd5a258b" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-rel-851b53d0b82654d9 .
+ont:el-op-80e30052b0457216 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-12a35bca4222c24b ;
+	rdfs:label "hasCapability"@en , "具备功能特征"@zh ;
+	rdfs:range ont:el-cls-fe1fee9b1c70ac14 ;
+	skos:definition "施工设备具备的关键作业或结构功能特征。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 ;
+	ont:skeletonAnchor ont:sk-rel-deb9f196865fd834 .
+ont:el-op-93cb3ff1e62983a0 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-973d9959a6f7dd21 ;
+	rdfs:label "preventsHazard"@en , "防范损害风险"@zh ;
+	rdfs:range ont:el-cls-2c3715214091fc8d ;
+	skos:definition "强制防范要求指向施工过程中须避免的损害行为。"@zh ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 ;
+	ont:skeletonAnchor ont:sk-rel-5e67054c81574dad .
+ont:el-op-c31bd13bd0e2ae16 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-31da5998d4dbc4c6 ;
+	rdfs:label "appliesToEquipment"@en , "适用设备"@zh ;
+	rdfs:range ont:el-cls-12a35bca4222c24b ;
+	skos:definition "规范要求适用于特定施工设备。"@zh ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" , "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-e049941b6937ff40 , ont:ev-ec5c7f4e4a80193b ;
+	ont:skeletonAnchor ont:sk-rel-820924eb773bac14 .
+ont:el-op-f7ca718490c88b21 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-da0e5cb10b9fb8e8 ;
+	rdfs:label "coRequiresMaterial"@en , "同时加入材料"@zh ;
+	rdfs:range ont:el-cls-c0b673888ea346d1 ;
+	skos:definition "配比组成要求指向需同时加入的混凝土材料类别。"@zh ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 ;
+	ont:skeletonAnchor ont:sk-rel-33c5cb278361b155 .
+ont:el-op-f97584d4157f1b91 a owl:ObjectProperty ;
+	rdfs:domain ont:el-cls-65b4db7aaae754c0 ;
+	rdfs:label "hasQuantityLimit"@en , "绑定量值限值"@zh ;
+	rdfs:range ont:el-cls-a1764bdb905890ec ;
+	skos:definition "参数限值要求绑定结构化的量值限值节点（含比较符、数值/上下限、单位）。"@zh ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" , "cq-e5c74a8fd695bdcc" ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe , ont:ev-ec5c7f4e4a80193b .
+ont:el-req-657d62cd5ea1bd34 a owl:NamedIndividual , ont:el-cls-65b4db7aaae754c0 ;
+	rdfs:label "软管口与浇筑面垂直距离上限要求（§7.2.9）"@zh ;
+	ont:conditionNodeId "cnd-f5a2c215f26194ec" ;
+	ont:coversCQ "cq-9ca41c51bd5a258b" ;
+	ont:el-dp-b093330386d64307 "宜" ;
+	ont:el-dp-e4ca415f2f57adf9 "recommended" ;
+	ont:el-dp-fb56d63322dd8197 "positive" ;
+	ont:el-op-314104af8f6d5618 ont:el-ins-7867c9db077211f7 ;
+	ont:el-op-4233e0f506162377 ont:el-ins-c5e864884ff3fac8 ;
+	ont:el-op-5ef417938f7627a3 ont:el-ins-f39826e5fd7e683f ;
+	ont:el-op-714f29b024174c9b ont:el-ins-21ca0f80fc627bdb ;
+	ont:el-op-c31bd13bd0e2ae16 ont:el-ins-eca7fc23d31babed ;
+	ont:el-op-f97584d4157f1b91 ont:el-ins-5c30a44ec9360128 ;
+	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
+ont:el-req-78ca21d4d5156b18 a owl:NamedIndividual , ont:el-cls-65b4db7aaae754c0 ;
+	rdfs:label "拱墙衬砌模板台车特殊工况长度边界（§7.2.1 分支 2·隔离待裁定）"@zh ;
+	ont:conditionNodeId "cnd-38c32992bfec713c" ;
+	ont:el-dp-b093330386d64307 "不应" ;
+	ont:el-dp-e4ca415f2f57adf9 "prohibited" ;
+	ont:el-dp-fb56d63322dd8197 "prohibition_isolated_pending" ;
+	ont:el-op-314104af8f6d5618 ont:el-ins-dcd5de7ad2b35bfa ;
+	ont:el-op-5ef417938f7627a3 ont:el-ins-7a4ec69f6723f687 ;
+	ont:el-op-5fafb7e2fc4307eb ont:el-req-dae354fd38a13331 ;
+	ont:el-op-c31bd13bd0e2ae16 ont:el-ins-1c09b58a0fd4e8a3 ;
+	ont:el-op-f97584d4157f1b91 ont:el-ins-3bad3e2a562d609c ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:el-req-8b2f5962e6a25bce a owl:NamedIndividual , ont:el-cls-da0e5cb10b9fb8e8 ;
+	rdfs:label "拱墙混凝土配合比同时加入掺和料与外加剂要求（§7.2.8）"@zh ;
+	ont:conditionNodeId "cnd-a95bf553ce85470f" ;
+	ont:coversCQ "cq-65e09a25df01ed95" ;
+	ont:el-dp-9bd697bdfa4f8a60 "simultaneous_co_addition" ;
+	ont:el-dp-b093330386d64307 "宜" ;
+	ont:el-dp-e4ca415f2f57adf9 "recommended" ;
+	ont:el-dp-fb56d63322dd8197 "positive" ;
+	ont:el-op-4233e0f506162377 ont:el-ins-a975cf3df4c9bb31 ;
+	ont:el-op-f7ca718490c88b21 ont:el-ins-02e48eaebcecfb9d , ont:el-ins-ebc148241d17d086 ;
+	ont:hasEvidence ont:ev-6b8dd7ee50c9ab73 .
+ont:el-req-905107031c783e03 a owl:NamedIndividual , ont:el-cls-973d9959a6f7dd21 ;
+	rdfs:label "钢筋安装过程中应防止划伤、刺破、烧伤防水板约束（§5.2.5）"@zh ;
+	ont:conditionNodeId "cnd-6326f7011c417776" ;
+	ont:coversCQ "cq-3def0de2167ae3d2" ;
+	ont:el-dp-b093330386d64307 "应" ;
+	ont:el-dp-e4ca415f2f57adf9 "required" ;
+	ont:el-dp-fb56d63322dd8197 "preventive_mandatory" ;
+	ont:el-op-4233e0f506162377 ont:el-ins-2fcf0cb8817b4b61 ;
+	ont:el-op-714f29b024174c9b ont:el-ins-21ca0f80fc627bdb ;
+	ont:el-op-93cb3ff1e62983a0 ont:el-ins-4c6cccc407b000fb , ont:el-ins-80df457f247c32bf , ont:el-ins-9899c8ad01c80428 ;
+	ont:hasEvidence ont:ev-3750a4131b6b35d3 .
+ont:el-req-9852719f1da04ffa a owl:NamedIndividual , ont:el-cls-e680fe723d7e9386 ;
+	rdfs:label "二次衬砌混凝土施工推荐采用整体衬砌台车要求（§4.4）"@zh ;
+	ont:conditionNodeId "cnd-296eb80c8693c4c7" ;
+	ont:coversCQ "cq-14a8fbe88f2942d9" ;
+	ont:el-dp-b093330386d64307 "宜" ;
+	ont:el-dp-e4ca415f2f57adf9 "recommended" ;
+	ont:el-dp-fb56d63322dd8197 "positive" ;
+	ont:el-op-33c10d4b3b0816b3 ont:el-ins-3e3cce88aa307dbf ;
+	ont:el-op-4233e0f506162377 ont:el-ins-10ae2294f991380f ;
+	ont:hasEvidence ont:ev-e049941b6937ff40 .
+ont:el-req-dae354fd38a13331 a owl:NamedIndividual , ont:el-cls-65b4db7aaae754c0 ;
+	rdfs:label "拱墙衬砌模板台车一般工况长度要求（§7.2.1 分支 1）"@zh ;
+	ont:conditionNodeId "cnd-2fbe84617ff7bb24" ;
+	ont:coversCQ "cq-e5c74a8fd695bdcc" ;
+	ont:el-dp-b093330386d64307 "一般为" ;
+	ont:el-dp-e4ca415f2f57adf9 "unspecified" ;
+	ont:el-dp-fb56d63322dd8197 "positive" ;
+	ont:el-op-314104af8f6d5618 ont:el-ins-dcd5de7ad2b35bfa ;
+	ont:el-op-5ef417938f7627a3 ont:el-ins-748c99f6042550af ;
+	ont:el-op-c31bd13bd0e2ae16 ont:el-ins-1c09b58a0fd4e8a3 ;
+	ont:el-op-f97584d4157f1b91 ont:el-ins-b44fd32902afecbe ;
+	ont:hasEvidence ont:ev-225070e5228f1dfe .
+ont:hasEvidence a owl:AnnotationProperty .
+ont:ontology-7b74e2a219109941 a owl:Ontology ;
+	owl:versionInfo "0.1.0-experimental-samod-batch1" ;
+	ont:batchTag "samod_batch1" ;
+	ont:isExperimental true ;
+	ont:releaseStage "experimental" ;
+	ont:rulesDigest "ec3b6e4d0eabc95ae313a4db25dea6fbb4b0a641a8288313482f57dbca89e3d3" ;
+	ont:rulesVersion "v0.8" ;
+	ont:skeletonDigest "9c3a497108d3f4de6a89d7bf197fc02794df62e3c070ce508a9829c3ce6d8c31" ;
+	ont:skeletonVersion "v0.8" .
+ont:releaseStage a owl:AnnotationProperty .
+ont:sk-cls-042efde3dc3b8b17 a owl:Class ;
+	rdfs:label "要求"@zh .
+ont:sk-cls-435808c64f98aecf a owl:Class ;
+	rdfs:label "质量偏差"@zh .
+ont:sk-cls-54ec4ddaf6235b37 a owl:Class ;
+	rdfs:label "材料"@zh .
+ont:sk-cls-66d4e1bbacfa6b3a a owl:Class ;
+	rdfs:label "依据"@zh .
+ont:sk-cls-967aead5161ccb7b a owl:Class ;
+	rdfs:label "指标"@zh .
+ont:sk-cls-b79264b70c2a44c5 a owl:Class ;
+	rdfs:label "设备"@zh .
+ont:sk-cls-c436ab931a0bd0db a owl:Class ;
+	rdfs:label "构件"@zh .
+ont:sk-cls-f1760729fdc00dc8 a owl:Class ;
+	rdfs:label "工序"@zh .
+ont:skeletonAnchor a owl:AnnotationProperty .

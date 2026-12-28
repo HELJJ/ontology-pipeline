@@ -1,0 +1,279 @@
+[
+  {
+    "question": "软管口与浇筑面垂直距离宜控制在多少以内？",
+    "answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
+    "expected_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
+    "selection": "SAMOD Batch 1 (A112 §7.2.9) SPARQL 1.1 查询命中并核验原文溯源。",
+    "code": "cq",
+    "status": "answered",
+    "reason": "explicit_match",
+    "query": {
+      "cq_id": "cq-9ca41c51bd5a258b",
+      "elem_ids": [
+        "el-cls-65b4db7aaae754c0",
+        "el-cls-f8cafb0d70431791",
+        "el-cls-a1764bdb905890ec",
+        "el-op-314104af8f6d5618",
+        "el-op-f97584d4157f1b91",
+        "el-dp-461a846a3b17fe35",
+        "el-dp-cb43256309224bb0",
+        "el-dp-41f099c0f02fe07e",
+        "el-dp-b093330386d64307"
+      ],
+      "intermediate_node_ids": [
+        "cnd-f5a2c215f26194ec"
+      ],
+      "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?paramLabel ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"软管口与浇筑面垂直距离\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-c71d64e04eac0294 ?compRaw ;\n       ont:el-dp-cb43256309224bb0 ?val ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
+    },
+    "answers": [
+      [
+        "A112",
+        "数值限值",
+        "软管口与浇筑面垂直距离宜控制在 2.2 m 以内"
+      ]
+    ],
+    "sparql_rows": [
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-657d62cd5ea1bd34",
+        "paramLabel": "软管口与浇筑面垂直距离",
+        "comp": "<=",
+        "compRaw": "以内",
+        "val": "2.2",
+        "unit": "m",
+        "mod": "recommended",
+        "modRaw": "宜",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-ec5c7f4e4a80193b"
+      }
+    ]
+  },
+  {
+    "question": "拱墙混凝土配合比设计宜同时加入什么？",
+    "answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
+    "expected_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
+    "selection": "SAMOD Batch 1 (A111 §7.2.8) SPARQL 1.1 查询命中并核验原文溯源。",
+    "code": "cq",
+    "status": "answered",
+    "reason": "explicit_match",
+    "query": {
+      "cq_id": "cq-65e09a25df01ed95",
+      "elem_ids": [
+        "el-cls-da0e5cb10b9fb8e8",
+        "el-cls-93a644dbb5d040f9",
+        "el-cls-4d716b19e5c98896",
+        "el-cls-e500be0dc7c39632",
+        "el-op-4233e0f506162377",
+        "el-op-f7ca718490c88b21",
+        "el-dp-9bd697bdfa4f8a60",
+        "el-dp-42a011506cd7249d",
+        "el-dp-b093330386d64307"
+      ],
+      "intermediate_node_ids": [
+        "cnd-a95bf553ce85470f"
+      ],
+      "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?procLabel ?matLabel ?repRaw ?coAdd ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-da0e5cb10b9fb8e8 ;\n       ont:el-op-4233e0f506162377 ?proc ;\n       ont:el-op-f7ca718490c88b21 ?mat ;\n       ont:el-dp-9bd697bdfa4f8a60 ?coAdd ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?proc rdfs:label ?procLabel . FILTER(STR(?procLabel) = \"拱墙混凝土配合比设计\")\n  ?mat rdfs:label ?matLabel ;\n       ont:el-dp-42a011506cd7249d ?repRaw .\n} ORDER BY ?matLabel"
+    },
+    "answers": [
+      [
+        "A111",
+        "材料",
+        "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂"
+      ]
+    ],
+    "sparql_rows": [
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-8b2f5962e6a25bce",
+        "procLabel": "拱墙混凝土配合比设计",
+        "matLabel": "减水剂等外加剂",
+        "repRaw": "减水剂等",
+        "coAdd": "simultaneous_co_addition",
+        "mod": "recommended",
+        "modRaw": "宜",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-6b8dd7ee50c9ab73"
+      },
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-8b2f5962e6a25bce",
+        "procLabel": "拱墙混凝土配合比设计",
+        "matLabel": "硅粉等掺和料",
+        "repRaw": "硅粉等",
+        "coAdd": "simultaneous_co_addition",
+        "mod": "recommended",
+        "modRaw": "宜",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-6b8dd7ee50c9ab73"
+      }
+    ]
+  },
+  {
+    "question": "二次衬砌混凝土施工宜采用什么？",
+    "answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
+    "expected_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
+    "selection": "SAMOD Batch 1 (A045 §4.4) SPARQL 1.1 查询命中并核验原文溯源。",
+    "code": "cq",
+    "status": "answered",
+    "reason": "explicit_match",
+    "query": {
+      "cq_id": "cq-14a8fbe88f2942d9",
+      "elem_ids": [
+        "el-cls-e680fe723d7e9386",
+        "el-cls-025f911809de1c5b",
+        "el-cls-fe245b9e22fb95c7",
+        "el-cls-fe1fee9b1c70ac14",
+        "el-op-4233e0f506162377",
+        "el-op-33c10d4b3b0816b3",
+        "el-op-80e30052b0457216",
+        "el-dp-b093330386d64307"
+      ],
+      "intermediate_node_ids": [
+        "cnd-296eb80c8693c4c7"
+      ],
+      "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?procLabel ?eqLabel ?capLabel ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-e680fe723d7e9386 ;\n       ont:el-op-4233e0f506162377 ?proc ;\n       ont:el-op-33c10d4b3b0816b3 ?eq ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?proc rdfs:label ?procLabel . FILTER(STR(?procLabel) = \"二次衬砌混凝土施工\")\n  ?eq rdfs:label ?eqLabel ;\n      ont:el-op-80e30052b0457216 ?cap .\n  ?cap rdfs:label ?capLabel .\n} ORDER BY ?capLabel"
+    },
+    "answers": [
+      [
+        "A045",
+        "设备",
+        "宜采用全液压自动行走、满足分仓布料的整体衬砌台车"
+      ]
+    ],
+    "sparql_rows": [
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-9852719f1da04ffa",
+        "procLabel": "二次衬砌混凝土施工",
+        "eqLabel": "整体衬砌台车",
+        "capLabel": "全液压自动行走",
+        "mod": "recommended",
+        "modRaw": "宜",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-e049941b6937ff40"
+      },
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-9852719f1da04ffa",
+        "procLabel": "二次衬砌混凝土施工",
+        "eqLabel": "整体衬砌台车",
+        "capLabel": "满足分仓布料",
+        "mod": "recommended",
+        "modRaw": "宜",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-e049941b6937ff40"
+      }
+    ]
+  },
+  {
+    "question": "拱墙衬砌模板台车的长度一般为多少？",
+    "answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
+    "expected_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
+    "selection": "SAMOD Batch 1 (A101 §7.2.1) SPARQL 1.1 查询命中并核验原文溯源。",
+    "code": "cq",
+    "status": "answered",
+    "reason": "explicit_match",
+    "query": {
+      "cq_id": "cq-e5c74a8fd695bdcc",
+      "elem_ids": [
+        "el-cls-65b4db7aaae754c0",
+        "el-cls-fe245b9e22fb95c7",
+        "el-cls-f8cafb0d70431791",
+        "el-cls-8f7427eda92f461c",
+        "el-cls-a1764bdb905890ec",
+        "el-op-c31bd13bd0e2ae16",
+        "el-op-314104af8f6d5618",
+        "el-op-5ef417938f7627a3",
+        "el-op-f97584d4157f1b91",
+        "el-dp-5ba8b0775da072b1",
+        "el-dp-c0a6982aab68ec70",
+        "el-dp-9c800c756e0ad1c5",
+        "el-dp-6429e82df1425fef",
+        "el-dp-41f099c0f02fe07e"
+      ],
+      "intermediate_node_ids": [
+        "cnd-2fbe84617ff7bb24",
+        "cnd-38c32992bfec713c"
+      ],
+      "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-c31bd13bd0e2ae16 ?eq ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?eq rdfs:label ?eqLabel . FILTER(STR(?eqLabel) = \"拱墙衬砌模板台车\")\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"拱墙衬砌模板台车的长度\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-fe3541cc533bc934 ?condRaw ;\n        ont:el-dp-c0a6982aab68ec70 false .\n  FILTER(?condKind = \"general\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-9c800c756e0ad1c5 ?minVal ;\n       ont:el-dp-6429e82df1425fef ?maxVal ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
+    },
+    "answers": [
+      [
+        "A101",
+        "多条件工况",
+        "拱墙衬砌模板台车的长度一般为 9 m～12 m"
+      ]
+    ],
+    "sparql_rows": [
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331",
+        "eqLabel": "拱墙衬砌模板台车",
+        "paramLabel": "拱墙衬砌模板台车的长度",
+        "condKind": "general",
+        "condRaw": "一般",
+        "comp": "range_closed",
+        "minVal": "9",
+        "maxVal": "12",
+        "unit": "m",
+        "modRaw": "一般为",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-225070e5228f1dfe"
+      }
+    ]
+  },
+  {
+    "question": "钢筋安装过程中应防止什么？",
+    "answer": "应防止划伤、刺破、烧伤防水板",
+    "expected_answer": "应防止划伤、刺破、烧伤防水板",
+    "selection": "SAMOD Batch 1 (A057 §5.2.5) SPARQL 1.1 查询命中并核验原文溯源。",
+    "code": "cq",
+    "status": "answered",
+    "reason": "explicit_match",
+    "query": {
+      "cq_id": "cq-3def0de2167ae3d2",
+      "elem_ids": [
+        "el-cls-973d9959a6f7dd21",
+        "el-cls-72088187e927bd45",
+        "el-cls-2c3715214091fc8d",
+        "el-cls-90278bb91aecbef2",
+        "el-op-4233e0f506162377",
+        "el-op-93cb3ff1e62983a0",
+        "el-op-714f29b024174c9b",
+        "el-dp-b093330386d64307",
+        "el-dp-fb56d63322dd8197"
+      ],
+      "intermediate_node_ids": [
+        "cnd-6326f7011c417776"
+      ],
+      "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?procLabel ?hazLabel ?compLabel ?mod ?modRaw ?pol ?ev WHERE {\n  ?req rdf:type ont:el-cls-973d9959a6f7dd21 ;\n       ont:el-op-4233e0f506162377 ?proc ;\n       ont:el-op-93cb3ff1e62983a0 ?haz ;\n       ont:el-op-714f29b024174c9b ?comp ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:el-dp-fb56d63322dd8197 ?pol ;\n       ont:hasEvidence ?ev .\n  ?proc rdfs:label ?procLabel . FILTER(STR(?procLabel) = \"钢筋安装\")\n  ?haz rdfs:label ?hazLabel ; ont:el-op-57fac1ec83984201 ?comp .\n  ?comp rdfs:label ?compLabel .\n} ORDER BY ?hazLabel"
+    },
+    "answers": [
+      [
+        "A057",
+        "强制性防风险约束（严禁/不得缺类替代）",
+        "应防止划伤、刺破、烧伤防水板"
+      ]
+    ],
+    "sparql_rows": [
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",
+        "procLabel": "钢筋安装",
+        "hazLabel": "划伤",
+        "compLabel": "防水板",
+        "mod": "required",
+        "modRaw": "应",
+        "pol": "preventive_mandatory",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-3750a4131b6b35d3"
+      },
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",
+        "procLabel": "钢筋安装",
+        "hazLabel": "刺破",
+        "compLabel": "防水板",
+        "mod": "required",
+        "modRaw": "应",
+        "pol": "preventive_mandatory",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-3750a4131b6b35d3"
+      },
+      {
+        "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",
+        "procLabel": "钢筋安装",
+        "hazLabel": "烧伤",
+        "compLabel": "防水板",
+        "mod": "required",
+        "modRaw": "应",
+        "pol": "preventive_mandatory",
+        "ev": "urn:ontology:tunnel-secondary-lining:ev-3750a4131b6b35d3"
+      }
+    ]
+  }
+]

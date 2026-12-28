@@ -1,0 +1,17 @@
+{
+  "release_stage": "experimental",
+  "batch_tag": "samod_batch1",
+  "ontology_version": "0.1.0-experimental-samod-batch1",
+  "project_slug": "tunnel-secondary-lining",
+  "namespace": "urn:ontology:tunnel-secondary-lining:",
+  "skeleton_version": "v0.8",
+  "skeleton_digest": "9c3a497108d3f4de6a89d7bf197fc02794df62e3c070ce508a9829c3ce6d8c31",
+  "rules_version": "v0.8",
+  "rules_digest": "ec3b6e4d0eabc95ae313a4db25dea6fbb4b0a641a8288313482f57dbca89e3d3",
+  "scope_version": "v0.8",
+  "scope_digest": "4da192f8cb89c139d3ca74cc6524b43047061aed14570dd7f7a7faaa9a0c2e33",
+  "source_round": "o3_trial_v4",
+  "blind_test_used": false,
+  "llm_calls_made": 0,
+  "o2_sync_note": "试验版（experimental / samod_batch1）；全部类与骨干关系通过 skeleton_anchor_id 绑定 O2 骨架，若后续 O2 v0.7/v0.8 专家审核修订骨架或规则，可按锚点与确定性 ID 平滑同步。"
+}

@@ -1,0 +1,548 @@
+[
+  {
+    "cq_id": "cq-9ca41c51bd5a258b",
+    "unit_code": "A112",
+    "clause_no": "7.2.9",
+    "target_category": "数值限值",
+    "coverage_status": "direct",
+    "eval_partition": "dev_check",
+    "source_type": "llm_extracted",
+    "question": "软管口与浇筑面垂直距离宜控制在多少以内？",
+    "expected_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
+    "anchor": "软管口与浇筑面垂直距离",
+    "answer_type": "number_with_unit",
+    "uses_intermediate_node": true,
+    "intermediate_node_ids": [
+      "cnd-f5a2c215f26194ec"
+    ],
+    "target_elem_ids": [
+      "el-cls-65b4db7aaae754c0",
+      "el-cls-f8cafb0d70431791",
+      "el-cls-a1764bdb905890ec",
+      "el-op-314104af8f6d5618",
+      "el-op-f97584d4157f1b91",
+      "el-dp-461a846a3b17fe35",
+      "el-dp-cb43256309224bb0",
+      "el-dp-41f099c0f02fe07e",
+      "el-dp-b093330386d64307"
+    ],
+    "skeleton_class_anchors": [
+      "sk-cls-042efde3dc3b8b17",
+      "sk-cls-967aead5161ccb7b",
+      "sk-cls-b79264b70c2a44c5",
+      "sk-cls-c436ab931a0bd0db"
+    ],
+    "skeleton_relation_anchors": [
+      "sk-rel-2d4567aa017a301b",
+      "sk-rel-820924eb773bac14",
+      "sk-rel-851b53d0b82654d9"
+    ],
+    "pattern_guards": [
+      "quantity_value",
+      "normative_requirement"
+    ],
+    "query_steps": [
+      {
+        "step_no": 1,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-65b4db7aaae754c0",
+        "predicate_elem_id": "el-op-314104af8f6d5618",
+        "object_var": "?param",
+        "object_type_or_datatype": "el-cls-f8cafb0d70431791",
+        "role_note": "定位参数「软管口与浇筑面垂直距离」"
+      },
+      {
+        "step_no": 2,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-65b4db7aaae754c0",
+        "predicate_elem_id": "el-op-f97584d4157f1b91",
+        "object_var": "?lim",
+        "object_type_or_datatype": "el-cls-a1764bdb905890ec",
+        "role_note": "经中间节点读取结构化量值限值节点"
+      },
+      {
+        "step_no": 3,
+        "subject_var": "?lim",
+        "subject_class_elem_id": "el-cls-a1764bdb905890ec",
+        "predicate_elem_id": "el-dp-cb43256309224bb0",
+        "object_var": "?val",
+        "object_type_or_datatype": "xsd:decimal",
+        "role_note": "读取上限数值 2.2，配对比较符 <=（以内）与单位 m"
+      }
+    ],
+    "sparql_query": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?paramLabel ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"软管口与浇筑面垂直距离\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-c71d64e04eac0294 ?compRaw ;\n       ont:el-dp-cb43256309224bb0 ?val ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}",
+    "expected_structured_result": {
+      "parameter": "软管口与浇筑面垂直距离",
+      "comparator": "<=",
+      "comparator_raw": "以内",
+      "numeric_value": 2.2,
+      "unit": "m",
+      "modality_level": "recommended",
+      "modality_raw": "宜",
+      "evidence_id": "ev-ec5c7f4e4a80193b"
+    },
+    "provenance": {
+      "evidence_id": "ev-ec5c7f4e4a80193b",
+      "standard_code": "DB61/T 1770—2023",
+      "clause_no": "7.2.9",
+      "unit_id": "cc4aa4ac-112",
+      "section_path": [
+        "7 拱墙衬砌",
+        "7.2 控制要点"
+      ],
+      "physical_page": 12,
+      "block_path": "/pages/11/blocks/12",
+      "bbox": [
+        0.09,
+        0.522,
+        0.879,
+        0.556
+      ],
+      "span": [
+        17,
+        41
+      ],
+      "quote_excerpt": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内"
+    }
+  },
+  {
+    "cq_id": "cq-65e09a25df01ed95",
+    "unit_code": "A111",
+    "clause_no": "7.2.8",
+    "target_category": "材料",
+    "coverage_status": "direct",
+    "eval_partition": "dev_check",
+    "source_type": "llm_extracted",
+    "question": "拱墙混凝土配合比设计宜同时加入什么？",
+    "expected_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
+    "anchor": "拱墙混凝土配合比",
+    "answer_type": "list",
+    "uses_intermediate_node": true,
+    "intermediate_node_ids": [
+      "cnd-a95bf553ce85470f"
+    ],
+    "target_elem_ids": [
+      "el-cls-da0e5cb10b9fb8e8",
+      "el-cls-93a644dbb5d040f9",
+      "el-cls-4d716b19e5c98896",
+      "el-cls-e500be0dc7c39632",
+      "el-op-4233e0f506162377",
+      "el-op-f7ca718490c88b21",
+      "el-dp-9bd697bdfa4f8a60",
+      "el-dp-42a011506cd7249d",
+      "el-dp-b093330386d64307"
+    ],
+    "skeleton_class_anchors": [
+      "sk-cls-042efde3dc3b8b17",
+      "sk-cls-f1760729fdc00dc8",
+      "sk-cls-54ec4ddaf6235b37"
+    ],
+    "skeleton_relation_anchors": [
+      "sk-rel-b6673750b434a36a",
+      "sk-rel-33c5cb278361b155"
+    ],
+    "pattern_guards": [
+      "normative_requirement",
+      "process_participation"
+    ],
+    "query_steps": [
+      {
+        "step_no": 1,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-da0e5cb10b9fb8e8",
+        "predicate_elem_id": "el-op-4233e0f506162377",
+        "object_var": "?proc",
+        "object_type_or_datatype": "el-cls-93a644dbb5d040f9",
+        "role_note": "定位工序「拱墙混凝土配合比设计」"
+      },
+      {
+        "step_no": 2,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-da0e5cb10b9fb8e8",
+        "predicate_elem_id": "el-op-f7ca718490c88b21",
+        "object_var": "?mat",
+        "object_type_or_datatype": "el-cls-c0b673888ea346d1",
+        "role_note": "枚举需同时加入的两类材料（掺和料、外加剂）"
+      },
+      {
+        "step_no": 3,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-da0e5cb10b9fb8e8",
+        "predicate_elem_id": "el-dp-9bd697bdfa4f8a60",
+        "object_var": "?coAdd",
+        "object_type_or_datatype": "xsd:string",
+        "role_note": "核验同时加入语义与情态词「宜」"
+      }
+    ],
+    "sparql_query": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?procLabel ?matLabel ?repRaw ?coAdd ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-da0e5cb10b9fb8e8 ;\n       ont:el-op-4233e0f506162377 ?proc ;\n       ont:el-op-f7ca718490c88b21 ?mat ;\n       ont:el-dp-9bd697bdfa4f8a60 ?coAdd ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?proc rdfs:label ?procLabel . FILTER(STR(?procLabel) = \"拱墙混凝土配合比设计\")\n  ?mat rdfs:label ?matLabel ;\n       ont:el-dp-42a011506cd7249d ?repRaw .\n} ORDER BY ?matLabel",
+    "expected_structured_result": {
+      "process": "拱墙混凝土配合比设计",
+      "materials": [
+        "减水剂等外加剂",
+        "硅粉等掺和料"
+      ],
+      "representative_examples": [
+        "减水剂等",
+        "硅粉等"
+      ],
+      "co_addition_semantics": "simultaneous_co_addition",
+      "modality_level": "recommended",
+      "modality_raw": "宜",
+      "evidence_id": "ev-6b8dd7ee50c9ab73"
+    },
+    "provenance": {
+      "evidence_id": "ev-6b8dd7ee50c9ab73",
+      "standard_code": "DB61/T 1770—2023",
+      "clause_no": "7.2.8",
+      "unit_id": "cc4aa4ac-111",
+      "section_path": [
+        "7 拱墙衬砌",
+        "7.2 控制要点"
+      ],
+      "physical_page": 12,
+      "block_path": "/pages/11/blocks/11",
+      "bbox": [
+        0.091,
+        0.504,
+        0.679,
+        0.519
+      ],
+      "span": [
+        6,
+        35
+      ],
+      "quote_excerpt": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂"
+    }
+  },
+  {
+    "cq_id": "cq-14a8fbe88f2942d9",
+    "unit_code": "A045",
+    "clause_no": "4.4",
+    "target_category": "设备",
+    "coverage_status": "direct",
+    "eval_partition": "dev_check",
+    "source_type": "llm_extracted",
+    "question": "二次衬砌混凝土施工宜采用什么？",
+    "expected_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
+    "anchor": "二次衬砌混凝土施工",
+    "answer_type": "entity",
+    "uses_intermediate_node": true,
+    "intermediate_node_ids": [
+      "cnd-296eb80c8693c4c7"
+    ],
+    "target_elem_ids": [
+      "el-cls-e680fe723d7e9386",
+      "el-cls-025f911809de1c5b",
+      "el-cls-fe245b9e22fb95c7",
+      "el-cls-fe1fee9b1c70ac14",
+      "el-op-4233e0f506162377",
+      "el-op-33c10d4b3b0816b3",
+      "el-op-80e30052b0457216",
+      "el-dp-b093330386d64307"
+    ],
+    "skeleton_class_anchors": [
+      "sk-cls-042efde3dc3b8b17",
+      "sk-cls-f1760729fdc00dc8",
+      "sk-cls-b79264b70c2a44c5"
+    ],
+    "skeleton_relation_anchors": [
+      "sk-rel-b6673750b434a36a",
+      "sk-rel-10ed396ad38f6c89",
+      "sk-rel-deb9f196865fd834"
+    ],
+    "pattern_guards": [
+      "normative_requirement",
+      "process_participation"
+    ],
+    "query_steps": [
+      {
+        "step_no": 1,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-e680fe723d7e9386",
+        "predicate_elem_id": "el-op-4233e0f506162377",
+        "object_var": "?proc",
+        "object_type_or_datatype": "el-cls-025f911809de1c5b",
+        "role_note": "定位工序「二次衬砌混凝土施工」"
+      },
+      {
+        "step_no": 2,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-e680fe723d7e9386",
+        "predicate_elem_id": "el-op-33c10d4b3b0816b3",
+        "object_var": "?eq",
+        "object_type_or_datatype": "el-cls-fe245b9e22fb95c7",
+        "role_note": "获取推荐主设备「整体衬砌台车」"
+      },
+      {
+        "step_no": 3,
+        "subject_var": "?eq",
+        "subject_class_elem_id": "el-cls-fe245b9e22fb95c7",
+        "predicate_elem_id": "el-op-80e30052b0457216",
+        "object_var": "?cap",
+        "object_type_or_datatype": "el-cls-fe1fee9b1c70ac14",
+        "role_note": "获取设备两项功能特征（全液压自动行走、满足分仓布料）"
+      }
+    ],
+    "sparql_query": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?procLabel ?eqLabel ?capLabel ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-e680fe723d7e9386 ;\n       ont:el-op-4233e0f506162377 ?proc ;\n       ont:el-op-33c10d4b3b0816b3 ?eq ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?proc rdfs:label ?procLabel . FILTER(STR(?procLabel) = \"二次衬砌混凝土施工\")\n  ?eq rdfs:label ?eqLabel ;\n      ont:el-op-80e30052b0457216 ?cap .\n  ?cap rdfs:label ?capLabel .\n} ORDER BY ?capLabel",
+    "expected_structured_result": {
+      "process": "二次衬砌混凝土施工",
+      "equipment": "整体衬砌台车",
+      "capabilities": [
+        "全液压自动行走",
+        "满足分仓布料"
+      ],
+      "modality_level": "recommended",
+      "modality_raw": "宜",
+      "evidence_id": "ev-e049941b6937ff40"
+    },
+    "provenance": {
+      "evidence_id": "ev-e049941b6937ff40",
+      "standard_code": "DB61/T 1770—2023",
+      "clause_no": "4.4",
+      "unit_id": "cc4aa4ac-045",
+      "section_path": [
+        "4 总则"
+      ],
+      "physical_page": 6,
+      "block_path": "/pages/5/blocks/2",
+      "bbox": [
+        0.088,
+        0.133,
+        0.733,
+        0.149
+      ],
+      "span": [
+        13,
+        37
+      ],
+      "quote_excerpt": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车"
+    }
+  },
+  {
+    "cq_id": "cq-e5c74a8fd695bdcc",
+    "unit_code": "A101",
+    "clause_no": "7.2.1",
+    "target_category": "多条件工况",
+    "coverage_status": "partial_general_branch",
+    "eval_partition": "dev_check",
+    "source_type": "llm_extracted",
+    "question": "拱墙衬砌模板台车的长度一般为多少？",
+    "expected_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
+    "anchor": "拱墙衬砌模板台车的长度",
+    "answer_type": "number_with_unit",
+    "uses_intermediate_node": true,
+    "intermediate_node_ids": [
+      "cnd-2fbe84617ff7bb24",
+      "cnd-38c32992bfec713c"
+    ],
+    "target_elem_ids": [
+      "el-cls-65b4db7aaae754c0",
+      "el-cls-fe245b9e22fb95c7",
+      "el-cls-f8cafb0d70431791",
+      "el-cls-8f7427eda92f461c",
+      "el-cls-a1764bdb905890ec",
+      "el-op-c31bd13bd0e2ae16",
+      "el-op-314104af8f6d5618",
+      "el-op-5ef417938f7627a3",
+      "el-op-f97584d4157f1b91",
+      "el-dp-5ba8b0775da072b1",
+      "el-dp-c0a6982aab68ec70",
+      "el-dp-9c800c756e0ad1c5",
+      "el-dp-6429e82df1425fef",
+      "el-dp-41f099c0f02fe07e"
+    ],
+    "skeleton_class_anchors": [
+      "sk-cls-042efde3dc3b8b17",
+      "sk-cls-b79264b70c2a44c5",
+      "sk-cls-967aead5161ccb7b"
+    ],
+    "skeleton_relation_anchors": [
+      "sk-rel-820924eb773bac14",
+      "sk-rel-2d4567aa017a301b"
+    ],
+    "pattern_guards": [
+      "nary_condition",
+      "quantity_value",
+      "normative_requirement"
+    ],
+    "query_steps": [
+      {
+        "step_no": 1,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-65b4db7aaae754c0",
+        "predicate_elem_id": "el-op-c31bd13bd0e2ae16",
+        "object_var": "?eq",
+        "object_type_or_datatype": "el-cls-fe245b9e22fb95c7",
+        "role_note": "定位设备「拱墙衬砌模板台车」与指标「长度」"
+      },
+      {
+        "step_no": 2,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-65b4db7aaae754c0",
+        "predicate_elem_id": "el-op-5ef417938f7627a3",
+        "object_var": "?cond",
+        "object_type_or_datatype": "el-cls-8f7427eda92f461c",
+        "role_note": "经中间节点过滤 conditionKind=general 且 isQuarantinedException=false，隔离黄土/小半径特例"
+      },
+      {
+        "step_no": 3,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-65b4db7aaae754c0",
+        "predicate_elem_id": "el-op-f97584d4157f1b91",
+        "object_var": "?lim",
+        "object_type_or_datatype": "el-cls-a1764bdb905890ec",
+        "role_note": "读取一般工况闭区间 [9, 12] m，严禁串入 <= 9 m 特例值"
+      }
+    ],
+    "sparql_query": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-c31bd13bd0e2ae16 ?eq ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?eq rdfs:label ?eqLabel . FILTER(STR(?eqLabel) = \"拱墙衬砌模板台车\")\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"拱墙衬砌模板台车的长度\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-fe3541cc533bc934 ?condRaw ;\n        ont:el-dp-c0a6982aab68ec70 false .\n  FILTER(?condKind = \"general\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-9c800c756e0ad1c5 ?minVal ;\n       ont:el-dp-6429e82df1425fef ?maxVal ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}",
+    "expected_structured_result": {
+      "equipment": "拱墙衬砌模板台车",
+      "parameter": "拱墙衬砌模板台车的长度",
+      "condition_kind": "general",
+      "condition_raw": "一般",
+      "comparator": "range_closed",
+      "min_value": 9.0,
+      "max_value": 12.0,
+      "unit": "m",
+      "modality_raw": "一般为",
+      "excluded_exception_markers": [
+        "黄土隧道",
+        "平曲线半径小于",
+        "1200"
+      ],
+      "evidence_id": "ev-225070e5228f1dfe"
+    },
+    "provenance": {
+      "evidence_id": "ev-225070e5228f1dfe",
+      "standard_code": "DB61/T 1770—2023",
+      "clause_no": "7.2.1",
+      "unit_id": "cc4aa4ac-101",
+      "section_path": [
+        "7 拱墙衬砌",
+        "7.2 控制要点"
+      ],
+      "physical_page": 11,
+      "block_path": "/pages/10/blocks/7",
+      "bbox": [
+        0.113,
+        0.87,
+        0.907,
+        0.904
+      ],
+      "span": [
+        6,
+        29
+      ],
+      "quote_excerpt": "拱墙衬砌模板台车的长度一般为 9 m～12 m"
+    }
+  },
+  {
+    "cq_id": "cq-3def0de2167ae3d2",
+    "unit_code": "A057",
+    "clause_no": "5.2.5",
+    "target_category": "强制性防风险约束（严禁/不得缺类替代）",
+    "coverage_status": "substitute_missing_strict_prohibition",
+    "eval_partition": "dev_check",
+    "source_type": "llm_extracted",
+    "question": "钢筋安装过程中应防止什么？",
+    "expected_answer": "应防止划伤、刺破、烧伤防水板",
+    "anchor": "钢筋安装",
+    "answer_type": "list",
+    "uses_intermediate_node": true,
+    "intermediate_node_ids": [
+      "cnd-6326f7011c417776"
+    ],
+    "target_elem_ids": [
+      "el-cls-973d9959a6f7dd21",
+      "el-cls-72088187e927bd45",
+      "el-cls-2c3715214091fc8d",
+      "el-cls-90278bb91aecbef2",
+      "el-op-4233e0f506162377",
+      "el-op-93cb3ff1e62983a0",
+      "el-op-714f29b024174c9b",
+      "el-dp-b093330386d64307",
+      "el-dp-fb56d63322dd8197"
+    ],
+    "skeleton_class_anchors": [
+      "sk-cls-042efde3dc3b8b17",
+      "sk-cls-f1760729fdc00dc8",
+      "sk-cls-435808c64f98aecf",
+      "sk-cls-c436ab931a0bd0db"
+    ],
+    "skeleton_relation_anchors": [
+      "sk-rel-b6673750b434a36a",
+      "sk-rel-5e67054c81574dad",
+      "sk-rel-851b53d0b82654d9"
+    ],
+    "pattern_guards": [
+      "normative_requirement",
+      "process_participation"
+    ],
+    "query_steps": [
+      {
+        "step_no": 1,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-973d9959a6f7dd21",
+        "predicate_elem_id": "el-op-4233e0f506162377",
+        "object_var": "?proc",
+        "object_type_or_datatype": "el-cls-72088187e927bd45",
+        "role_note": "定位施工阶段「钢筋安装」"
+      },
+      {
+        "step_no": 2,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-973d9959a6f7dd21",
+        "predicate_elem_id": "el-op-93cb3ff1e62983a0",
+        "object_var": "?haz",
+        "object_type_or_datatype": "el-cls-2c3715214091fc8d",
+        "role_note": "枚举三类受防范损害行为（划伤、刺破、烧伤）"
+      },
+      {
+        "step_no": 3,
+        "subject_var": "?req",
+        "subject_class_elem_id": "el-cls-973d9959a6f7dd21",
+        "predicate_elem_id": "el-op-714f29b024174c9b",
+        "object_var": "?comp",
+        "object_type_or_datatype": "el-cls-90278bb91aecbef2",
+        "role_note": "确认受保护构件「防水板」与强制情态「应」"
+      }
+    ],
+    "sparql_query": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?procLabel ?hazLabel ?compLabel ?mod ?modRaw ?pol ?ev WHERE {\n  ?req rdf:type ont:el-cls-973d9959a6f7dd21 ;\n       ont:el-op-4233e0f506162377 ?proc ;\n       ont:el-op-93cb3ff1e62983a0 ?haz ;\n       ont:el-op-714f29b024174c9b ?comp ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:el-dp-fb56d63322dd8197 ?pol ;\n       ont:hasEvidence ?ev .\n  ?proc rdfs:label ?procLabel . FILTER(STR(?procLabel) = \"钢筋安装\")\n  ?haz rdfs:label ?hazLabel ; ont:el-op-57fac1ec83984201 ?comp .\n  ?comp rdfs:label ?compLabel .\n} ORDER BY ?hazLabel",
+    "expected_structured_result": {
+      "process": "钢筋安装",
+      "hazards": [
+        "划伤",
+        "刺破",
+        "烧伤"
+      ],
+      "protected_component": "防水板",
+      "modality_level": "required",
+      "modality_raw": "应",
+      "polarity": "preventive_mandatory",
+      "evidence_id": "ev-3750a4131b6b35d3"
+    },
+    "provenance": {
+      "evidence_id": "ev-3750a4131b6b35d3",
+      "standard_code": "DB61/T 1770—2023",
+      "clause_no": "5.2.5",
+      "unit_id": "cc4aa4ac-057",
+      "section_path": [
+        "5 钢筋加工及安装",
+        "5.2 控制要点"
+      ],
+      "physical_page": 7,
+      "block_path": "/pages/6/blocks/2",
+      "bbox": [
+        0.114,
+        0.152,
+        0.563,
+        0.167
+      ],
+      "span": [
+        13,
+        27
+      ],
+      "quote_excerpt": "应防止划伤、刺破、烧伤防水板"
+    }
+  }
+]
