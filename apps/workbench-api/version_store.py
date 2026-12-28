@@ -233,6 +233,9 @@ class VersionStore:
                     if sample := self._sample(row):
                         restored[row["document_id"]] = sample
                 except (HTTPException, *_EVIDENCE_ERRORS) as exc:
+                    from src.storage.runtime import mode
+                    if mode()!="legacy":
+                        raise
                     quarantine("review restore", exc)
             self.reviews.clear()
             self.reviews.update(
