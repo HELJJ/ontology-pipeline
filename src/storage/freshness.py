@@ -3,7 +3,7 @@
 import sqlite3
 from contextlib import closing
 
-from .fs_utils import DATA, ROOT, check, digest, encode, lines, read
+from .fs_utils import check, digest, encode, lines, read
 
 
 def binding(db):
@@ -43,9 +43,9 @@ def baseline(root):
 
 
 def verify(root, *, logs=False):
-    if root != ROOT:
+    if root.name != "ontology-data":
         return
-    dbpath = DATA / "wb/demo.sqlite"
+    dbpath = root.parent / "wb/demo.sqlite"
     marker = root / "projected_ledger.json"
     if not marker.exists() and not (root / "ledger.json").exists():
         return  # standalone CLI corpus
@@ -67,7 +67,7 @@ def verify(root, *, logs=False):
             digest(encode(history)) == actual["events"], "projection history mismatch"
         )
         for p in (root / "docs").glob("*/reviews.jsonl"):
-            backup = DATA / "backups/storage-phase01" / p.parent.name / p.name
+            backup = root.parent / "backups/storage-phase01" / p.parent.name / p.name
             check(
                 (backup.read_bytes() if backup.exists() else b"") == p.read_bytes(),
                 "review backup mismatch",

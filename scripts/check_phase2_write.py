@@ -110,7 +110,8 @@ def clone(module="scripts.check_phase2_write"):
 
             def subset(directory, children):
                 if (
-                    module == "scripts.check_phase2_parse"
+                    module
+                    in ("scripts.check_phase2_parse", "scripts.check_phase2_isolation")
                     and Path(directory) == DATA / "ontology-data/docs"
                 ):
                     from src.storage.fs_utils import read
@@ -130,7 +131,8 @@ def clone(module="scripts.check_phase2_write"):
                         )
                     ]
                 if (
-                    module == "scripts.check_phase2_parse"
+                    module
+                    in ("scripts.check_phase2_parse", "scripts.check_phase2_isolation")
                     and Path(directory) == DATA / "ontology-data"
                 ):
                     return [
