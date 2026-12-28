@@ -12,6 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import httpx
+import pyoxigraph as ox
 import pytest
 
 from scripts.run_samod_batch1 import run_pipeline
@@ -1069,3 +1070,207 @@ def test_source_independence_and_shared_citations(offline_bundle):
         query_skeletons=b.query_skeletons[::-1],
     )
     assert run_all_samod_tests(reordered)["overall_passed"]
+
+
+def _drift_exports(b, remove, add, only=None):
+    """Mutate serialized RDF only. Neither ABox nor compiler participates."""
+    graph = set(ox.parse(b.ttl_text.encode(), format=ox.RdfFormat.TURTLE))
+    assert remove <= graph and not add.intersection(graph)
+    changed = (graph - remove) | add
+    fields = {
+        "ttl": ox.RdfFormat.TURTLE,
+        "owl": ox.RdfFormat.RDF_XML,
+        "jsonld": ox.RdfFormat.JSON_LD,
+    }
+    updates = {
+        name + "_text": ox.serialize(changed, format=fmt).decode()
+        for name, fmt in fields.items()
+        if only is None or name == only
+    }
+    return replace(b, **updates, triple_count=len(changed))
+
+
+def _export_check(report):
+    return next(
+        x for x in report["suites"]["model_test"]["checks"] if x["check_id"] == "MT-05"
+    )["metrics"]
+
+
+def _check_export_failure(bundle, code):
+    r = run_all_samod_tests(bundle)
+    assert not r["overall_passed"] and r["cq_pass_ratio"] == "4/5"
+    assert {"MT-05", "QT-PROVENANCE", "QT-" + code} <= _failed_check_ids(r)
+    assert r["suites"]["data_test"]["passed"]  # Original source facts stay valid.
+    assert [q["unit_code"] for q in r["executed_queries"] if not q["passed"]] == [code]
+    p = build_workbench_8546_payload(bundle, r)
+    assert validate_workbench_8546_payload(p)["export_blocked"]
+    view = p["report"]["reports"]
+    assert view["queries_passed"] == 4 and view["queries_attempted"] == 5
+    for q, item in zip(r["executed_queries"], view["queries"], strict=True):
+        if q["unit_code"] == code:
+            assert not q["provenance_ok"] and item["status"] == "unanswered"
+            assert (
+                q["rendered_answer"] == item["answer"] == "" and item["answers"] == []
+            )
+        else:
+            assert (
+                item["status"] == "answered" and item["answer"] == q["expected_answer"]
+            )
+    return _export_check(r)
+
+
+def test_serialized_abox_facts_and_links(offline_bundle):
+    from src.ontology.samod_batch1.models import ONT_NAMESPACE
+
+    b = offline_bundle
+    props = {
+        p.english_label: ox.NamedNode(p.iri)
+        for p in (*b.object_properties, *b.datatype_properties)
+    }
+    entities = {i.label: ox.NamedNode(i.iri) for i in b.instances}
+    graph = set(ox.parse(b.ttl_text.encode(), format=ox.RdfFormat.TURTLE))
+    hose = next(
+        q
+        for q in graph
+        if q.predicate == props["appliesToEquipment"]
+        and q.object == entities["输送管端部软管"]
+    )
+    mix = next(q for q in graph if q.predicate == props["coRequiresMaterial"])
+    polarity = ox.Quad(mix.subject, props["polarity"], ox.Literal("positive"))
+    value = next(
+        q
+        for q in graph
+        if q.predicate == props["numericValue"] and q.object.value == "2.2"
+    )
+    link = next(
+        q
+        for q in graph
+        if q.subject == mix.subject
+        and q.predicate.value == ONT_NAMESPACE + "hasEvidence"
+    )
+    wrong = ox.Quad(hose.subject, hose.predicate, entities["整体衬砌台车"])
+    reversed_polarity = ox.Quad(
+        polarity.subject, polarity.predicate, ox.Literal("negative")
+    )
+    for only in (None, "ttl", "owl", "jsonld"):
+        for old, new, code in (
+            (hose, wrong, "A112"),
+            (polarity, reversed_polarity, "A111"),
+        ):
+            changed = _drift_exports(b, {old}, {new}, only)
+            metrics = _check_export_failure(changed, code)
+            assert metrics["sets_equal"] is (only is None)
+            assert metrics["assertions_matched"] == {
+                name: 95 if only in (None, name) else 96
+                for name in ("ttl", "owl", "jsonld")
+            }
+            assert len(metrics["export_errors"][code]) == (6 if only is None else 2)
+    for remove, add, code in (
+        ({hose}, set(), "A112"),
+        (set(), {wrong}, "A112"),
+        (
+            {hose},
+            {ox.Quad(hose.subject, props["protectsComponent"], hose.object)},
+            "A112",
+        ),
+        (
+            {hose},
+            {ox.Quad(hose.subject, ox.NamedNode("urn:unexpected"), hose.object)},
+            "A112",
+        ),
+        ({value}, {ox.Quad(value.subject, value.predicate, ox.Literal("2.2"))}, "A112"),
+        ({link}, set(), "A111"),
+        (
+            {mix},
+            {ox.Quad(mix.subject, mix.predicate, ox.Literal(mix.object.value))},
+            "A111",
+        ),
+    ):
+        assert _check_export_failure(_drift_exports(b, remove, add), code)["sets_equal"]
+    # Different serialization order must remain valid.
+    assert run_all_samod_tests(_drift_exports(b, set(), set()))["overall_passed"]
+
+
+def test_invalid_export_and_noncanonical_id(offline_bundle, tmp_path):
+    from src.ontology.samod_batch1.builder import write_samod_bundle_outputs
+
+    b = offline_bundle
+    for name in ("ttl", "owl", "jsonld"):
+        bad = replace(b, **{name + "_text": "<broken"})
+        report = run_all_samod_tests(bad)
+        assert not report["overall_passed"] and report["cq_pass_ratio"] == "0/5"
+        assert _export_check(report)["parse_errors"]
+        assert validate_workbench_8546_payload(
+            build_workbench_8546_payload(bad, report)
+        )["export_blocked"]
+        with pytest.raises(ValueError):
+            write_samod_bundle_outputs(bad, tmp_path / "rejected")
+        assert not (tmp_path / "rejected").exists()
+    a = next(
+        a
+        for a in b.assertions
+        if a.provenance.quote_excerpt == "硅粉等掺和料" and a.kind == "object"
+    )
+    invalid = a.model_copy(update={"assertion_id": "asrt-0000000000000000"})
+    _check_isolated_failure(
+        replace(b, assertions=tuple(invalid if x == a else x for x in b.assertions)),
+        "A111",
+    )
+
+
+def test_compiler_fault_cli(monkeypatch, tmp_path, offline_bundle):
+    import hashlib
+    import sys
+
+    from scripts import run_samod_batch1 as cli
+    from src.ontology.samod_batch1 import builder
+
+    def faulty(meta, classes, ops, dps, instances, assertions):
+        ids = {x.label: x.elem_id for x in instances}
+        changed = tuple(
+            a.model_copy(update={"object_elem_id": ids["整体衬砌台车"]})
+            if a.object_elem_id == ids["输送管端部软管"]
+            else a
+            for a in assertions
+        )
+        return _compile_rdf(meta, classes, ops, dps, instances, changed)
+
+    def hashes(path):
+        return {
+            p.relative_to(path): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in path.rglob("*")
+            if p.is_file() and "failed_diagnostics" not in p.parts
+        }
+
+    existing = tmp_path / "existing"
+    assert cli.run_pipeline(existing)["formal_published"]
+    monkeypatch.setattr(builder, "_compile_rdf", faulty)
+    for dest in (existing, tmp_path / "empty"):
+        before = hashes(dest)
+        monkeypatch.setattr(sys, "argv", ["cli", "--out-dir", str(dest)])
+        with pytest.raises(SystemExit) as exc:
+            cli.main()
+        assert exc.value.code == 1 and hashes(dest) == before
+        diag = dest / "failed_diagnostics"
+        assert (
+            json.loads(
+                (diag / "samod_validation_report.json").read_text(encoding="utf-8")
+            )["cq_pass_ratio"]
+            == "4/5"
+        )
+        assert json.loads((diag / "contract_check.json").read_text(encoding="utf-8"))[
+            "export_blocked"
+        ]
+    assert not (tmp_path / "empty" / "compiled").exists()
+
+    # The staged files must still be byte-identical to the audited serializations.
+    original_write = builder._atomic_write_text
+
+    def corrupt_stage(path, text):
+        original_write(path, text + "broken" if path.name == "ontology.owl" else text)
+
+    monkeypatch.setattr(builder, "_atomic_write_text", corrupt_stage)
+    before = hashes(existing)
+    with pytest.raises(OSError, match="Staged RDF"):
+        builder.write_samod_bundle_outputs(offline_bundle, existing)
+    assert hashes(existing) == before

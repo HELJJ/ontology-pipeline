@@ -18,8 +18,8 @@ from pathlib import Path
 from src.ontology.samod_batch1.builder import (
     DEFAULT_OUT_DIR,
     _atomic_write_json,
+    _publish_validated_bundle,
     build_samod_batch1,
-    write_samod_bundle_outputs,
 )
 from src.ontology.samod_batch1.tests_runner import run_all_samod_tests
 from src.ontology.samod_batch1.workbench_adapter import (
@@ -38,7 +38,7 @@ def run_pipeline(out_dir: Path = DEFAULT_OUT_DIR) -> dict:
 
     overall_passed = bool(test_report["overall_passed"]) and bool(wb_validation["contract_valid"])
     if overall_passed:
-        write_samod_bundle_outputs(bundle, out_dir)
+        _publish_validated_bundle(bundle, out_dir)
         _atomic_write_json(out_dir / "validation" / "samod_validation_report.json", test_report)
         _atomic_write_json(out_dir / "workbench_8546" / "workbench_8546_payload.json", wb_payload)
         _atomic_write_json(out_dir / "workbench_8546" / "queries.json", wb_payload["queries_json"])

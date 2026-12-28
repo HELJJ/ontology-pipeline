@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import pyoxigraph as ox
@@ -2298,9 +2299,37 @@ def build_samod_batch1(
 
 
 def write_samod_bundle_outputs(bundle: SamodBatch1Bundle, out_dir: Path) -> None:
-    """Atomically write formal SAMOD Batch 1 IR, TBox, ABox, O4, and compiled RDF artifacts."""
+    """Also protect direct builder callers, which do not go through the CLI."""
+    from .tests_runner import run_all_samod_tests
+
+    if not run_all_samod_tests(bundle)["overall_passed"]:
+        raise ValueError("SAMOD validation failed; refusing to publish")
+    _publish_validated_bundle(bundle, out_dir)
+
+
+def _publish_validated_bundle(bundle: SamodBatch1Bundle, out_dir: Path) -> None:
+    """Verify staged bytes against the parsed strings before touching formal files."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out_dir, prefix=".samod-") as tmp:
+        staged = {
+            Path(tmp) / "ontology.ttl": bundle.ttl_text,
+            Path(tmp) / "ontology.owl": bundle.owl_text,
+            Path(tmp) / "ontology.jsonld": bundle.jsonld_text,
+        }
+        for path, text in staged.items():
+            _atomic_write_text(path, text)
+        for path, text in staged.items():
+            if path.read_bytes() != text.encode("utf-8"):
+                raise OSError(f"Staged RDF differs from validated bytes: {path.name}")
+        _write_source_files(bundle, out_dir)
+        compiled = out_dir / "compiled"
+        compiled.mkdir(exist_ok=True)
+        for path in staged:
+            path.replace(compiled / path.name)
+
+
+def _write_source_files(bundle: SamodBatch1Bundle, out_dir: Path) -> None:
     _atomic_write_json(out_dir / "batch_metadata.json", bundle.metadata.model_dump(mode="json"))
     _atomic_write_jsonl(
         out_dir / "ir" / "evidence.jsonl",
@@ -2334,6 +2363,3 @@ def write_samod_bundle_outputs(bundle: SamodBatch1Bundle, out_dir: Path) -> None
         out_dir / "abox" / "assertions.jsonl",
         [a.model_dump(mode="json") for a in bundle.assertions],
     )
-    _atomic_write_text(out_dir / "compiled" / "ontology.ttl", bundle.ttl_text)
-    _atomic_write_text(out_dir / "compiled" / "ontology.owl", bundle.owl_text)
-    _atomic_write_text(out_dir / "compiled" / "ontology.jsonld", bundle.jsonld_text)

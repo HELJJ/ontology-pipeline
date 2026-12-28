@@ -90,7 +90,7 @@
           "check_id": "MT-05",
           "suite": "model",
           "passed": true,
-          "detail": "TTL/OWL/JSON-LD 三格式语法与三元组集合往返全同，且显式标记 experimental / samod_batch1",
+          "detail": "TTL/OWL/JSON-LD 逐份核对 96 条断言及实例关联，三图集合全同，且显式标记 experimental / samod_batch1",
           "metrics": {
             "triple_counts": {
               "ttl": 911,
@@ -99,7 +99,13 @@
             },
             "sets_equal": true,
             "experimental_tagged": true,
-            "parse_errors": []
+            "parse_errors": [],
+            "assertions_matched": {
+              "ttl": 96,
+              "owl": 96,
+              "jsonld": 96
+            },
+            "export_errors": {}
           }
         }
       ]

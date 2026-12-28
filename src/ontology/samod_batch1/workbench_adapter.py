@@ -408,7 +408,7 @@ def build_workbench_8546_payload(
         "batch_metadata": bundle.metadata.model_dump(mode="json"),
     }
     if not overall_passed:
-        reports_obj["diagnostic_materials"] = "锁定原文对照，输入缺失或错引见 DT-02"
+        reports_obj["diagnostic_materials"] = "锁定原文对照，输入缺失或错引见 DT-02，导出差异见 MT-05"
         failed_ids = [
             c["check_id"]
             for k in ("model_test", "data_test", "query_test")

@@ -21,6 +21,7 @@ from .builder import (
     RDFS_NS,
     SamodBatch1Bundle,
 )
+from .export_audit import ExportAudit, read_exports
 from .grounding import grounding_errors
 from .models import (
     ALLOWED_XSD_DATATYPES,
@@ -93,6 +94,10 @@ def _order_by_source(items: set[str], source_text: str) -> list[str]:
 
 
 def run_model_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
+    return _run_model_tests(bundle, read_exports(bundle))
+
+
+def _run_model_tests(bundle: SamodBatch1Bundle, audit: ExportAudit) -> SamodSuiteSummary:
     """SAMOD Model Test: TBox structural consistency, acyclicity, O4/O2 alignment, intermediate nodes."""
     checks: list[SamodCheckResult] = []
     cls_by_id = {c.elem_id: c for c in bundle.classes}
@@ -306,24 +311,15 @@ def run_model_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
     )
 
     # MT-05: Multi-format RDF syntax, roundtrip set parity, and experimental batch tagging
-    parsed_sets: dict[str, set[ox.Quad]] = {}
-    parse_errors: list[str] = []
-    for name, fmt, blob in (
-        ("ttl", ox.RdfFormat.TURTLE, bundle.ttl_text),
-        ("owl", ox.RdfFormat.RDF_XML, bundle.owl_text),
-        ("jsonld", ox.RdfFormat.JSON_LD, bundle.jsonld_text),
-    ):
-        try:
-            parsed_sets[name] = set(ox.parse(blob.encode("utf-8"), format=fmt))
-        except (SyntaxError, ValueError, OSError) as exc:  # pragma: no cover - defensive
-            parse_errors.append(f"{name}:{exc}")
+    parsed_sets = audit.graphs
+    parse_errors = audit.parse_errors
     counts = {k: len(v) for k, v in parsed_sets.items()}
     sets_equal = (
         len(parsed_sets) == 3
         and parsed_sets["ttl"] == parsed_sets["owl"] == parsed_sets["jsonld"]
     )
     store = ox.Store()
-    store.load(bundle.ttl_text.encode("utf-8"), ox.RdfFormat.TURTLE)
+    store.extend(audit.graphs.get("ttl", set()))
     tag_rows = list(
         store.query(
             f"PREFIX ont: <{ONT_NAMESPACE}> "
@@ -337,6 +333,7 @@ def run_model_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
     )
     mt05_ok = (
         not parse_errors
+        and not audit.errors
         and sets_equal
         and counts.get("ttl") == bundle.triple_count
         and tag_ok
@@ -347,15 +344,17 @@ def run_model_tests(bundle: SamodBatch1Bundle) -> SamodSuiteSummary:
             suite="model",
             passed=mt05_ok,
             detail=(
-                "TTL/OWL/JSON-LD 三格式语法与三元组集合往返全同，且显式标记 experimental / samod_batch1"
+                "TTL/OWL/JSON-LD 逐份核对 96 条断言及实例关联，三图集合全同，且显式标记 experimental / samod_batch1"
                 if mt05_ok
-                else f"三格式 RDF 往返或试验标记校验未通过：counts={counts}, sets_equal={sets_equal}, tag_ok={tag_ok}"
+                else f"三格式 RDF 校验失败：断言命中={audit.matched}, 差异归属={sorted(audit.errors)}, sets_equal={sets_equal}, tag_ok={tag_ok}"
             ),
             metrics={
                 "triple_counts": counts,
                 "sets_equal": sets_equal,
                 "experimental_tagged": tag_ok,
                 "parse_errors": parse_errors,
+                "assertions_matched": audit.matched,
+                "export_errors": dict(audit.errors),
             },
         )
     )
@@ -805,15 +804,15 @@ def _single_val(rows: list[dict[str, str]], key: str) -> str | None:
 
 
 def run_query_tests(bundle: SamodBatch1Bundle) -> tuple[SamodSuiteSummary, list[dict[str, Any]]]:
-    return _run_query_tests(bundle, grounding_errors(bundle))
+    return _run_query_tests(bundle, grounding_errors(bundle), read_exports(bundle))
 
 
 def _run_query_tests(
-    bundle: SamodBatch1Bundle, errors: dict[str, list[str]]
+    bundle: SamodBatch1Bundle, errors: dict[str, list[str]], audit: ExportAudit
 ) -> tuple[SamodSuiteSummary, list[dict[str, Any]]]:
     """SAMOD Query Test: Execute real SPARQL 1.1 queries over compiled TTL and assert 5/5 exact match."""
     store = ox.Store()
-    store.load(bundle.ttl_text.encode("utf-8"), ox.RdfFormat.TURTLE)
+    store.extend(audit.graphs.get("ttl", set()))
     ev_by_id = {e.id: e for e in bundle.evidences}
     qs_by_code = {q.unit_code: q for q in bundle.query_skeletons}
     cn_by_cq = {c.cq_id: c for c in bundle.condition_nodes if c.cq_id is not None}
@@ -852,6 +851,8 @@ def _run_query_tests(
             return False, "missing_query_skeleton", None
         if qs.unit_code in errors:
             return False, f"{qs.unit_code}:{errors[qs.unit_code][0]}", None
+        if qs.unit_code in audit.errors:
+            return False, f"{qs.unit_code}:MT-05:{audit.errors[qs.unit_code][0]}", None
         if not rows:
             return False, f"{qs.unit_code}:empty_sparql_rows", None
         row_ev_ids = {_ev_id_from_iri(r.get("ev", "")) for r in rows}
@@ -862,6 +863,12 @@ def _run_query_tests(
         if ev is None or actual_ev_id != getattr(qs.provenance, "evidence_id", None):
             return False, f"{qs.unit_code}:evidence_id_mismatch:{actual_ev_id}", None
         return True, "", ev.locator.physical_page
+
+    def failure_detail(code: str, error: str) -> str:
+        if code in audit.errors and code not in errors:
+            formats = sorted({issue.split(":", 1)[0] for issue in audit.errors[code]})
+            return f"{code} 导出核验未通过（{', '.join(formats)}，详见 MT-05）"
+        return f"{code} 原文溯源校验未通过（{error}）"
 
     prov_results: dict[str, tuple[bool, str, int | None]] = {}
 
@@ -900,7 +907,7 @@ def _run_query_tests(
         "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜 / 非隔离工况）并完成原文溯源核验"
         if ok_112
         else (
-            f"A112 原文溯源校验未通过（{prov_err_112}）"
+            failure_detail("A112", prov_err_112)
             if sem_ok_112 and not prov_ok_112
             else f"A112 SPARQL 查询未通过：命中 {len(r112)} 行（预期 1 行且满足 2.2 m 上限、非隔离工况与原文溯源）"
         )
@@ -985,7 +992,7 @@ def _run_query_tests(
         "A111 SPARQL 查询逐行核验材料与示例原文归属配对、情态等级（recommended/宜）及同时加入语义，并完成原文溯源核验"
         if ok_111
         else (
-            f"A111 原文溯源校验未通过（{prov_err_111}）"
+            failure_detail("A111", prov_err_111)
             if sem_ok_111 and not prov_ok_111
             else f"A111 SPARQL 查询未通过：命中 {len(r111)} 行（材料/示例配对、情态等级或原文溯源校验失败）"
         )
@@ -1056,7 +1063,7 @@ def _run_query_tests(
         "A045 SPARQL 查询逐行核验台车与两项能力特征及情态等级（recommended/宜），并完成原文溯源核验"
         if ok_045
         else (
-            f"A045 原文溯源校验未通过（{prov_err_045}）"
+            failure_detail("A045", prov_err_045)
             if sem_ok_045 and not prov_ok_045
             else f"A045 SPARQL 查询未通过：命中 {len(r045)} 行（设备/能力特征、情态等级或原文溯源校验失败）"
         )
@@ -1131,7 +1138,7 @@ def _run_query_tests(
         "A101 SPARQL 查询精确返回一般工况 9 m～12 m 与情态等级（unspecified/一般为），零串入特例分支并完成原文溯源核验"
         if ok_101
         else (
-            f"A101 原文溯源校验未通过（{prov_err_101}）"
+            failure_detail("A101", prov_err_101)
             if sem_ok_101 and not prov_ok_101
             else f"A101 SPARQL 查询未通过：命中 {len(r101)} 行（一般工况范围、情态等级、特例隔离或原文溯源校验失败）"
         )
@@ -1204,7 +1211,7 @@ def _run_query_tests(
         "A057 SPARQL 查询逐行核验三项损害、受保护构件与强制情态（required/应），并完成原文溯源核验"
         if ok_057
         else (
-            f"A057 原文溯源校验未通过（{prov_err_057}）"
+            failure_detail("A057", prov_err_057)
             if sem_ok_057 and not prov_ok_057
             else f"A057 SPARQL 查询未通过：命中 {len(r057)} 行（损害清单、受保护构件、强制情态或原文溯源校验失败）"
         )
@@ -1361,9 +1368,10 @@ def _run_query_tests(
 def run_all_samod_tests(bundle: SamodBatch1Bundle) -> dict[str, Any]:
     """Run Model Test, Data Test, and Query Test and aggregate report."""
     errors = grounding_errors(bundle)
-    model_res = run_model_tests(bundle)
+    audit = read_exports(bundle)
+    model_res = _run_model_tests(bundle, audit)
     data_res = _run_data_tests(bundle, errors)
-    query_res, executed_queries = _run_query_tests(bundle, errors)
+    query_res, executed_queries = _run_query_tests(bundle, errors, audit)
     cq_passed = sum(1 for q in executed_queries if q["passed"])
     return {
         "batch_metadata": bundle.metadata.model_dump(mode="json"),

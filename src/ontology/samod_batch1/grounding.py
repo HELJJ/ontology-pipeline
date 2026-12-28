@@ -405,6 +405,8 @@ def grounding_errors(bundle: SamodBatch1Bundle) -> dict[str, list[str]]:
                 errors[code].append(f"unexpected_fact:{a.assertion_id}")
             continue
         code, ref = expected[key]
+        if original is None:
+            errors[code].append(f"noncanonical_assertion_id:{a.assertion_id}")
         counts[key] += 1
         p = props.get(a.predicate_elem_id)
         if (
