@@ -109,10 +109,15 @@ def cursor(db):
         return None
     return (
         db.execute("select max(seq) from events").fetchone()[0],
-        tuple(db.execute("select * from active_results order by document_id")),
         tuple(
-            db.execute(
-                "select document_id,result_sha256 from preparations where status='ready' order by 1,2"
+            map(tuple, db.execute("select * from active_results order by document_id"))
+        ),
+        tuple(
+            map(
+                tuple,
+                db.execute(
+                    "select document_id,result_sha256 from preparations where status='ready' order by 1,2"
+                ),
             )
         ),
     )
@@ -190,7 +195,9 @@ def reconcile(db):
                 # A prepared workbench candidate is not a verified storage run.
                 manifest["activation_hold"] = result
                 atomic(store.doc(key) / "manifest.json", encode(manifest))
-        raw = list(db.execute("select seq,batch,event from events order by seq"))
+        raw = list(
+            map(tuple, db.execute("select seq,batch,event from events order by seq"))
+        )
         logs = {
             p.name: list(store.iter_reviews(p.name)) for p in (ROOT / "docs").iterdir()
         }

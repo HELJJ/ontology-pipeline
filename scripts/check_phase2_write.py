@@ -101,13 +101,47 @@ def run():
         print("upload created once")
 
 
-def clone():
+def clone(module="scripts.check_phase2_write"):
     from src.storage.fs_utils import DATA
 
     with TemporaryDirectory(dir=DATA.parent, prefix="p2-write-") as tmp:
         dst = Path(tmp)
         for name in ("ontology-data", "backups", "wb"):
-            shutil.copytree(DATA / name, dst / name)
+
+            def subset(directory, children):
+                if (
+                    module == "scripts.check_phase2_parse"
+                    and Path(directory) == DATA / "ontology-data/docs"
+                ):
+                    from src.storage.fs_utils import read
+
+                    assets = {
+                        x["document_id"]
+                        for x in read(DATA / "ontology-data/ledger.json")["assets"]
+                    }
+                    return [
+                        k
+                        for k in children
+                        if not any(
+                            o["source_sha256"] in assets
+                            for o in read(Path(directory) / k / "manifest.json")[
+                                "originals"
+                            ]
+                        )
+                    ]
+                if (
+                    module == "scripts.check_phase2_parse"
+                    and Path(directory) == DATA / "ontology-data"
+                ):
+                    return [
+                        k
+                        for k in children
+                        if k.startswith(".withdrawn")
+                        or k in ("indexes", "publication.json")
+                    ]
+                return []
+
+            shutil.copytree(DATA / name, dst / name, ignore=subset)
         import sqlite3
 
         with sqlite3.connect(dst / "wb/demo.sqlite") as db:
@@ -125,11 +159,12 @@ def clone():
             )
             db.execute(sql)
         subprocess.run(
-            [sys.executable, "-Bu", "-m", "scripts.check_phase2_write", "--child"],
+            [sys.executable, "-Bu", "-m", module, "--child"],
             check=True,
             env=dict(
                 os.environ,
                 STORAGE_READ_MODE="v2",
+                P2_FIXTURES=str(DATA / "ontology-data"),
                 WB_DB=str(dst / "wb/demo.sqlite"),
                 ONTOLOGY_DATA_ROOT=str(dst / "ontology-data"),
             ),
