@@ -241,15 +241,21 @@ def build_workbench_8546_payload(
 
     for eq in executed_queries:
         qs = qs_by_code[eq["unit_code"]]
-        ans_triples = [[qs.unit_code, qs.target_category, eq["rendered_answer"]]]
+        passed = bool(eq["passed"])
+        ans_triples = [[qs.unit_code, qs.target_category, eq["rendered_answer"]]] if passed else []
+        fail_reason = eq.get("detail") or f"命中 {len(eq['sparql_rows'])} 行，校验未通过"
         query_record = {
             "question": qs.question,
-            "answer": eq["rendered_answer"],
+            "answer": eq["rendered_answer"] if passed else "",
             "expected_answer": qs.expected_answer,
-            "selection": f"SAMOD Batch 1 ({qs.unit_code} §{qs.clause_no}) SPARQL 1.1 查询命中并核验原文溯源。",
+            "selection": (
+                f"SAMOD Batch 1 ({qs.unit_code} §{qs.clause_no}) SPARQL 1.1 查询命中并核验原文溯源。"
+                if passed
+                else f"SAMOD Batch 1 ({qs.unit_code} §{qs.clause_no}) 查询验证未通过（命中 {len(eq['sparql_rows'])} 行）：{fail_reason}"
+            ),
             "code": "cq",
-            "status": "answered" if eq["passed"] else "unanswered",
-            "reason": "explicit_match" if eq["passed"] else "no_explicit_match",
+            "status": "answered" if passed else "unanswered",
+            "reason": "explicit_match" if passed else "no_explicit_match",
             "query": {
                 "cq_id": qs.cq_id,
                 "elem_ids": list(qs.target_elem_ids),
@@ -263,14 +269,14 @@ def build_workbench_8546_payload(
         ev_cites = cites_for((eq["evidence_id"],)) or cites_for((qs.provenance.evidence_id,))
         validation_items.append(
             {
-                "id": make_id("finding", qs.cq_id, "answered" if eq["passed"] else "unanswered"),
-                "severity": "info" if eq["passed"] else "error",
+                "id": make_id("finding", qs.cq_id, "answered" if passed else "unanswered"),
+                "severity": "info" if passed else "error",
                 "target": qs.cq_id,
                 "message": json.dumps(
                     {
                         "code": "cq",
-                        "status": "answered" if eq["passed"] else "unanswered",
-                        "reason": "explicit_match" if eq["passed"] else "no_explicit_match",
+                        "status": "answered" if passed else "unanswered",
+                        "reason": "explicit_match" if passed else fail_reason,
                         "query": {"cq_id": qs.cq_id},
                         "answers": ans_triples,
                     },
@@ -360,9 +366,13 @@ def build_workbench_8546_payload(
         for k in ("model_test", "data_test", "query_test")
     }
 
+    passed_query_count = sum(1 for q in report_queries if q["status"] == "answered")
     reports_obj: dict[str, Any] = {
         "validation": "passed" if overall_passed else "failed",
-        "queries_executed": len(report_queries),
+        # Results.vue displays `queries_executed / queries.length 查询命中`: bind to passed/matched count
+        "queries_executed": passed_query_count,
+        "queries_attempted": len(report_queries),
+        "queries_passed": passed_query_count,
         "triples": bundle.triple_count,
         "queries": report_queries,
         "terms": {"items": term_report_items},
@@ -499,11 +509,19 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
     # 4) Query & 3-pillar verdict consistency check (failed check MUST NEVER report succeeded/passed!)
     cq_ids_in_output = {r["id"] for r in stage_map["cq"]["items"]}
     queries = report["reports"]["queries"]
-    if len(queries) != 5 or report["reports"]["queries_executed"] != 5:
-        raise ValueError(f"Expected 5 executed queries, got {len(queries)}")
+    answered_count = sum(1 for q in queries if q["status"] == "answered")
+    if len(queries) != 5 or report["reports"]["queries_executed"] != answered_count:
+        raise ValueError(
+            f"Query hit counter mismatch: queries={len(queries)}, queries_executed={report['reports']['queries_executed']}, answered={answered_count}"
+        )
     for q in queries:
         if q["query"]["cq_id"] not in cq_ids_in_output:
             raise ValueError(f"Query cq_id {q['query']['cq_id']} not in cq output")
+        if q["status"] != "answered":
+            if q.get("answer") or q.get("answers"):
+                raise ValueError(f"Unanswered query {q['query']['cq_id']} must not display answer text")
+            if "查询命中并核验原文溯源" in q.get("selection", ""):
+                raise ValueError(f"Unanswered query {q['query']['cq_id']} must not display positive hit wording")
 
     val_items = stage_map["validation"]["items"]
     error_findings = [r for r in val_items if r["severity"] == "error"]

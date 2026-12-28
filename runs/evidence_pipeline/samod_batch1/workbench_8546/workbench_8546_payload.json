@@ -14385,6 +14385,8 @@
     "reports": {
       "validation": "passed",
       "queries_executed": 5,
+      "queries_attempted": 5,
+      "queries_passed": 5,
       "triples": 911,
       "queries": [
         {

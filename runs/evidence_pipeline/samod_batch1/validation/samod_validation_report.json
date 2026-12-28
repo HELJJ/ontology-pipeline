@@ -126,7 +126,7 @@
           "check_id": "DT-02",
           "suite": "data",
           "passed": true,
-          "detail": "每个实例、断言与中间节点均保留精确原文溯源（文档/章节/页码/块路径/bbox/字符偏移逐字一致）",
+          "detail": "每个实例、断言、查询骨架与中间节点均通过物证归属、条号/页码/块路径/bbox 及原文子串逐字校验",
           "metrics": {
             "evidence_count": 6,
             "provenance_errors": []
@@ -162,7 +162,7 @@
           "check_id": "DT-05",
           "suite": "data",
           "passed": true,
-          "detail": "条件节点与 ABox 要求/工况/限值/优先边跨层完全一致，A101 精确 2 支无笛卡尔积",
+          "detail": "条件节点与 ABox 要求/主体/参数/工况/限值/优先边跨层完全一致，A101 精确 2 支无笛卡尔积",
           "metrics": {
             "a101_branch_count": 2,
             "general_node_id": "cnd-2fbe84617ff7bb24",
@@ -207,7 +207,7 @@
           "check_id": "QT-A111",
           "suite": "query",
           "passed": true,
-          "detail": "A111 SPARQL 查询逐行核验材料与示例配对、情态等级（recommended/宜）及同时加入语义，按绑定还原答案一致",
+          "detail": "A111 SPARQL 查询逐行核验材料与示例原文归属配对、情态等级（recommended/宜）及同时加入语义，按绑定还原答案一致",
           "metrics": {
             "row_count": 2,
             "rendered_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
@@ -251,12 +251,15 @@
           "check_id": "QT-A101-ISOLATION",
           "suite": "query",
           "passed": true,
-          "detail": "A101 反向隔离探针验证：全图精确 2 支中间节点，一般 9–12 m 与隔离特例 <=9 m 数值/优先边全部闭合",
+          "detail": "A101 反向隔离探针验证：全图精确 2 支共用同一长度参数，一般 9–12 m 与隔离特例 <=9 m 及优先边全部闭合",
           "metrics": {
             "branch_rows": [
               {
                 "req": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331",
+                "param": "urn:ontology:tunnel-secondary-lining:el-ins-dcd5de7ad2b35bfa",
+                "paramLabel": "拱墙衬砌模板台车的长度",
                 "condKind": "general",
+                "condRaw": "一般",
                 "quarantined": "false",
                 "logic": "SINGLE",
                 "comp": "range_closed",
@@ -269,7 +272,10 @@
               },
               {
                 "req": "urn:ontology:tunnel-secondary-lining:el-req-78ca21d4d5156b18",
+                "param": "urn:ontology:tunnel-secondary-lining:el-ins-dcd5de7ad2b35bfa",
+                "paramLabel": "拱墙衬砌模板台车的长度",
                 "condKind": "special_isolated",
+                "condRaw": "黄土隧道及平曲线半径小于 1200 m 的隧道",
                 "quarantined": "true",
                 "logic": "AMBIGUOUS_PENDING",
                 "comp": "<=",
@@ -287,7 +293,7 @@
           "check_id": "QT-PROVENANCE",
           "suite": "query",
           "passed": true,
-          "detail": "全部 5 题实际 SPARQL 命中行均解析出有效证据 IRI，并回溯核验放行版本、块路径、bbox 与逐字区间",
+          "detail": "全部 5 题实际 SPARQL 命中行均解析出有效证据 IRI，并回溯核验放行版本、页码、块路径、bbox 与逐字区间",
           "metrics": {
             "resolved_physical_pages": {
               "A112": 12,
@@ -310,6 +316,7 @@
       "expected_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
       "rendered_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
       "passed": true,
+      "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜 / 非隔离工况）并与预期答案完全一致",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-657d62cd5ea1bd34",
@@ -334,6 +341,7 @@
       "expected_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
       "rendered_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
       "passed": true,
+      "detail": "A111 SPARQL 查询逐行核验材料与示例原文归属配对、情态等级（recommended/宜）及同时加入语义，按绑定还原答案一致",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-8b2f5962e6a25bce",
@@ -365,6 +373,7 @@
       "expected_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
       "rendered_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
       "passed": true,
+      "detail": "A045 SPARQL 查询逐行核验台车与两项能力特征及情态等级（recommended/宜），按绑定还原答案一致",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-9852719f1da04ffa",
@@ -394,6 +403,7 @@
       "expected_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
       "rendered_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
       "passed": true,
+      "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m 与情态等级（unspecified/一般为），零串入特例分支",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331",
@@ -419,6 +429,7 @@
       "expected_answer": "应防止划伤、刺破、烧伤防水板",
       "rendered_answer": "应防止划伤、刺破、烧伤防水板",
       "passed": true,
+      "detail": "A057 SPARQL 查询逐行核验三项损害、受保护构件与强制情态（required/应），按绑定还原答案一致",
       "sparql_rows": [
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-905107031c783e03",

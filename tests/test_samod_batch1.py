@@ -347,6 +347,275 @@ def test_p2_regression_bad_bbox_bad_node_bad_gold_and_empty_provenance(offline_b
     assert "QT-PROVENANCE" in fails_empty
 
 
+def test_p1_regression_a101_special_parameter_replace_delete_and_double(offline_bundle):
+    """P1 regression: replacing, deleting, or double-attaching A101 special constrainsParameter must fail."""
+    pred_name = {
+        p.elem_id: p.english_label
+        for p in (*offline_bundle.object_properties, *offline_bundle.datatype_properties)
+    }
+    a101_exc_req = next(
+        c.elem_id
+        for c in offline_bundle.condition_nodes
+        if c.unit_id == "cc4aa4ac-101" and c.is_quarantined_exception
+    )
+    a112_req = next(
+        c.elem_id for c in offline_bundle.condition_nodes if c.unit_id == "cc4aa4ac-112"
+    )
+    a112_param = next(
+        a.object_elem_id
+        for a in offline_bundle.assertions
+        if a.subject_elem_id == a112_req and pred_name[a.predicate_elem_id] == "constrainsParameter"
+    )
+    target_idx = next(
+        i
+        for i, a in enumerate(offline_bundle.assertions)
+        if a.subject_elem_id == a101_exc_req
+        and pred_name[a.predicate_elem_id] == "constrainsParameter"
+    )
+
+    # 1) Replace A101 special parameter with A112 vertical distance
+    replaced = (
+        offline_bundle.assertions[:target_idx]
+        + (offline_bundle.assertions[target_idx].model_copy(update={"object_elem_id": a112_param}),)
+        + offline_bundle.assertions[target_idx + 1 :]
+    )
+    rep_rep = run_all_samod_tests(_recompile_with_assertions(offline_bundle, replaced))
+    assert rep_rep["overall_passed"] is False
+    assert {"DT-02", "DT-05", "QT-A101-ISOLATION"}.issubset(_failed_check_ids(rep_rep))
+
+    # 2) Delete A101 special constrainsParameter
+    deleted = (
+        offline_bundle.assertions[:target_idx] + offline_bundle.assertions[target_idx + 1 :]
+    )
+    rep_del = run_all_samod_tests(_recompile_with_assertions(offline_bundle, deleted))
+    assert rep_del["overall_passed"] is False
+    assert {"DT-05", "QT-A101-ISOLATION"}.issubset(_failed_check_ids(rep_del))
+
+    # 3) Double-attach a second parameter onto A101 special
+    extra = offline_bundle.assertions[target_idx].model_copy(
+        update={"assertion_id": "asrt-abcdef0123456789", "object_elem_id": a112_param}
+    )
+    rep_dbl = run_all_samod_tests(
+        _recompile_with_assertions(offline_bundle, offline_bundle.assertions + (extra,))
+    )
+    assert rep_dbl["overall_passed"] is False
+    assert {"DT-02", "DT-05", "QT-A101-ISOLATION"}.issubset(_failed_check_ids(rep_dbl))
+
+
+def test_p1_regression_evidence_ownership_and_source_grounding(offline_bundle):
+    """P1/P2 regression: misattributed assertion evidence, bad clause/page/quote, syncRadius, and joint swap must fail."""
+    pred_name = {
+        p.elem_id: p.english_label
+        for p in (*offline_bundle.object_properties, *offline_bundle.datatype_properties)
+    }
+    a101_cnd = next(
+        c for c in offline_bundle.condition_nodes if c.unit_id == "cc4aa4ac-101" and not c.is_quarantined_exception
+    )
+    a112_lim_id = next(i.elem_id for i in offline_bundle.instances if "2.2 m 以内" in i.label)
+    num_idx = next(
+        i
+        for i, a in enumerate(offline_bundle.assertions)
+        if a.subject_elem_id == a112_lim_id and pred_name[a.predicate_elem_id] == "numericValue"
+    )
+
+    # 1) onlyId: change only evidence_ids of A112 2.2 assertion to A101
+    only_id = (
+        offline_bundle.assertions[:num_idx]
+        + (offline_bundle.assertions[num_idx].model_copy(update={"evidence_ids": (a101_cnd.provenance.evidence_id,)}),)
+        + offline_bundle.assertions[num_idx + 1 :]
+    )
+    rep_only = run_all_samod_tests(_recompile_with_assertions(offline_bundle, only_id))
+    assert rep_only["overall_passed"] is False
+    assert "DT-02" in _failed_check_ids(rep_only)
+
+    # 2) citeBoth: change BOTH evidence_ids and provenance of A112 2.2 assertion to A101
+    cite_both = (
+        offline_bundle.assertions[:num_idx]
+        + (
+            offline_bundle.assertions[num_idx].model_copy(
+                update={
+                    "evidence_ids": (a101_cnd.provenance.evidence_id,),
+                    "provenance": a101_cnd.provenance,
+                }
+            ),
+        )
+        + offline_bundle.assertions[num_idx + 1 :]
+    )
+    rep_both = run_all_samod_tests(_recompile_with_assertions(offline_bundle, cite_both))
+    assert rep_both["overall_passed"] is False
+    assert "DT-02" in _failed_check_ids(rep_both)
+
+    # 3) wrongclause: tamper clause_no on first assertion provenance
+    bad_clause = offline_bundle.assertions[0].model_copy(
+        update={"provenance": offline_bundle.assertions[0].provenance.model_copy(update={"clause_no": "4.4"})}
+    )
+    rep_clause = run_all_samod_tests(
+        replace(offline_bundle, assertions=(bad_clause,) + offline_bundle.assertions[1:])
+    )
+    assert rep_clause["overall_passed"] is False
+    assert "DT-02" in _failed_check_ids(rep_clause)
+
+    # 4) qpage & qquote: tamper A112 O4QuerySkeleton provenance page / quote_excerpt
+    bad_qpage = offline_bundle.query_skeletons[0].model_copy(
+        update={"provenance": offline_bundle.query_skeletons[0].provenance.model_copy(update={"physical_page": 1})}
+    )
+    rep_qpage = run_all_samod_tests(
+        replace(offline_bundle, query_skeletons=(bad_qpage,) + offline_bundle.query_skeletons[1:])
+    )
+    assert rep_qpage["overall_passed"] is False
+    assert {"DT-02", "QT-PROVENANCE"}.issubset(_failed_check_ids(rep_qpage))
+
+    bad_qquote = offline_bundle.query_skeletons[0].model_copy(
+        update={"provenance": offline_bundle.query_skeletons[0].provenance.model_copy(update={"quote_excerpt": "错误"})}
+    )
+    rep_qquote = run_all_samod_tests(
+        replace(offline_bundle, query_skeletons=(bad_qquote,) + offline_bundle.query_skeletons[1:])
+    )
+    assert rep_qquote["overall_passed"] is False
+    assert {"DT-02", "QT-PROVENANCE"}.issubset(_failed_check_ids(rep_qquote))
+
+    # 5) syncRadius: change BOTH ConditionBindingNode and ABox conditionRaw from 1200 m to 900 m
+    fake_cond = "黄土隧道及平曲线半径小于 900 m 的隧道"
+    new_cnds = tuple(
+        c.model_copy(update={"condition_raw": fake_cond})
+        if c.unit_id == "cc4aa4ac-101" and c.is_quarantined_exception
+        else c
+        for c in offline_bundle.condition_nodes
+    )
+    new_ax = tuple(
+        a.model_copy(update={"literal_value": fake_cond})
+        if pred_name[a.predicate_elem_id] == "conditionRaw" and "1200" in str(a.literal_value)
+        else a
+        for a in offline_bundle.assertions
+    )
+    rep_sync = run_all_samod_tests(
+        replace(_recompile_with_assertions(offline_bundle, new_ax), condition_nodes=new_cnds)
+    )
+    assert rep_sync["overall_passed"] is False
+    assert {"DT-02", "QT-A101-ISOLATION"}.issubset(_failed_check_ids(rep_sync))
+
+    # 6) joint: swap A111 material examples in BOTH ABox and expected_structured_result
+    swapped_ax = tuple(
+        a.model_copy(
+            update={"literal_value": {"硅粉等": "减水剂等", "减水剂等": "硅粉等"}[a.literal_value]}
+        )
+        if pred_name[a.predicate_elem_id] == "representativeExampleRaw"
+        else a
+        for a in offline_bundle.assertions
+    )
+    swapped_qs = tuple(
+        q.model_copy(
+            update={
+                "expected_structured_result": {
+                    **q.expected_structured_result,
+                    "material_examples": {"硅粉等掺和料": "减水剂等", "减水剂等外加剂": "硅粉等"},
+                }
+            }
+        )
+        if q.unit_code == "A111"
+        else q
+        for q in offline_bundle.query_skeletons
+    )
+    rep_joint = run_all_samod_tests(
+        replace(_recompile_with_assertions(offline_bundle, swapped_ax), query_skeletons=swapped_qs)
+    )
+    assert rep_joint["overall_passed"] is False
+    assert "QT-A111" in _failed_check_ids(rep_joint)
+
+
+def test_p1_regression_failure_display_and_workbench_hit_counts(offline_bundle):
+    """P1 regression: failed queries never report positive hit wording, full answer, or 5/5 queries_executed."""
+    pred_name = {
+        p.elem_id: p.english_label
+        for p in (*offline_bundle.object_properties, *offline_bundle.datatype_properties)
+    }
+    a112_lim_id = next(i.elem_id for i in offline_bundle.instances if "2.2 m 以内" in i.label)
+    del_a112 = tuple(
+        a
+        for a in offline_bundle.assertions
+        if not (
+            a.subject_elem_id == a112_lim_id and pred_name[a.predicate_elem_id] == "numericValue"
+        )
+    )
+    mut_empty = _recompile_with_assertions(offline_bundle, del_a112)
+    rep_empty = run_all_samod_tests(mut_empty)
+
+    q_checks = {c["check_id"]: c for c in rep_empty["suites"]["query_test"]["checks"]}
+    assert q_checks["QT-A112"]["passed"] is False
+    assert "精确命中" not in q_checks["QT-A112"]["detail"]
+    assert q_checks["QT-PROVENANCE"]["passed"] is False
+    assert "全部 5 题" not in q_checks["QT-PROVENANCE"]["detail"]
+
+    payload = build_workbench_8546_payload(mut_empty, rep_empty)
+    assert payload["report"]["reports"]["queries_executed"] == 4
+    assert payload["report"]["reports"]["queries_attempted"] == 5
+    q112_wb = next(
+        q for q in payload["report"]["reports"]["queries"] if q["query"]["cq_id"] == "cq-9ca41c51bd5a258b"
+    )
+    assert q112_wb["status"] == "unanswered"
+    assert q112_wb["answer"] == ""
+    assert q112_wb["answers"] == []
+    assert "查询命中并核验原文溯源" not in q112_wb["selection"]
+    assert validate_workbench_8546_payload(payload)["contract_valid"] is True
+
+
+def test_p1_regression_cli_failure_blocks_export_and_preserves_existing_rdf(monkeypatch, tmp_path):
+    """P1 regression: failed CLI run exits non-zero, isolates diagnostics, never creates/overwrites formal RDF."""
+    import hashlib
+    import sys
+
+    from scripts import run_samod_batch1 as cli
+    from src.ontology.samod_batch1 import builder as bmod
+
+    try:
+        resolve_o3_runs_root(ROOT)
+        resolve_o2_dir(ROOT)
+    except FileNotFoundError as exc:
+        pytest.skip(str(exc))
+
+    orig_compile = bmod._compile_rdf
+
+    def strip_priority(*args):
+        meta, classes, ops, dps, instances, assertions = args
+        pnames = {p.elem_id: p.english_label for p in (*ops, *dps)}
+        stripped = tuple(a for a in assertions if pnames[a.predicate_elem_id] != "priorityOver")
+        return orig_compile(meta, classes, ops, dps, instances, stripped)
+
+    # Case A: Empty target directory -> no compiled RDF created, diagnostics isolated, CLI exits 1
+    empty_dir = tmp_path / "empty-fail"
+    monkeypatch.setattr(bmod, "_compile_rdf", strip_priority)
+    monkeypatch.setattr(sys, "argv", ["run_samod_batch1", "--out-dir", str(empty_dir)])
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main()
+    assert exc_info.value.code == 1
+    assert not (empty_dir / "compiled").exists()
+    assert (empty_dir / "failed_diagnostics" / "samod_validation_report.json").is_file()
+    assert (empty_dir / "failed_diagnostics" / "workbench_8546_payload.json").is_file()
+
+    # Case B: Existing succeeded directory -> subsequent failed run preserves all 3 formal RDF SHA-256 unchanged
+    rerun_dir = tmp_path / "rerun-preserve"
+    monkeypatch.setattr(bmod, "_compile_rdf", orig_compile)
+    ok_sum = cli.run_pipeline(rerun_dir)
+    assert ok_sum["overall_passed"] is True
+    assert ok_sum["formal_published"] is True
+    rdf_files = ("ontology.ttl", "ontology.owl", "ontology.jsonld")
+    before_hashes = {
+        name: hashlib.sha256((rerun_dir / "compiled" / name).read_bytes()).hexdigest()
+        for name in rdf_files
+    }
+
+    monkeypatch.setattr(bmod, "_compile_rdf", strip_priority)
+    fail_sum = cli.run_pipeline(rerun_dir)
+    assert fail_sum["overall_passed"] is False
+    assert fail_sum["formal_published"] is False
+    assert (rerun_dir / "failed_diagnostics" / "samod_validation_report.json").is_file()
+    after_hashes = {
+        name: hashlib.sha256((rerun_dir / "compiled" / name).read_bytes()).hexdigest()
+        for name in rdf_files
+    }
+    assert after_hashes == before_hashes
+
+
 def test_workbench_8546_payload_and_graph_studio_contract(offline_bundle, tmp_path):
     """Verify 8546 Report payload contract + real GraphStudio TS panorama/concepts/scopedReport execution."""
     report_all = run_all_samod_tests(offline_bundle)

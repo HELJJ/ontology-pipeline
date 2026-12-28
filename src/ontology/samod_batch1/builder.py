@@ -2292,43 +2292,48 @@ def build_samod_batch1(
     )
 
     if write_outputs and out_dir is not None:
-        out_dir = Path(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        _atomic_write_json(out_dir / "batch_metadata.json", metadata.model_dump(mode="json"))
-        _atomic_write_jsonl(
-            out_dir / "ir" / "evidence.jsonl",
-            [e.model_dump(mode="json") for e in evidences],
-        )
-        _atomic_write_json(
-            out_dir / "o4" / "o4_query_skeletons.json",
-            [q.model_dump(mode="json") for q in query_skeletons],
-        )
-        _atomic_write_jsonl(
-            out_dir / "o4" / "condition_nodes.jsonl",
-            [c.model_dump(mode="json") for c in cond_nodes_t],
-        )
-        _atomic_write_jsonl(
-            out_dir / "tbox" / "classes.jsonl",
-            [c.model_dump(mode="json") for c in classes_t],
-        )
-        _atomic_write_jsonl(
-            out_dir / "tbox" / "object_properties.jsonl",
-            [p.model_dump(mode="json") for p in obj_props_t],
-        )
-        _atomic_write_jsonl(
-            out_dir / "tbox" / "datatype_properties.jsonl",
-            [p.model_dump(mode="json") for p in data_props_t],
-        )
-        _atomic_write_jsonl(
-            out_dir / "abox" / "instances.jsonl",
-            [i.model_dump(mode="json") for i in instances_t],
-        )
-        _atomic_write_jsonl(
-            out_dir / "abox" / "assertions.jsonl",
-            [a.model_dump(mode="json") for a in assertions_t],
-        )
-        _atomic_write_text(out_dir / "compiled" / "ontology.ttl", ttl_text)
-        _atomic_write_text(out_dir / "compiled" / "ontology.owl", owl_text)
-        _atomic_write_text(out_dir / "compiled" / "ontology.jsonld", jsonld_text)
+        write_samod_bundle_outputs(bundle, out_dir)
 
     return bundle
+
+
+def write_samod_bundle_outputs(bundle: SamodBatch1Bundle, out_dir: Path) -> None:
+    """Atomically write formal SAMOD Batch 1 IR, TBox, ABox, O4, and compiled RDF artifacts."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _atomic_write_json(out_dir / "batch_metadata.json", bundle.metadata.model_dump(mode="json"))
+    _atomic_write_jsonl(
+        out_dir / "ir" / "evidence.jsonl",
+        [e.model_dump(mode="json") for e in bundle.evidences],
+    )
+    _atomic_write_json(
+        out_dir / "o4" / "o4_query_skeletons.json",
+        [q.model_dump(mode="json") for q in bundle.query_skeletons],
+    )
+    _atomic_write_jsonl(
+        out_dir / "o4" / "condition_nodes.jsonl",
+        [c.model_dump(mode="json") for c in bundle.condition_nodes],
+    )
+    _atomic_write_jsonl(
+        out_dir / "tbox" / "classes.jsonl",
+        [c.model_dump(mode="json") for c in bundle.classes],
+    )
+    _atomic_write_jsonl(
+        out_dir / "tbox" / "object_properties.jsonl",
+        [p.model_dump(mode="json") for p in bundle.object_properties],
+    )
+    _atomic_write_jsonl(
+        out_dir / "tbox" / "datatype_properties.jsonl",
+        [p.model_dump(mode="json") for p in bundle.datatype_properties],
+    )
+    _atomic_write_jsonl(
+        out_dir / "abox" / "instances.jsonl",
+        [i.model_dump(mode="json") for i in bundle.instances],
+    )
+    _atomic_write_jsonl(
+        out_dir / "abox" / "assertions.jsonl",
+        [a.model_dump(mode="json") for a in bundle.assertions],
+    )
+    _atomic_write_text(out_dir / "compiled" / "ontology.ttl", bundle.ttl_text)
+    _atomic_write_text(out_dir / "compiled" / "ontology.owl", bundle.owl_text)
+    _atomic_write_text(out_dir / "compiled" / "ontology.jsonld", bundle.jsonld_text)
