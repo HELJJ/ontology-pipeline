@@ -2,6 +2,7 @@
 
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path
 
 import pymupdf
@@ -51,10 +52,14 @@ def stage(store, path, filename=None, *, code="", supersedes=None):
             )
             return request["doc_id"], target
         if ext == ".docx":
+            check(
+                not filename.startswith("~$") and zipfile.is_zipfile(path), "not a DOCX"
+            )
             check(ooxml_paragraphs(path), "empty DOCX")
         else:
             with pymupdf.open(path) as pdf:
                 check(pdf.is_pdf and not pdf.needs_pass and len(pdf), "invalid PDF")
+                check(pdf.permissions & pymupdf.PDF_PERM_COPY, "restricted PDF")
         key = name({"文件名": filename, "主号": code})
         if store.doc(key).exists():
             key = key[:40] + "_" + source[:12]

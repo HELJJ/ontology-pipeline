@@ -280,8 +280,8 @@ def _capture(db, request, bound):
     try:
         token = None
         if bound:
-            from src.storage.freshness import _authority, binding
             from src.storage.cutover import ledger_path
+            from src.storage.freshness import _authority, binding
             from src.storage.fs_utils import DATA
 
             with _authority(ledger_path(DATA), db):

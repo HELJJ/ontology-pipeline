@@ -126,9 +126,7 @@ def snapshot(root):
 
 def _read_snapshot(root, *, isolate):
     """Caller holds LOCK or revalidates the full tree before exposing bytes."""
-    check(
-        not (root / "ledger.pending").exists(), "workbench reconciliation pending"
-    )
+    check(not (root / "ledger.pending").exists(), "workbench reconciliation pending")
     verify(root, logs=True)
     path = root / "publication.json"
     check(path.is_file(), "unpublished indexes")

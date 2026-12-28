@@ -13,7 +13,7 @@ def indexes(root, *, only=None, pointer=None):
     queue = []
     chunks = []
     ontology = []
-    for doc in sorted((root / "docs").iterdir()):
+    for doc in sorted((root / "docs").iterdir(), key=lambda p: p.name):
         if only is not None and doc.name != only:
             continue
         manifest = read(doc / "manifest.json")

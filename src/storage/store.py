@@ -137,6 +137,10 @@ class JsonlBackend:
 
     def append_review(self, doc_id, event, *, expected_version):
         with LOCK:
+            check(
+                not (self.root.parent / "phase3.json").exists(),
+                "use the bound workbench",
+            )
             guard()
             events = list(self.iter_reviews(doc_id))
             rid = self.get_current(doc_id)["run_id"]

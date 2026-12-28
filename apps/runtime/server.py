@@ -1,5 +1,10 @@
+import msvcrt
+import os
+import sys
+import threading
+import time
+import traceback
 from pathlib import Path
-import os, sys, threading, time, traceback, msvcrt
 
 root = Path(__file__).resolve().parent
 sys.stdout = sys.stderr = open(root / "service.log", "a", encoding="utf-8", buffering=1)
@@ -20,8 +25,10 @@ tmp.mkdir(exist_ok=True)
 runtime = app
 if os.getenv("WB_PHASE3_ROOT"):
     import json
+
     base = Path(os.environ["WB_PHASE3_ROOT"])
     runtime = base / "wb"
+    os.environ["WB_SAMOD"] = str(runtime / "apps/workbench-api/samod_batch1")
     os.environ["ONTOLOGY_DATA_ROOT"] = str(base / "ontology-data")
     os.environ["STORAGE_READ_MODE"] = json.loads((base / "phase3.json").read_bytes())
 for key, folder in [("WB_TRIALS", "trials"), ("WB_BENCH", "bench")]:
@@ -30,10 +37,15 @@ for key, folder in [("WB_TRIALS", "trials"), ("WB_BENCH", "bench")]:
         os.environ[key] = str(runtime / folder)
 os.environ.update(
     WB_HOME=str(runtime / "storage"),
-    WB_DB=str(app / "demo.sqlite" if runtime == app else (
-        base / "ontology-data/operations/workbench.sqlite"
-        if os.environ["STORAGE_READ_MODE"] == "v2" else runtime / "rollback.sqlite"
-    )),
+    WB_DB=str(
+        app / "demo.sqlite"
+        if runtime == app
+        else (
+            base / "ontology-data/operations/workbench.sqlite"
+            if os.environ["STORAGE_READ_MODE"] == "v2"
+            else runtime / "rollback.sqlite"
+        )
+    ),
     WB_API_PORT=str(port),
     TEMP=str(tmp),
     TMP=str(tmp),
@@ -44,10 +56,10 @@ try:
 
     site.addsitedir(str(app / "env/Lib/site-packages"))
     sys.path.insert(0, str(app / "apps/workbench-api"))
-    from main import app as api
-    from fastapi.staticfiles import StaticFiles
-    from fastapi.responses import FileResponse
     import uvicorn
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+    from main import app as api
 
     dist = app / "apps/workbench-web/dist"
 

@@ -95,6 +95,7 @@ def verify(root, *, logs=False, ledger=None):
         check(ledger is None, "invalid ledger root")
         return
     from .cutover import ledger_path, verify_log
+
     dbpath = ledger_path(root.parent)
     marker = root / "projected_ledger.json"
     if not marker.exists() and not (root / "ledger.json").exists():

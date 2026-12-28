@@ -14,14 +14,19 @@ if (
     not DATA.is_absolute()
     or not (
         (DATA.parent == Path("/code/ontology-pipeline") and DATA.name.startswith("p2-"))
-        or (os.getenv("WB_PHASE3_ROOT") == str(DATA) and DATA.name.startswith("workbench-")
-            and DATA.is_dir() and (DATA / "wb").is_dir())
+        or (
+            os.getenv("WB_PHASE3_ROOT") == str(DATA)
+            and DATA.name.startswith("workbench-")
+            and DATA.is_dir()
+        )
     )
     or DATA.resolve() != DATA
     or os.getenv("ONTOLOGY_DATA_ROOT", str(DATA / "ontology-data"))
     != str(DATA / "ontology-data")
 ):
-    raise ValueError("expected isolated /code/ontology-pipeline/p2-*/ontology-data")
+    raise ValueError(
+        "expected an explicitly bound workbench root or isolated p2 mirror"
+    )
 ROOT = DATA / "ontology-data"
 LEGACY = DATA.parent / "data/legacy"
 BACKUP = DATA / "backups/storage-phase01"
@@ -92,7 +97,9 @@ def put(p, b):
 
 def inventory(base):
     return {
-        str(p.relative_to(base)): sha(p) for p in sorted(base.rglob("*")) if p.is_file()
+        p.relative_to(base).as_posix(): sha(p)
+        for p in sorted(base.rglob("*"))
+        if p.is_file()
     }
 
 

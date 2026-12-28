@@ -56,9 +56,11 @@ async def lifespan(app):
     if not path.is_absolute() or not home.is_absolute():
         raise ValueError("WB_HOME and WB_DB must be absolute")
     from contextlib import nullcontext
+
     guard = nullcontext()
     if os.getenv("ONTOLOGY_DATA_ROOT"):
         from src.storage.cutover import service
+
         guard = service(path, home)
     with guard:
         async with running(app, home, path):
@@ -116,17 +118,22 @@ async def running(app, home, path):
 
 
 app = FastAPI(title="解析审核工作台", version="2.0.0", lifespan=lifespan)
+
+
 @app.exception_handler(sqlite3.OperationalError)
 async def ledger_failure(request, exc):
     code = getattr(exc, "sqlite_errorcode", None)
-    busy = (code & 255) in (5, 6) if code is not None else str(exc) in (
-        "database is locked", "database table is locked"
+    busy = (
+        (code & 255) in (5, 6)
+        if code is not None
+        else str(exc) in ("database is locked", "database table is locked")
     )
     if not busy:
         raise exc
     return JSONResponse(
         {"detail": "Database busy. Check receipt before resubmitting."},
-        503, headers={"Retry-After": "1"},
+        503,
+        headers={"Retry-After": "1"},
     )
 
 
@@ -184,7 +191,7 @@ def get(document_id: str):
 
 @api.get("/retrieval", include_in_schema=False)
 def retrieval(q: str = Query(min_length=1, max_length=256), field: str = "text"):
-    from src.storage.runtime import search, mode
+    from src.storage.runtime import mode, search
 
     if mode() == "legacy":
         raise HTTPException(404)

@@ -144,6 +144,7 @@ def bind_ledger(ledger):
         return
     if (DATA / "phase3.json").exists():
         from src.storage.cutover import recover
+
         with ledger.transaction() as db, LOCK:
             recover(db)
     ledger.project_storage = True
@@ -156,6 +157,11 @@ def bind_ledger(ledger):
         )
         from src.storage.fs_utils import lines
 
+        if (ROOT / "review.pending").exists():
+            check((ROOT / "ledger.pending").exists(), "detached pending review")
+            from src.storage.store import JsonlBackend
+
+            resume_projection(JsonlBackend(), actual, read(ROOT / "review.pending"))
         expected = sorted(
             (e["seq"], e["batch"], e["event"])
             for p in (ROOT / "docs").iterdir()
@@ -195,8 +201,22 @@ def commit(db, before):
         atomic(ROOT / "ledger.pending", encode({"status": "reconcile"}))
         invalidate(ROOT)
         from src.storage.cutover import append
+
         append(db, before)
-        db.commit()
+        journaled = (ROOT.parent / "phase3.json").exists() and cursor(db)[0] != before[
+            0
+        ]
+        try:
+            db.commit()
+        except Exception as exc:
+            if journaled:
+                from fastapi import HTTPException
+
+                raise HTTPException(
+                    503,
+                    "Review journaled. Verify audit after recovery before resubmitting.",
+                ) from exc
+            raise
         try:
             reconcile(db)
         except Exception:
@@ -276,6 +296,9 @@ def reconcile(db):
         raw = list(
             map(tuple, db.execute("select seq,batch,event from events order by seq"))
         )
+        intent = ROOT / "review.pending"
+        if intent.exists():
+            resume_projection(store, raw, read(intent))
         logs = {
             p.name: list(store.iter_reviews(p.name)) for p in (ROOT / "docs").iterdir()
         }
@@ -330,6 +353,7 @@ def reconcile(db):
                 }
             )
             state = revision(rows, meta, structured)
+            atomic(intent, encode(dict(key=key, rows=rows)))
             append_history(backup, rows)
             append_history(doc / "reviews.jsonl", rows)
             manifest = store.get_manifest(key)
@@ -342,6 +366,7 @@ def reconcile(db):
                 and store.get_current(key)["run_id"] == meta["run_id"]
             ):
                 store.recompute_review(key, expected_version=state.version)
+            intent.unlink()
         atomic(
             ROOT / "projected_active.json",
             encode(dict(db.execute("select * from active_results"))),
@@ -350,3 +375,62 @@ def reconcile(db):
 
         atomic(ROOT / "projected_ledger.json", encode(binding(db)))
         (ROOT / "ledger.pending").unlink(missing_ok=True)
+
+
+def resume_projection(store, raw, intent):
+    """Finish only a byte-identical interrupted projection, never truncate a log."""
+    import os
+
+    from src.storage.fs_utils import ROOT, atomic, check, digest, encode, jsonl, sha
+    from src.storage.revision import revision
+
+    key, rows = intent["key"], intent["rows"]
+    doc = store.doc(key)
+    tail = rows[-1]
+    meta = store.get_run(key, tail["run_id"])
+    structured = doc / "runs" / tail["run_id"] / "parsed/structured_content.json"
+    check(
+        sha(structured)
+        == tail["structured_sha256"]
+        == meta["files"]["parsed/structured_content.json"],
+        "pending source drift",
+    )
+    check(
+        tail["batch"] == meta["source_sha256"] + ":" + meta["result_sha256"],
+        "pending batch",
+    )
+    for row in rows:
+        check(
+            0 < row["seq"] <= len(raw)
+            and raw[row["seq"] - 1] == (row["seq"], row["batch"], row["event"]),
+            "pending event conflict",
+        )
+    state = revision(rows, meta, structured)
+    previous, expected = jsonl(rows[:-1]), jsonl(rows)
+    manifest = store.get_manifest(key)
+    check(
+        manifest["reviews_sha256"] in (digest(previous), digest(expected)),
+        "pending manifest conflict",
+    )
+    for p in (store.backup / key / "reviews.jsonl", doc / "reviews.jsonl"):
+        current = p.read_bytes() if p.exists() else b""
+        check(
+            current.startswith(previous) and expected.startswith(current),
+            "pending projection conflict",
+        )
+        if current != expected:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with p.open("ab") as f:
+                f.write(expected[len(current) :])
+                f.flush()
+                os.fsync(f.fileno())
+    manifest["reviews_sha256"] = digest(expected)
+    atomic(doc / "manifest.json", encode(manifest))
+    if (
+        state.key
+        and state.status == "approved"
+        and not state.foreign_change
+        and store.get_current(key)["run_id"] == meta["run_id"]
+    ):
+        store.recompute_review(key, expected_version=state.version)
+    (ROOT / "review.pending").unlink()

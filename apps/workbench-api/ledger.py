@@ -197,7 +197,9 @@ class Ledger:
         except sqlite3.OperationalError as exc:
             if str(exc) not in ("database is locked", "database table is locked"):
                 raise
-            raise HTTPException(503, "Ledger busy", headers={"Retry-After": "1"}) from exc
+            raise HTTPException(
+                503, "Ledger busy", headers={"Retry-After": "1"}
+            ) from exc
 
     def summaries(self, samples):
         # One statement for the entire queue. Never keep a read cursor open
@@ -223,6 +225,19 @@ class Ledger:
         )
 
     def audit(self, sample):
+        if getattr(self, "project_storage", False):
+            from src.storage.cutover import history
+            from src.storage.fs_utils import DATA, LOCK, ROOT
+
+            if (DATA / "phase3.json").exists():
+                with LOCK:
+                    if (ROOT / "ledger.pending").exists():
+                        raise HTTPException(503, "Review recovery pending")
+                    return [
+                        Event.model_validate_json(payload)
+                        for _, key, payload in history(DATA)[0]
+                        if key == batch(sample)
+                    ]
         with closing(sqlite3.connect(self.path)) as db:
             return [
                 Event.model_validate_json(row[0])
