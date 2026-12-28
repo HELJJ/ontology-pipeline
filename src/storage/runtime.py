@@ -25,15 +25,14 @@ def search(query, field="text"):
     return _index.search(JsonlBackend(), query, field)
 
 
-def projection(db, request, materials, *, preview=False):
+def projection(inputs, request, materials, *, preview=False, confirm):
     """Intersect approved SQLite revisions with strict published unit and block identities."""
-    from .fs_utils import LOCK, check
-    from .generation import generation as snapshot
+    from .fs_utils import check
+    from .generation import pinned_generation
     from .store import JsonlBackend
 
     store = JsonlBackend()
-    with LOCK:
-        generation = snapshot(store.root, ledger=db)
+    with pinned_generation(store.root) as generation:
         rows = [
             json.loads(b) for b in generation["ontology_manifest.jsonl"].splitlines()
         ]
@@ -48,7 +47,7 @@ def projection(db, request, materials, *, preview=False):
             )
         }
         approved = {}
-        for rev in request.documents:
+        for rev, (_, history, _) in zip(request.documents, inputs, strict=True):
             s, r = rev.document_sha256, rev.result_sha256
             key = store.resolve_doc_id(source_sha256=s)
             check(key and key in visible, "missing or quarantined original")
@@ -59,15 +58,7 @@ def projection(db, request, materials, *, preview=False):
                 if e["batch"] == batch
             ]
             check(
-                log
-                and log
-                == [
-                    tuple(row)
-                    for row in db.execute(
-                        "SELECT seq,event FROM events WHERE batch=? ORDER BY seq",
-                        (batch,),
-                    )
-                ],
+                log and tuple(log) == history,
                 "unprojected review",
             )
             if preview:
@@ -116,6 +107,7 @@ def projection(db, request, materials, *, preview=False):
                 == "82ef7b7ba864d30bb557e986240ae5fb716e30a5f5d0bb157fe58e8d986e0cb2",
                 "unrecognized preview",
             )
+            confirm()
             return materials
         result = []
         for m in materials:
@@ -134,18 +126,21 @@ def projection(db, request, materials, *, preview=False):
                 or any(purpose in m.purposes for m in result),
                 "missing purpose",
             )
+        confirm()
         return tuple(result)
 
 
-def select(db, request, materials, *, preview=False):
+def select(inputs, request, materials, confirm, *, preview=False):
     if mode() == "legacy":
+        confirm()
         return materials
     try:
-        selected = projection(db, request, materials, preview=preview)
+        selected = projection(inputs, request, materials, preview=preview, confirm=confirm)
     except (ValueError, OSError, KeyError) as exc:
         if mode() == "v2":
             raise PermissionError("manifest release unavailable") from exc
         logging.getLogger(__name__).warning("dual_verify ontology mismatch: %s", exc)
+        confirm()
         return materials
     if mode() == "dual_verify":
         if selected != materials:

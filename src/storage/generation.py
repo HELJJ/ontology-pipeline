@@ -1,7 +1,11 @@
 """Cache immutable bytes only while every Linux inode and change time is unchanged."""
 
+from contextlib import contextmanager
+from threading import Lock
+
 from .fs_utils import LOCK, check
-from .publication import snapshot
+from .publication import _read_snapshot
+from .freshness import verify
 
 _cache = None
 
@@ -29,15 +33,28 @@ def stamp(root):
     return tuple(map(entry, paths))
 
 
-def generation(root, *, ledger=None):
-    global _cache
-    with LOCK:
-        from .freshness import verify
+_loader = Lock()
 
-        verify(root, ledger=ledger)
-        current = stamp(root)
-        if _cache is None or current != _cache[0]:
-            data = snapshot(root, isolate=True, ledger=ledger)
+
+@contextmanager
+def pinned_generation(root):
+    """Serialize cold scans only with other consumers, never with writers."""
+    global _cache
+    with _loader:
+        with LOCK:
+            current = stamp(root)
+            verify(root)
+            if _cache is not None and current == _cache[0]:
+                yield _cache[1].copy()
+                return
+        data = _read_snapshot(root, isolate=True)
+        with LOCK:
             check(current == stamp(root), "concurrent change")
+            verify(root, logs=True)
             _cache = current, data
-        return _cache[1].copy()
+            yield data.copy()
+
+
+def generation(root):
+    with pinned_generation(root) as data:
+        return data

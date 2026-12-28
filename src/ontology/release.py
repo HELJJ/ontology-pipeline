@@ -48,7 +48,7 @@ def _baseline(row, root):
     }
 
 
-def _load(db, rev: Revision):
+def _inputs(db, rev: Revision):
     doc, result = rev.document_sha256, rev.result_sha256
     batch = f"{doc}:{result}"
     row = db.execute(
@@ -63,6 +63,23 @@ def _load(db, rev: Revision):
         (batch, doc, result),
     ).fetchone()
     require(row is not None, "inactive or unreviewed result")
+    events = tuple(
+        map(tuple, db.execute(
+            "SELECT seq,event FROM events WHERE batch=? ORDER BY seq", (batch,)
+        ))
+    )
+    jobs = {
+        key: (meta, blob)
+        for key, meta, blob in db.execute(
+            "SELECT id,job,artifacts FROM jobs WHERE batch=?", (batch,)
+        )
+    }
+    return row, events, jobs
+
+
+def _load(inputs, rev: Revision):
+    doc, result = rev.document_sha256, rev.result_sha256
+    row, history, jobs = inputs
     head = json.loads(row["state"])
     s = head["summary"]
     head_waiver = s.get("waiver")
@@ -81,12 +98,7 @@ def _load(db, rev: Revision):
     )
     data = _baseline(row, root)
     # Approval and waiver advance both counters without rebuilding. Never cross a patch.
-    events = [
-        json.loads(r[0])
-        for r in db.execute(
-            "SELECT event FROM events WHERE batch=? ORDER BY seq", (batch,)
-        )
-    ]
+    events = [json.loads(raw) for _, raw in history]
     changes = [e for e in events if e["action"] != "recompute"]
     require(
         changes
@@ -109,10 +121,7 @@ def _load(db, rev: Revision):
             review_state = "in_review"
             replayed_waiver = None
         elif act == "recompute":
-            job = db.execute(
-                "SELECT job, artifacts FROM jobs WHERE batch=? AND id=?",
-                (batch, e["job_id"]),
-            ).fetchone()
+            job = jobs.get(e["job_id"])
             require(job is not None, "missing job")
             meta = json.loads(job[0])
             if meta["status"] == "succeeded":
@@ -262,6 +271,22 @@ def _load(db, rev: Revision):
     return materials
 
 
+def _capture(db, request, bound):
+    # No PDF access, Pydantic validation or manifest scanning while holding SHARED.
+    db.execute("BEGIN")
+    try:
+        token = None
+        if bound:
+            from src.storage.freshness import _authority, binding
+            from src.storage.fs_utils import DATA
+
+            with _authority(DATA / "wb/demo.sqlite", db):
+                token = binding(db)
+        return token, tuple(_inputs(db, rev) for rev in request.documents)
+    finally:
+        db.rollback()
+
+
 def read_release(
     ledger: Path, request: Request, *, _preview=False
 ) -> tuple[Material, ...]:
@@ -269,23 +294,25 @@ def read_release(
 
     # Never wait on an offline reindex while already holding a SQLite read lock.
     lock = nullcontext()
-    if mode() != "legacy":
+    bound = mode() != "legacy"
+    if bound:
         from src.storage.fs_utils import LOCK
 
         lock = LOCK
     with (
-        lock,
         closing(
             sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)
         ) as db,
     ):
         db.row_factory = sqlite3.Row
-        db.execute("BEGIN")
+        with lock:
+            captured = _capture(db, request, bound)
+        _, inputs = captured
         materials = []
-        for rev in request.documents:
+        for rev, source in zip(request.documents, inputs, strict=True):
             rows = [
                 m
-                for m in _load(db, rev)
+                for m in _load(source, rev)
                 if set(request.stages).intersection(m.purposes)
             ]
             require(rows, "no release for requested use")
@@ -296,4 +323,11 @@ def read_release(
                     any(purpose in m.purposes for m in materials),
                     f"{purpose} not released",
                 )
-        return select(db, request, tuple(materials), preview=_preview)
+        def confirm():
+            with lock:
+                require(
+                    _capture(db, request, bound) == captured,
+                    "release changed during verification",
+                )
+
+        return select(inputs, request, tuple(materials), confirm, preview=_preview)

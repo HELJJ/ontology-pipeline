@@ -235,8 +235,8 @@ class AssetStore:
                 + where
                 + " ORDER BY a.created_at DESC,a.rowid DESC LIMIT ? OFFSET ?",
                 (*args, limit, min(offset, total)),
-            )
-            return AssetList(total=total, items=[_asset(row) for row in rows])
+            ).fetchall()
+        return AssetList(total=total, items=[_asset(row) for row in rows])
 
     def get(self, document_id: str) -> Asset:
         with closing(sqlite3.connect(self.ledger.path)) as db:

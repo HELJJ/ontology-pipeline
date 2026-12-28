@@ -47,12 +47,12 @@ class ManifestIndex:
         self._probes = {}
 
     def search(self, store, query, field="text"):
-        from src.storage.fs_utils import LOCK, check
-        from src.storage.generation import generation
+        from src.storage.fs_utils import check
+        from src.storage.generation import pinned_generation
 
         check(field in ("text", "embed_text") and query.strip(), "invalid query")
-        with LOCK:
-            data = generation(store.root)["chunk_manifest.jsonl"]
+        with pinned_generation(store.root) as tables:
+            data = tables["chunk_manifest.jsonl"]
             if self._generation is not data:
                 self._generation = data
                 self._probes.clear()

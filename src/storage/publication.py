@@ -117,45 +117,50 @@ def isolate_run_damage(root, inventory_now, expected):
     return isolated
 
 
-def snapshot(root, *, isolate=False, ledger=None):
+def snapshot(root):
     with LOCK:
-        check(
-            not (root / "ledger.pending").exists(), "workbench reconciliation pending"
-        )
-        verify(root, logs=True, ledger=ledger)
-        path = root / "publication.json"
-        check(path.is_file(), "unpublished indexes")
-        state = read(path)
-        check(
-            state.get("review_schema") == 2
-            and state.get("status") == "ready"
-            and (root / "indexes").is_dir(),
-            "indexes unavailable",
-        )
-        files = inventory(root / "docs")
-        isolated = set()
-        if digest(encode(files)) != state["source"]:
-            check(isolate, "source drift")
-            isolated = isolate_run_damage(root, files, state["source"])
-        current = root / "indexes"
-        check(
-            set(state["files"]) == {p.name for p in current.iterdir()}
-            and len(state["files"]) == 4,
-            "partial generation",
-        )
-        data = {name: (current / name).read_bytes() for name in state["files"]}
-        check({k: digest(v) for k, v in data.items()} == state["files"], "index drift")
-        if isolated:
-            data = {
-                name: b"".join(
-                    line
-                    for line in raw.splitlines(keepends=True)
-                    if json.loads(line)["doc_id"] not in isolated
-                )
-                for name, raw in data.items()
-            }
-        _verify_review_rows(root, data, isolated)
-        return data
+        return _read_snapshot(root, isolate=False)
+
+
+def _read_snapshot(root, *, isolate):
+    """Caller holds LOCK or revalidates the full tree before exposing bytes."""
+    check(
+        not (root / "ledger.pending").exists(), "workbench reconciliation pending"
+    )
+    verify(root, logs=True)
+    path = root / "publication.json"
+    check(path.is_file(), "unpublished indexes")
+    state = read(path)
+    check(
+        state.get("review_schema") == 2
+        and state.get("status") == "ready"
+        and (root / "indexes").is_dir(),
+        "indexes unavailable",
+    )
+    files = inventory(root / "docs")
+    isolated = set()
+    if digest(encode(files)) != state["source"]:
+        check(isolate, "source drift")
+        isolated = isolate_run_damage(root, files, state["source"])
+    current = root / "indexes"
+    check(
+        set(state["files"]) == {p.name for p in current.iterdir()}
+        and len(state["files"]) == 4,
+        "partial generation",
+    )
+    data = {name: (current / name).read_bytes() for name in state["files"]}
+    check({k: digest(v) for k, v in data.items()} == state["files"], "index drift")
+    if isolated:
+        data = {
+            name: b"".join(
+                line
+                for line in raw.splitlines(keepends=True)
+                if json.loads(line)["doc_id"] not in isolated
+            )
+            for name, raw in data.items()
+        }
+    _verify_review_rows(root, data, isolated)
+    return data
 
 
 def consume(root, name):
