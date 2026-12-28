@@ -1,8 +1,20 @@
 """Read-only comparison of the retained trial with the isolated repair."""
+
 import json
 from collections import Counter
 
-from src.storage.fs_utils import BACKUP, LEGACY, LOCK, ROOT, check, digest, encode, lines, read, sha
+from src.storage.fs_utils import (
+    BACKUP,
+    LEGACY,
+    LOCK,
+    ROOT,
+    check,
+    digest,
+    encode,
+    lines,
+    read,
+    sha,
+)
 from src.storage.heads import replay
 from src.storage.publication import snapshot
 
@@ -56,9 +68,13 @@ def evidence():
     data = snapshot(ROOT)
     result["generation"] = read(ROOT / "publication.json")
     result["rows"] = {k: len(b.splitlines()) for k, b in data.items()}
-    result["tiers"] = Counter(json.loads(row)["tier"] for row in data["chunk_manifest.jsonl"].splitlines())
+    result["tiers"] = Counter(
+        json.loads(row)["tier"] for row in data["chunk_manifest.jsonl"].splitlines()
+    )
     result["needs_recheck"] = sorted(
-        row["number"] for row in lines(ROOT / "indexes/document_registry.jsonl") if row["needs_recheck"]
+        row["number"]
+        for row in lines(ROOT / "indexes/document_registry.jsonl")
+        if row["needs_recheck"]
     )
     return result
 
