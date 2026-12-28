@@ -82,7 +82,9 @@ def append_history(p, events):
         os.fsync(f.fileno())
 
 
-def validate_append(event, meta, log, all_events, expected, structured, *, verified=False):
+def validate_append(
+    event, meta, log, all_events, expected, structured, *, verified=False
+):
     """Incremental offline writes accept transitions and bound edits only."""
     from datetime import datetime
 
@@ -189,7 +191,8 @@ def validate_append(event, meta, log, all_events, expected, structured, *, verif
             else ("in_review",)
         )
         check(
-            cmd["review"] in allowed and not (pending and not verified and cmd["review"] == "approved"),
+            cmd["review"] in allowed
+            and not (pending and not verified and cmd["review"] == "approved"),
             "review transition",
         )
         check(inner["before"] == [] and event["bindings"] == [], "unexpected edits")

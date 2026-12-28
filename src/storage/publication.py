@@ -16,7 +16,7 @@ def source_digest(root):
 
 def invalidate(root):
     # Withdraw the entire public directory, including for readers of raw paths.
-    check(not root.resolve().is_relative_to(LEGACY.parent), 'protected source or trial')
+    check(not root.resolve().is_relative_to(LEGACY.parent), "protected source or trial")
     live = root / "indexes"
     if live.exists():
         check(live.is_dir() and not live.is_symlink(), "invalid indexes path")
@@ -25,11 +25,13 @@ def invalidate(root):
     atomic(root / "publication.json", encode({"status": "blocked"}))
 
 
-def publish(root, build):
+def publish(root):
+    from .indexer import indexes
+
     with LOCK:
         invalidate(root)
         before = source_digest(root)
-        candidate = build(root)
+        candidate = indexes(root)
         with tempfile.TemporaryDirectory(dir=root, prefix=".staging-") as tmp:
             stage = Path(tmp) / "indexes"
             for name, payload in candidate.items():
@@ -40,7 +42,9 @@ def publish(root, build):
             # The public directory only appears after all checks have succeeded.
             atomic(
                 root / "publication.json",
-                encode(dict(status="ready", source=before, files=hashes, review_schema=2)),
+                encode(
+                    dict(status="ready", source=before, files=hashes, review_schema=2)
+                ),
             )
             try:
                 stage.rename(root / "indexes")
@@ -54,13 +58,34 @@ def publish(root, build):
                 raise
 
 
+def _verify_review_rows(root, data):
+    """Reject even an old table set resealed against a newer review log."""
+    from .indexer import indexes
+
+    reviewed = {
+        p.parent.name for p in (root / "docs").glob("*/reviews.jsonl") if p.stat().st_size
+    }
+    expected = {name: bytearray() for name in data}
+    for key in sorted(reviewed):
+        for name, payload in indexes(root, only=key).items():
+            expected[name].extend(payload)
+    for name, payload in data.items():
+        actual = b"".join(
+            row for row in payload.splitlines(keepends=True)
+            if json.loads(row)["doc_id"] in reviewed
+        )
+        check(actual == expected[name], "review projection drift", name)
+
+
 def snapshot(root):
     with LOCK:
         path = root / "publication.json"
         check(path.is_file(), "unpublished indexes")
         state = read(path)
         check(
-            state.get("review_schema") == 2 and state.get("status") == "ready" and (root / "indexes").is_dir(),
+            state.get("review_schema") == 2
+            and state.get("status") == "ready"
+            and (root / "indexes").is_dir(),
             "indexes unavailable",
         )
         check(state["source"] == source_digest(root), "source drift")
@@ -72,6 +97,7 @@ def snapshot(root):
         )
         data = {name: (current / name).read_bytes() for name in state["files"]}
         check({k: digest(v) for k, v in data.items()} == state["files"], "index drift")
+        _verify_review_rows(root, data)
         return data
 
 

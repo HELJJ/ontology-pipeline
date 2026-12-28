@@ -1,4 +1,5 @@
 """Offline helper for the workbench's original local revision engine."""
+
 import json
 import sys
 from pathlib import Path

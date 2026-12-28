@@ -111,7 +111,7 @@ def indexes(root, *, only=None, pointer=None):
             and meta["kind"] == "baseline"
         )
         if not eligible:
-            queue.append(dict(**identity, decision=decision, cq=cq["decision"]))
+            queue.append(dict(**identity, decision=decision, cq="block" if decision == "block" and "review_version" in identity else cq["decision"]))
         for c in cs:
             tier = "strict_pass" if c["decision"] == "pass" else "rag_degraded"
             chunks.append({**c, **identity, "tier": tier})
@@ -140,4 +140,4 @@ def indexes(root, *, only=None, pointer=None):
 
 
 def rebuild(root):
-    publish(root, indexes)
+    publish(root)

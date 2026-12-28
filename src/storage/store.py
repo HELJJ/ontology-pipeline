@@ -100,9 +100,16 @@ class JsonlBackend:
         events = list(self.iter_reviews(doc_id))
         p = self.doc(doc_id) / "runs" / rid / "parsed/structured_content.json"
         state = revision(events, meta, p)
-        pending = state.key is not None and materialize(self.doc(doc_id), meta, state) is None
-        return dict(needs_recheck=stale(events, meta, p) or state.held or pending,
-                    needs_recompute=pending, review=state.status, version=state.version, events=events)
+        pending = (
+            state.key is not None and materialize(self.doc(doc_id), meta, state) is None
+        )
+        return dict(
+            needs_recheck=stale(events, meta, p) or state.held or pending,
+            needs_recompute=pending,
+            review=state.status,
+            version=state.version,
+            events=events,
+        )
 
     def recompute_review(self, doc_id, *, expected_version):
         with LOCK:
@@ -112,10 +119,18 @@ class JsonlBackend:
             meta = self.get_run(doc_id, rid)
             events = list(self.iter_reviews(doc_id))
             backup = self.backup / doc_id / "reviews.jsonl"
-            check(backup.read_bytes() == (doc / "reviews.jsonl").read_bytes(), "backup drift")
+            check(
+                backup.read_bytes() == (doc / "reviews.jsonl").read_bytes(),
+                "backup drift",
+            )
             structured = doc / "runs" / rid / "parsed/structured_content.json"
             state = revision(events, meta, structured)
-            check(state.key and state.version == expected_version and not state.foreign_change, "revision conflict")
+            check(
+                state.key
+                and state.version == expected_version
+                and not state.foreign_change,
+                "revision conflict",
+            )
             invalidate(self.root)
             materialize(doc, meta, state, create=True)
             return state.key
@@ -143,7 +158,13 @@ class JsonlBackend:
                     state = revision(events, meta, structured)
                     verified = materialize(p, meta, state) is not None
                 validate_append(
-                    event, meta, events, previous, expected_version, structured, verified=verified
+                    event,
+                    meta,
+                    events,
+                    previous,
+                    expected_version,
+                    structured,
+                    verified=verified,
                 )
             except (KeyError, TypeError, IndexError, AttributeError) as error:
                 raise ValueError("malformed event") from error
