@@ -40,7 +40,10 @@ def main():
         )
         return
     check(os.getenv("ONTOLOGY_DATA_ROOT") == str(ROOT), "specify isolated target")
-    with LOCK:
+    from src.storage.cutover import lease
+    with lease(DATA), LOCK:
+        check(not (DATA / "stopped.json").exists(), "maintenance fence")
+        check(not (DATA / "phase3.json").exists() or args.command != "reconcile", "use phase3 sync")
         if args.command == "ingest":
             key, path = stage(
                 backend, args.original, code=args.code, supersedes=args.supersedes

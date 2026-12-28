@@ -29,6 +29,7 @@ def service(path, home):
         yield
         return
     with lease(DATA):
+        check(not (DATA / "stopped.json").exists(), "maintenance fence")
         if (DATA / "phase3.json").exists():
             check(path == ledger_path(DATA) and path.resolve() == path and path.is_file()
                   and home.resolve() == DATA / "wb/storage"
