@@ -64,6 +64,7 @@ def journal(base):
 
 def history(base):
     path = journal(base)
+    check(path.resolve() == path and path.is_dir(), "redirected journal")
     seed = read(path / "seed.json")
     rows = seed["events"]
     check(
@@ -74,6 +75,7 @@ def history(base):
     )
     prev = seed["digest"]
     for p in sorted(path.glob("*.entry")):
+        check(p.resolve() == p and p.stat().st_nlink == 1, "redirected entry")
         item = read(p)
         seq = len(rows) + 1
         check(
@@ -119,12 +121,19 @@ def append(db, before):
         else None
     )
     head = db.execute("SELECT state FROM heads WHERE batch=?", (batch,)).fetchone()[0]
-    body = dict(event=rows[-1], prev=prev, head=head, job=job)
+    body = {"event": rows[-1], "prev": prev, "head": head, "job": job}
     p = journal(DATA) / f"{seq:020}.entry"
     check(not p.exists(), "duplicate event")
     atomic(
         p,
-        encode(dict(event=rows[-1], prev=prev, body=body, digest=digest(encode(body)))),
+        encode(
+            {
+                "event": rows[-1],
+                "prev": prev,
+                "body": body,
+                "digest": digest(encode(body)),
+            }
+        ),
     )
 
 

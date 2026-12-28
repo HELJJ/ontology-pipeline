@@ -186,6 +186,8 @@ class AssetStore:
                                 _, target = stage(JsonlBackend(), staged.path, name)
                             elif not target.exists():
                                 staged.path.replace(target)
+                        except ValueError as exc:
+                            raise HTTPException(409, "原件或目录校验失败") from exc
                         except OSError:
                             error = "无法保存原件"
                         else:

@@ -27,12 +27,12 @@ def main():
     check(len(rows) == 27 and rows[-1][1].startswith("c4d032"), "expected seq27")
     key, result = rows[-1][1].split(":")
     url = "/api/v1/documents/" + key
-    cmd = dict(
-        actor="offline",
-        reason="private fault rehearsal",
-        base_version=7,
-        result_sha256=result,
-    )
+    cmd = {
+        "actor": "offline",
+        "reason": "private fault rehearsal",
+        "base_version": 7,
+        "result_sha256": result,
+    }
     append = cutover.append
 
     def fault(db, before):

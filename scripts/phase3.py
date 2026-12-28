@@ -42,6 +42,19 @@ def db_open(path, access="ro"):
 
 
 def audit(path):
+    builds = DATA / "wb/storage/ontology/builds.sqlite"
+    if builds.exists():
+        with db_open(builds) as db:
+            check(
+                db.execute("pragma integrity_check").fetchone() == ("ok",),
+                "build integrity",
+            )
+            check(
+                not db.execute(
+                    "select 1 from builds where json_extract(snapshot,'$.state.status') in ('running','queued')"
+                ).fetchone(),
+                "drain ontology builds",
+            )
     with db_open(path) as db:
         db.execute("BEGIN")
         check(
@@ -137,7 +150,7 @@ def snapshot(destination):
         elif p.exists():
             shutil.copy2(p, destination / name)
     check(files(destination) == before == files(DATA), "source changed during backup")
-    atomic(destination / "checks.json", encode(dict(root=str(DATA), files=before)))
+    atomic(destination / "checks.json", encode({"root": str(DATA), "files": before}))
     print("backup", destination, len(before), digest(encode(before)))
     return before
 
@@ -196,7 +209,9 @@ def switch(target):
         check(not seed.exists(), "journal exists")
         atomic(
             seed,
-            encode(dict(events=rows, count=len(rows), digest=digest(encode(rows)))),
+            encode(
+                {"events": rows, "count": len(rows), "digest": digest(encode(rows))}
+            ),
         )
     with db_open(src) as db:
         stage = dst.with_suffix(".staging")
@@ -250,6 +265,10 @@ def main():
                 sync()
             elif args.op in ("switch", "rollback"):
                 a, b = args.paths
+                check(
+                    a.resolve() != b.resolve() and not a.samefile(b),
+                    "two independent backups required",
+                )
                 check(
                     validate(a) == validate(b) == files(DATA),
                     "fresh matching backups required",

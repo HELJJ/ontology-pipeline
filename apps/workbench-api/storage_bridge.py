@@ -353,7 +353,7 @@ def reconcile(db):
                 }
             )
             state = revision(rows, meta, structured)
-            atomic(intent, encode(dict(key=key, rows=rows)))
+            atomic(intent, encode({"key": key, "rows": rows}))
             append_history(backup, rows)
             append_history(doc / "reviews.jsonl", rows)
             manifest = store.get_manifest(key)
