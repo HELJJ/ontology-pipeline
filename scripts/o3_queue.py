@@ -20,6 +20,13 @@ from scripts import o3_candidate as candidate
 v = candidate.v
 TRANSIENT_HTTP = {429, 500, 502, 503, 504}
 PRE_SEND_ERRORS = {"ConnectError", "ConnectTimeout", "PoolTimeout"}
+BODY_TRANSPORT_ERRORS = {
+    "RemoteProtocolError",
+    "ReadError",
+    "ReadTimeout",
+    "CloseError",
+    "ProtocolError",
+}
 TRACKED_PHASES = {
     "connect_tcp",
     "start_tls",
@@ -133,6 +140,8 @@ def delivery_status(log: dict) -> str:
         if 200 <= http < 300:
             if log.get("state") == "success" or "rows" in log:
                 return "responded_ok"
+            if log.get("error") in BODY_TRANSPORT_ERRORS and "read_at" not in log:
+                return "responded_body_truncated"
             return "responded_parse_failed"
         return "responded_http_error"
     if log.get("write_started"):
@@ -152,7 +161,11 @@ def decide(log: dict, *, max_attempts: int = 3) -> str:
     if http in TRANSIENT_HTTP:
         return "exhausted" if log["attempt"] >= max_attempts else "retry"
     if http is not None:
-        return "parse_failed" if 200 <= http < 300 else "terminal"
+        if 200 <= http < 300:
+            if log.get("error") in BODY_TRANSPORT_ERRORS and "read_at" not in log:
+                return "reconcile"
+            return "parse_failed"
+        return "terminal"
     if not log.get("write_started") and (
         log.get("error") in PRE_SEND_ERRORS
         or (_pre_send_phase_only(log) and log.get("error"))

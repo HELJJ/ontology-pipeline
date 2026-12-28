@@ -440,3 +440,32 @@ def test_replay_real_v2_legacy_logs(cached_inputs):
     # Earlier disconnect attempts in 工序/材料 without trace show unknown delivery -> reconcile.
     assert replayed["工序"]["attempt_trace"][0]["delivery"] == "unknown"
     assert replayed["材料"]["attempt_trace"][0]["delivery"] == "unknown"
+
+
+def test_http_200_mid_body_remote_protocol_error_triggers_reconcile(
+    cached_inputs, tmp_path
+):
+    """Post-HTTP-200 body stream drop must be classified as responded_body_truncated + reconcile."""
+
+    class DroppingStream(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b'{"choices":[{"message":{"content":"partial'
+            raise httpx.RemoteProtocolError("peer closed mid body")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=DroppingStream())
+
+    _, clock = _fake_clock()
+    state = q.run(
+        tmp_path,
+        cached_inputs,
+        httpx.MockTransport(handler),
+        clock=clock,
+        sleep=lambda _: None,
+    )
+    assert len(state["logs"]) == 1
+    log0 = state["logs"][0]
+    assert log0["http"] == 200
+    assert log0["delivery"] == "responded_body_truncated"
+    assert log0["state"] == "reconcile"
+    assert state["pause"] == "reconcile"

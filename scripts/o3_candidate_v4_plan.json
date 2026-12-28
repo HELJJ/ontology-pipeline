@@ -1,0 +1,230 @@
+{
+  "inputs": "0a079a49093216dece51a2dd8497510a4278719c4ec32c1c7b02fddfa6f74d1a",
+  "model": "deepseek-v4-pro",
+  "version": "o3.3.2",
+  "prompt": "78ce5d7962b7f981aca9f94d7516e592bfa07c3e97b4acee4811259cc42fc1ed",
+  "batches": [
+    {
+      "batch": 1,
+      "group": "工序",
+      "slots": [
+        44,
+        77
+      ],
+      "sample": 44,
+      "request": "90636e15873502cd85b47fe0ec626e98ebab9dbed41c5ae40fd3ddc6fc5d7e10",
+      "bytes": 1932
+    },
+    {
+      "batch": 2,
+      "group": "材料",
+      "slots": [
+        43,
+        60
+      ],
+      "sample": 43,
+      "request": "ec219b8616b3280115d0f61221ed87cd528da88cd5dcbf08d9475307b3a308f1",
+      "bytes": 1835
+    },
+    {
+      "batch": 3,
+      "group": "设备",
+      "slots": [
+        45,
+        103
+      ],
+      "sample": 45,
+      "request": "92d3ffa5ea7be275e326ec27dae42782caeb5a6363d099adf249cf3e1280a059",
+      "bytes": 1921
+    },
+    {
+      "batch": 4,
+      "group": "风险",
+      "slots": [
+        57,
+        114
+      ],
+      "sample": 57,
+      "request": "54967dfc17da5e4c85d8452dbf2adaf42ce7b0a09b5f4aa6af9ea15b02e660a1",
+      "bytes": 1892
+    },
+    {
+      "batch": 5,
+      "group": "条件限值",
+      "slots": [
+        82,
+        107
+      ],
+      "sample": 82,
+      "request": "9dfe6f7b83b7163ffc4a28a513d1127de7018d5cd86e868572ecb425bb30db1f",
+      "bytes": 1900
+    },
+    {
+      "batch": 6,
+      "group": "来源时效",
+      "slots": [
+        56
+      ],
+      "sample": 56,
+      "request": "cb160786ea0864bb94a6072d21453c651b0838816ff72357a5383fc5dd079c89",
+      "bytes": 1737
+    },
+    {
+      "batch": 7,
+      "group": "时效",
+      "slots": [
+        80
+      ],
+      "sample": 80,
+      "request": "36a76c8a8e96fa0aa268527625b0c7fa3e6966707981590e595e5e86988682fb",
+      "bytes": 1754
+    },
+    {
+      "batch": 8,
+      "group": "工序",
+      "slots": [
+        53,
+        81
+      ],
+      "sample": 53,
+      "request": "3080bfd2b8675c63583c9d526867fa39b0153a3420183703dacae4abc58790d2",
+      "bytes": 1808
+    },
+    {
+      "batch": 9,
+      "group": "材料",
+      "slots": [
+        54,
+        108
+      ],
+      "sample": 54,
+      "request": "6fe28b35e4550b21ace0832b57d3f476705d02602f3d70437962dbffd3398fd3",
+      "bytes": 1906
+    },
+    {
+      "batch": 10,
+      "group": "设备",
+      "slots": [
+        46,
+        115
+      ],
+      "sample": 46,
+      "request": "fdaae8dd9b87ebb71541241b450e328caf6760ec6faed5803dfa280ab03f88c1",
+      "bytes": 1908
+    },
+    {
+      "batch": 11,
+      "group": "风险",
+      "slots": [
+        59
+      ],
+      "sample": 59,
+      "request": "ab597db3c9d65e8bcabf5ed2e8f67649bccec5976fb157c31d446f6c6ea9f79c",
+      "bytes": 1714
+    },
+    {
+      "batch": 12,
+      "group": "条件限值",
+      "slots": [
+        101,
+        112
+      ],
+      "sample": 101,
+      "request": "712fb03506cec28e10fbbf11b76ef86f32bdf89d35efd48b549384f1bab965cb",
+      "bytes": 1952
+    },
+    {
+      "batch": 13,
+      "group": "来源时效",
+      "slots": [
+        47
+      ],
+      "sample": 47,
+      "request": "a1cb0a6d92597bbbe6b10d92ce3a573183adeaaf545558fa666efcc06bef3965",
+      "bytes": 1745
+    },
+    {
+      "batch": 14,
+      "group": "工序",
+      "slots": [
+        58
+      ],
+      "sample": 58,
+      "request": "46f64cd70cb14aca5ea80579d3fd74d9de173a3d63595c898063da81fbc1c967",
+      "bytes": 1644
+    },
+    {
+      "batch": 15,
+      "group": "材料",
+      "slots": [
+        55,
+        111
+      ],
+      "sample": 55,
+      "request": "a3649fef7232f3d4f225420aa136c4fcd35632baed1bc8d9acb60bd7e5c77f19",
+      "bytes": 1876
+    },
+    {
+      "batch": 16,
+      "group": "设备",
+      "slots": [
+        79
+      ],
+      "sample": 79,
+      "request": "e21c6a370c3caf3577f16082ccd606279e4da3ae3d273389616836834e925f16",
+      "bytes": 1656
+    },
+    {
+      "batch": 17,
+      "group": "风险",
+      "slots": [
+        110
+      ],
+      "sample": 110,
+      "request": "29fe2cc66b2b307a028aadc286f302098231785917b906a3c8bbe2b66d6a6fb3",
+      "bytes": 1678
+    },
+    {
+      "batch": 18,
+      "group": "条件限值",
+      "slots": [
+        102,
+        113
+      ],
+      "sample": 102,
+      "request": "2b4d96e61240590d25f437e371930b4b7dc11abc633f6ffac82900ef7e582e06",
+      "bytes": 1866
+    },
+    {
+      "batch": 19,
+      "group": "来源时效",
+      "slots": [
+        75
+      ],
+      "sample": 75,
+      "request": "68185a0c6f47d937577ea63c880c146acf5858be57a77a744592cf204e074fcb",
+      "bytes": 1683
+    },
+    {
+      "batch": 20,
+      "group": "工序",
+      "slots": [
+        76
+      ],
+      "sample": 76,
+      "request": "6fcfd87b1995cc6309f1bddd289bbd98d82497ec973641d8cfa46f2121108f32",
+      "bytes": 1682
+    }
+  ],
+  "history": {
+    "o3_trial_v1": "1406ccf4fc1d0dcb92e4cae69b26c07de2242da23561fd76bfd0f6c8ad7e9c15",
+    "o3_trial_v2": "310fac7fff8d97168f6b459b2f4867ea8cc806e8700715c58251e0a9e8c13858",
+    "o3_trial_v3": "b965d87bbd7b2089944508aa7aa03a92653d333ee7ef831f91e2e797b706b31a",
+    "o3_trial_v3_rerun": "2d02a9a65e5636ca2d9a09caed380e3b313157152204f9e8befbbd6a40a10297"
+  },
+  "attempts": 3,
+  "pause_after": 3,
+  "threshold": 16,
+  "budget_cny": 3,
+  "key": "d1d2ac604be6124333d9a5a66330d49c9c90b0a80261012fd9c02533614f84cb"
+}
