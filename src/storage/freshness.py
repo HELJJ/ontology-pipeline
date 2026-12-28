@@ -1,5 +1,6 @@
 """Check the authoritative workbench even on a warm manifest cache hit."""
 
+import json
 import sqlite3
 from contextlib import closing
 
@@ -42,6 +43,35 @@ def baseline(root):
     )
 
 
+def check_authority(db):
+    """Reconciliation cannot bless a missing preparation or a detached review head."""
+    invalid = db.execute("""
+        SELECT 1 FROM active_results a
+        LEFT JOIN candidates c USING(document_id,result_sha256)
+        LEFT JOIN preparations p USING(document_id,result_sha256)
+        WHERE c.document_id IS NULL
+           OR (c.task_id IS NOT NULL AND coalesce(p.status,'') != 'ready')
+        LIMIT 1
+    """).fetchone()
+    check(not invalid, "active candidate not ready")
+    expected = {}
+    for batch, raw in db.execute("SELECT batch,event FROM events ORDER BY seq"):
+        event = json.loads(raw)
+        status = expected.get(batch, (0, "pending"))[1]
+        if event["action"] == "patch":
+            status = "in_review"
+        elif event["action"] == "review":
+            status = event["command"]["review"]
+        expected[batch] = (event["version"], status)
+    for batch, raw in db.execute("SELECT batch,state FROM heads"):
+        state = json.loads(raw)["summary"]
+        check(
+            expected.pop(batch, (0, "pending")) == (state["version"], state["review"]),
+            "review head mismatch",
+        )
+    check(not expected, "missing review head")
+
+
 def verify(root, *, logs=False):
     if root.name != "ontology-data":
         return
@@ -55,8 +85,9 @@ def verify(root, *, logs=False):
     with closing(sqlite3.connect(dbpath.as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("BEGIN")
         actual = binding(db)
-    expected = read(marker) if marker.exists() else baseline(root)
-    check(actual == expected, "unprojected ledger change")
+        expected = read(marker) if marker.exists() else baseline(root)
+        check(actual == expected, "unprojected ledger change")
+        check_authority(db)
     if logs:
         history = sorted(
             (e["seq"], e["batch"], e["event"])

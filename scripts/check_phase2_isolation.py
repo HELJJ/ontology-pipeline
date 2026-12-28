@@ -58,7 +58,10 @@ def run():
         assert client.get(query).status_code == 200
         # Simulate an old executable changing the operational database without a hook.
         with sqlite3.connect(DATA / "wb/demo.sqlite") as db:
-            row = db.execute("SELECT rowid FROM preparations LIMIT 1").fetchone()
+            row = db.execute(
+                "SELECT p.rowid FROM preparations p JOIN active_results "
+                "USING(document_id,result_sha256) LIMIT 1"
+            ).fetchone()
             db.execute("UPDATE preparations SET status='failed' WHERE rowid=?", row)
         assert client.get(query).status_code == 409
         assert client.get(report).status_code == 409
@@ -68,8 +71,19 @@ def run():
             assert "unprojected ledger change" in str(exc)
         else:
             raise AssertionError("unbound preparation was published")
+        from storage_bridge import bind_ledger
+        from ledger import Ledger
+
+        bind_ledger(Ledger(DATA / "wb/demo.sqlite"))
+        try:
+            store.rebuild_indexes()
+        except ValueError as exc:
+            assert "active candidate not ready" in str(exc), exc
+        else:
+            raise AssertionError("restart re-certified an unavailable active result")
         with sqlite3.connect(DATA / "wb/demo.sqlite") as db:
             db.execute("UPDATE preparations SET status='ready' WHERE rowid=?", row)
+        bind_ledger(Ledger(DATA / "wb/demo.sqlite"))
         store.rebuild_indexes()
         print("preparation mismatch blocked cached search, O1 and rebuild")
         source3 = next(
