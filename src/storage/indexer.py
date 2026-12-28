@@ -5,6 +5,7 @@ from .jsonl_backend import validate
 from .policy import check_policy
 from .publication import publish
 from .review_projector import stale
+from .revision import materialize, revision
 
 
 def indexes(root, *, only=None, pointer=None):
@@ -80,6 +81,20 @@ def indexes(root, *, only=None, pointer=None):
         check(lines(run / "units.jsonl") == artifact["units"], run)
         decision = validate(meta, report, artifact, cs)
         check_policy(doc, run, manifest, meta, artifact, report, cs)
+        state = revision(lines(reviews), meta, run / "parsed/structured_content.json")
+        derived = materialize(doc, meta, state)
+        # Already-quarantined runs with no output retain their frozen registry
+        # representation. A held run can never contribute to either manifest.
+        if state.held or (state.key and derived is None):
+            if cs or decision == "pass":
+                identity.update(needs_recheck=True, review_version=state.version)
+                decision = "block"
+            cs = []
+        elif derived is not None:
+            report = derived["artifacts"]["report"]
+            cs = derived["chunks"]
+            decision = report["gate"]["purposes"]["rag"]["decision"]
+            identity.update(review_version=state.version, revision_key=state.key)
         registry.append(
             dict(
                 **identity,

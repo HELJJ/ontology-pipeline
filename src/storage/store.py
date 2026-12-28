@@ -16,6 +16,7 @@ from .fs_utils import (
 from .indexer import indexes, rebuild
 from .publication import consume, invalidate
 from .review_projector import append_history, stale, validate_append
+from .revision import materialize, revision
 
 
 class JsonlBackend:
@@ -98,7 +99,26 @@ class JsonlBackend:
         meta = self.get_run(doc_id, rid)
         events = list(self.iter_reviews(doc_id))
         p = self.doc(doc_id) / "runs" / rid / "parsed/structured_content.json"
-        return dict(needs_recheck=stale(events, meta, p), events=events)
+        state = revision(events, meta, p)
+        pending = state.key is not None and materialize(self.doc(doc_id), meta, state) is None
+        return dict(needs_recheck=stale(events, meta, p) or state.held or pending,
+                    needs_recompute=pending, review=state.status, version=state.version, events=events)
+
+    def recompute_review(self, doc_id, *, expected_version):
+        with LOCK:
+            guard()
+            doc = self.doc(doc_id)
+            rid = self.get_current(doc_id)["run_id"]
+            meta = self.get_run(doc_id, rid)
+            events = list(self.iter_reviews(doc_id))
+            backup = self.backup / doc_id / "reviews.jsonl"
+            check(backup.read_bytes() == (doc / "reviews.jsonl").read_bytes(), "backup drift")
+            structured = doc / "runs" / rid / "parsed/structured_content.json"
+            state = revision(events, meta, structured)
+            check(state.key and state.version == expected_version and not state.foreign_change, "revision conflict")
+            invalidate(self.root)
+            materialize(doc, meta, state, create=True)
+            return state.key
 
     def append_review(self, doc_id, event, *, expected_version):
         with LOCK:
@@ -118,8 +138,12 @@ class JsonlBackend:
                 for row in self.iter_reviews(other.name)
             ]
             try:
+                verified = False
+                if event.get("action") == "review":
+                    state = revision(events, meta, structured)
+                    verified = materialize(p, meta, state) is not None
                 validate_append(
-                    event, meta, events, previous, expected_version, structured
+                    event, meta, events, previous, expected_version, structured, verified=verified
                 )
             except (KeyError, TypeError, IndexError, AttributeError) as error:
                 raise ValueError("malformed event") from error

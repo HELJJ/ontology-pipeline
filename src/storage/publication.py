@@ -40,7 +40,7 @@ def publish(root, build):
             # The public directory only appears after all checks have succeeded.
             atomic(
                 root / "publication.json",
-                encode(dict(status="ready", source=before, files=hashes)),
+                encode(dict(status="ready", source=before, files=hashes, review_schema=2)),
             )
             try:
                 stage.rename(root / "indexes")
@@ -60,7 +60,7 @@ def snapshot(root):
         check(path.is_file(), "unpublished indexes")
         state = read(path)
         check(
-            state.get("status") == "ready" and (root / "indexes").is_dir(),
+            state.get("review_schema") == 2 and state.get("status") == "ready" and (root / "indexes").is_dir(),
             "indexes unavailable",
         )
         check(state["source"] == source_digest(root), "source drift")
