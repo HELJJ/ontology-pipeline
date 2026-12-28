@@ -31,7 +31,7 @@ def indexes(root):
   if not eligible:queue.append(dict(**identity,decision=decision,cq=cq['decision']))
   for c in cs:
    tier='strict_pass' if c['decision']=='pass' else 'rag_degraded'
-   chunks.append(dict(**identity,tier=tier,**c))
+   chunks.append({**c,**identity,"tier":tier})
    if eligible and tier=='strict_pass':
     for u in c['units']:
      if u['id'] in cq['released'] and u['status']=='ready':
@@ -40,4 +40,5 @@ def indexes(root):
 
 def rebuild(root):
  for k,b in indexes(root).items():atomic(root/'indexes'/k,b)
+
 
