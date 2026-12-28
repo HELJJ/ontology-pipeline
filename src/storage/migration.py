@@ -184,7 +184,7 @@ def execute(mode):
     if mode == "apply" and not (ROOT / "indexes").exists():
         rebuild(ROOT)
     expected = indexes(ROOT)
-    check(snapshot(ROOT) == expected, 'unpublished or stale indexes')
+    check(snapshot(ROOT) == expected, "unpublished or stale indexes")
     audit.update(regression(ROOT, expected))
     check(sync()[:2] == (hashes, times), "legacy changed")
     audit.update(

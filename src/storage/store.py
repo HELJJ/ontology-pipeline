@@ -108,14 +108,30 @@ class JsonlBackend:
             meta = self.get_run(doc_id, rid)
             p = self.doc(doc_id)
             structured = p / "runs" / rid / "parsed/structured_content.json"
-            check(sha(structured)==meta["files"]["parsed/structured_content.json"],"structured drift")
-            previous = [row for other in (self.root/"docs").iterdir() for row in self.iter_reviews(other.name)]
+            check(
+                sha(structured) == meta["files"]["parsed/structured_content.json"],
+                "structured drift",
+            )
+            previous = [
+                row
+                for other in (self.root / "docs").iterdir()
+                for row in self.iter_reviews(other.name)
+            ]
             try:
-                validate_append(event,meta,events,previous,expected_version,structured)
+                validate_append(
+                    event, meta, events, previous, expected_version, structured
+                )
             except (KeyError, TypeError, IndexError, AttributeError) as error:
                 raise ValueError("malformed event") from error
             backup = self.backup / doc_id / "reviews.jsonl"
-            check(not backup.is_symlink() and (not backup.exists() or backup.read_bytes()==(p/"reviews.jsonl").read_bytes()),"backup drift")
+            check(
+                not backup.is_symlink()
+                and (
+                    not backup.exists()
+                    or backup.read_bytes() == (p / "reviews.jsonl").read_bytes()
+                ),
+                "backup drift",
+            )
             invalidate(self.root)
             history = events + [event]
             append_history(self.backup / doc_id / "reviews.jsonl", history)
