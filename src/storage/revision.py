@@ -54,7 +54,8 @@ def revision(events, meta, structured):
         )
         seq = event["seq"]
         if event["run_id"] != meta["run_id"]:
-            if action == "patch" or cmd.get("review") == "changes_requested":
+            if (action == "patch" or cmd.get("review") == "changes_requested"
+                    or event["seq"] > 26):
                 foreign_change = True
             continue
         check(
@@ -86,7 +87,12 @@ def revision(events, meta, structured):
                     ),
                 )
                 before.append(dict(edit, value=old))
-                fields[field] = edit["value"]
+                if field=="structure" and edit["value"] is None:
+                    fields.pop(field,None)
+                    if not fields:
+                        del overlay[block]
+                else:
+                    fields[field] = edit["value"]
             check(
                 encode(bindings) == encode(event["bindings"])
                 and encode(before) == encode(inner["before"]),

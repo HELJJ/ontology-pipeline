@@ -1,0 +1,137 @@
+"""Bind the operational ledger to the M3 store without submitting commands twice."""
+import json
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from src.storage.runtime import mode
+
+
+def checked_sample(row, sample):
+    if mode()=="legacy" or sample is None:
+        return sample
+    from src.storage.store import JsonlBackend
+    from src.storage.fs_utils import LOCK,check,read,sha
+    from samples import assemble
+    source,result=row["document_id"],row["result_sha256"]
+    store=JsonlBackend()
+    with LOCK:
+        key=store.resolve_doc_id(source_sha256=source)
+        check(key,"missing document")
+        matches=[m for m in store.list_runs(key) if (m["source_sha256"],m["result_sha256"])==(source,result)]
+        check(matches,"unmapped result")
+        meta=matches[0]
+        run=store.doc(key)/"runs"/meta["run_id"]
+        pdf=store.get_original_path(key,source)
+        for name,h in meta["files"].items():
+            check(sha(run/name)==h,"run drift")
+        parsed=run/"parsed"
+        check(sha(parsed/"_archive/result.zip")==result,"result drift")
+        if meta["status"]=="pending":
+            # M5–7 is a checksummed preparation BLOB, never a released run.
+            check(row["prep_status"]=="ready","candidate not prepared")
+            return sample
+        check(meta["kind"]=="baseline","unsupported review source")
+        base=parsed/"_intermediate"
+        with TemporaryDirectory() as tmp:
+            archive=Path(tmp)/source
+            archive.mkdir()
+            (archive/"raw").symlink_to(parsed,target_is_directory=True)
+            (archive/"result.zip").symlink_to(parsed/"_archive/result.zip")
+            projected=assemble(archive,None,pdf,source,"v2",read(base/"m5/cleaned.json"),
+                read(base/"m5/cleaning_log.json"),read(base/"m6/structured.json"),
+                read(base/"m6/semantic_units.json"),read(run/"quality/m7_report.json"))
+        projected[0].name=sample[0].name
+        for old,new in zip(sample[2],projected[2],strict=True):
+            new.blocks.extend(b for b in old.blocks if b.source=="docling")
+        equal=projected[0]==sample[0] and projected[2:]==sample[2:]
+        if mode()=="dual_verify":
+            logging.warning("dual_verify sample %s equal=%s",source[:8],equal)
+            return sample
+        check(equal,"sample mismatch")
+        return projected
+
+
+def cursor(db):
+    if mode()=="legacy" or db.execute("pragma user_version").fetchone()[0]!=2:
+        return None
+    return (db.execute("select max(seq) from events").fetchone()[0],
+            tuple(db.execute("select * from active_results order by document_id")),
+            tuple(db.execute("select document_id,result_sha256 from preparations where status='ready' order by 1,2")))
+
+
+def commit(db,before):
+    if before is None or not db.total_changes or cursor(db)==before:
+        return
+    from src.storage.fs_utils import LOCK,ROOT,atomic,encode
+    from src.storage.publication import invalidate
+    with LOCK:
+        # A failed commit or a stopped projector leaves a durable rebuild barrier.
+        atomic(ROOT/"ledger.pending",encode({"status":"reconcile"}))
+        invalidate(ROOT)
+        db.commit()
+        try:
+            reconcile(db)
+        except Exception:
+            logging.exception("ledger committed, publication blocked until reconcile")
+
+
+def reconcile(db):
+    from src.storage.fs_utils import LOCK,ROOT,atomic,check,encode,read,sha
+    from src.storage.store import JsonlBackend
+    from src.storage.intake import stage,parse
+    from src.storage.review_projector import anchor,append_history
+    from src.storage.revision import revision
+    store=JsonlBackend()
+    with LOCK:
+        baseline=read(ROOT/"ledger.json")
+        active={x["document_id"]:x["result_sha256"] for x in baseline["active_results"]}
+        for source,result,path,name,archive in db.execute("""
+            SELECT a.document_id,c.result_sha256,a.pdf_path,a.name,c.archive_path
+            FROM candidates c JOIN assets a USING(document_id)
+            JOIN preparations p USING(document_id,result_sha256) WHERE p.status='ready'"""):
+            key=store.resolve_doc_id(source_sha256=source)
+            if key and any(m["result_sha256"]==result for m in store.list_runs(key)):
+                continue
+            check(sha(Path(path))==source and sha(Path(archive)/"result.zip")==result,"candidate drift")
+            stage(store,Path(path),name)
+            parse(store,source,archive=Path(archive),expected=store.get_current(key)["run_id"] if key else None,
+                  activate=not key)
+        for source,result in db.execute("select * from active_results"):
+            if active.get(source)==result:
+                continue
+            key=store.resolve_doc_id(source_sha256=source)
+            match,=(m for m in store.list_runs(key) if m["result_sha256"]==result)
+            if match["status"]=="verified":
+                store.set_current(key,{"run_id":match["run_id"]},expected_prev_run_id=store.get_current(key)["run_id"])
+            else:
+                check(False,"pending candidate cannot become published current")
+        raw=list(db.execute("select seq,batch,event from events order by seq"))
+        logs={p.name:list(store.iter_reviews(p.name)) for p in (ROOT/"docs").iterdir()}
+        existing=sorted((e["seq"],e["batch"],e["event"]) for rows in logs.values() for e in rows)
+        check(raw[:len(existing)]==existing and len(existing)>=len(baseline["events"]),"ledger prefix conflict")
+        for seq,batch,payload in raw[len(existing):]:
+            source,result=batch.split(":")
+            key=store.resolve_doc_id(source_sha256=source)
+            meta,=(m for m in store.list_runs(key) if m["source_sha256"]==source and m["result_sha256"]==result)
+            doc=store.doc(key)
+            structured=doc/"runs"/meta["run_id"]/"parsed/structured_content.json"
+            check(sha(structured)==meta["files"]["parsed/structured_content.json"],"source drift")
+            event=json.loads(payload)
+            pages=read(structured)["pages"]
+            bindings=[anchor(e["block_id"],pages) for e in event["command"].get("edits",[])]
+            rows=logs[key]
+            backup=store.backup/key/"reviews.jsonl"
+            check((backup.read_bytes() if backup.exists() else b"")== (doc/"reviews.jsonl").read_bytes(),"backup mismatch")
+            rows.append(dict(seq=seq,batch=batch,event=payload,source_sha256=source,result_sha256=result,
+                run_id=meta["run_id"],structured_sha256=sha(structured),bindings=bindings,
+                action=event["action"],version=event["version"]))
+            state=revision(rows,meta,structured)
+            append_history(backup,rows)
+            append_history(doc/"reviews.jsonl",rows)
+            manifest=store.get_manifest(key)
+            manifest["reviews_sha256"]=sha(doc/"reviews.jsonl")
+            atomic(doc/"manifest.json",encode(manifest))
+            if state.key and state.status=="approved" and not state.foreign_change and store.get_current(key)["run_id"]==meta["run_id"]:
+                store.recompute_review(key,expected_version=state.version)
+        (ROOT/"ledger.pending").unlink(missing_ok=True)

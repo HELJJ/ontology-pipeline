@@ -30,6 +30,7 @@ def publish(root):
 
     with LOCK:
         invalidate(root)
+        check(not (root/"ledger.pending").exists(),"workbench reconciliation pending")
         before = source_digest(root)
         candidate = indexes(root)
         with tempfile.TemporaryDirectory(dir=root, prefix=".staging-") as tmp:
@@ -82,6 +83,7 @@ def _verify_review_rows(root, data):
 
 def snapshot(root):
     with LOCK:
+        check(not (root/"ledger.pending").exists(),"workbench reconciliation pending")
         path = root / "publication.json"
         check(path.is_file(), "unpublished indexes")
         state = read(path)

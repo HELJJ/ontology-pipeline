@@ -28,7 +28,10 @@ def run():
             key=b["build_id"]
             report=get("ontology/builds/"+key+"/report")
             print(key[:8],len(report["materials"]))
-        samod=get("ontology/builds/"+samod_preview.KEY+"/report")
+        rev=builds["experiment"]["request"]["documents"][0]
+        token="{document_sha256}:{result_sha256}:{version}".format(**rev)
+        samod=get("ontology/builds/"+samod_preview.KEY+"/report?revision="+token)
+        assert len(samod["reports"]["queries"])==5
         print("SAMOD",len(samod["reports"]["queries"]))
         for item in docs["items"]:
             key=item["id"]

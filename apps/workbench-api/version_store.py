@@ -180,7 +180,11 @@ class VersionStore:
                 raise HTTPException(404, "文档不存在")
             return db.execute(sql + " ORDER BY c.rowid DESC", (key,)).fetchall()
 
-    def _sample(self, row):
+    def _sample(self,row):
+        from storage_bridge import checked_sample
+        return checked_sample(row,self._operational_sample(row))
+
+    def _operational_sample(self, row):
         key, digest = row["document_id"], row["result_sha256"]
         pdf = Path(row["pdf_path"])
         archive = Path(row["archive_path"])

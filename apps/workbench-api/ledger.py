@@ -167,7 +167,10 @@ class Ledger:
         with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
+            from storage_bridge import cursor,commit
+            before=cursor(db)
             yield db
+            commit(db,before)
 
     def state(self, sample, db=None):
         if db is None:

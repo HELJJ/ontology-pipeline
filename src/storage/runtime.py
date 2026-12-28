@@ -16,7 +16,8 @@ def search(query,field="text"):
     from .fs_utils import LOCK,check
     check(mode()!="legacy" and field in ("text","embed_text") and query.strip(),"manifest search disabled or invalid")
     with LOCK:
-        chunks=list(JsonlBackend().iter_chunk_manifest())
+        from .generation import generation
+        chunks=list(map(json.loads,generation(JsonlBackend().root)["chunk_manifest.jsonl"].splitlines()))
         return [dict(score=s,chunk=c) for s,_,c in probe_field(chunks,field)(query)] if chunks else []
 
 
@@ -24,7 +25,7 @@ def projection(db,request,materials,*,preview=False):
     """Intersect approved SQLite revisions with strict published unit and block identities."""
     from .fs_utils import LOCK, check
     from .store import JsonlBackend
-    from .publication import snapshot
+    from .generation import generation as snapshot
     store=JsonlBackend()
     with LOCK:
         generation=snapshot(store.root)
