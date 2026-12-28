@@ -106,7 +106,7 @@ index 0000000..983915d
 +        blobs[row["id"]] = blob
 +    return blobs[name]
 diff --git a/apps/workbench-web/src/ontology/GraphStudio.vue b/apps/workbench-web/src/ontology/GraphStudio.vue
-index 421e7c5..2aba615 100644
+index 421e7c5..d44a235 100644
 --- a/apps/workbench-web/src/ontology/GraphStudio.vue
 +++ b/apps/workbench-web/src/ontology/GraphStudio.vue
 @@ -1,6 +1,7 @@
@@ -306,7 +306,7 @@ index 421e7c5..2aba615 100644
  .graph {
    --rim: #96bcff30;
    --aqua: #74f2ff;
-@@ -1567,4 +1635,43 @@ mark {
+@@ -1567,4 +1635,47 @@ mark {
      min-height: 0;
    }
  }
@@ -342,6 +342,10 @@ index 421e7c5..2aba615 100644
 +}
 +.reading .card.entity.chosen {
 +  width: 100%;
++  max-height: calc(2 * var(--half) - 8px);
++  overflow-y: auto;
++  scrollbar-width: thin;
++  align-items: flex-start;
 +  background: #143655;
 +  border-color: var(--aqua);
 +}

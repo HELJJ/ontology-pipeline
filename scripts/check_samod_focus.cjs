@@ -36,6 +36,7 @@ const doc = "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d";
         "switch-card",
         "fresh-card",
         "switch-directory",
+        "last-directory",
       ]) {
         if (mode === "fresh-card") {
           await p.reload();
@@ -63,7 +64,14 @@ const doc = "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d";
           .locator(".graph")
           .evaluate((el) => el.scrollIntoView({ block: "start" }));
         await p.waitForTimeout(350);
-        const i = mode.endsWith("directory") ? 0 : width === 1500 ? 18 : 1;
+        const i =
+          mode === "last-directory"
+            ? 34
+            : mode.endsWith("directory")
+              ? 0
+              : width === 1500
+                ? 18
+                : 1;
         const target = p.locator(".card.entity").nth(i);
         const shot = (phase) =>
           p.screenshot({ path: [port, width, mode, phase].join("-") + ".png" });
@@ -105,6 +113,17 @@ const doc = "cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d";
         if (width !== 1500)
           assert((await target.locator(".attribute").count()) > 0);
         assert((await p.locator(".inspector .fact").count()) > 0);
+        if (width === 320 && mode === "last-directory") {
+          const end = await target.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+            return (
+              el.lastElementChild.lastElementChild.getBoundingClientRect()
+                .bottom <= el.getBoundingClientRect().bottom
+            );
+          });
+          assert(end);
+          await shot("end");
+        }
         await p.locator(".inspector .trace").click();
         await p.locator(".source a").first().waitFor();
         await p.keyboard.press("Escape");
