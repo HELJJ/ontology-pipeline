@@ -77,9 +77,42 @@ def run():
         store.rebuild_indexes()
         assert any(c["doc_id"] == doc for c in store.iter_chunk_manifest())
         print("verified preparation and manifest")
-    with TestClient(app) as client:
-        assert client.get("/api/v1/documents/" + key).status_code == 200
-        print("restart PASS")
+    # The asset endpoint and scheduler share the same path guard. Validate
+    # both after restoring an older reader, including a real archive replay.
+    for mode in ("v2", "dual_verify", "legacy"):
+        os.environ["STORAGE_READ_MODE"] = mode
+        with TestClient(app) as client:
+            for route in ("assets", "documents"):
+                response = client.get("/api/v1/" + route + "/" + key + "/pdf")
+                assert (
+                    response.status_code == 200 and response.content == pdf.read_bytes()
+                )
+            repeat = client.post(
+                "/api/v1/batches", files={"files": ("alias.pdf", pdf.read_bytes())}
+            )
+            assert repeat.json()["items"][0]["disposition"] == "duplicate"
+            assert len(client.get("/api/v1/assets/" + key + "/versions").json()) == 1
+            print(mode, "restart, asset and document bytes, duplicate PASS")
+            if mode == "legacy":
+                app.state.engine.submit = engine.submit
+                app.state.engine.poll = engine.poll
+                app.state.engine.collect = collect
+                task = client.post("/api/v1/tasks", json={"document_id": key})
+                assert task.status_code == 202, task.text
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline:
+                    row = client.get("/api/v1/tasks/" + task.json()["id"]).json()
+                    if row["status"] == "succeeded":
+                        break
+                    assert row["status"] != "failed", row
+                    time.sleep(0.2)
+                else:
+                    raise TimeoutError(row)
+                assert len(store.list_runs(doc)) == 1
+                assert (
+                    len(client.get("/api/v1/assets/" + key + "/versions").json()) == 1
+                )
+                print("rollback scheduler replayed the original once")
     os.environ["STORAGE_READ_MODE"] = "legacy"
     with TestClient(app) as client:
         command = dict(
@@ -95,6 +128,8 @@ def run():
             ).status_code
             == 200
         )
+        assert len(list(store.iter_reviews(doc))) == 1
+        assert not (ROOT / "indexes").exists()
     os.environ["STORAGE_READ_MODE"] = "v2"
     with TestClient(app) as client:
         assert client.get("/api/v1/retrieval?q=drill").status_code == 409
