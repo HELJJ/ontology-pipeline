@@ -13,6 +13,13 @@ _cache = None
 def stamp(root):
     check(not (root / "ledger.pending").exists(), "projection incomplete")
     paths = [root / "publication.json"]
+    paths.extend(
+        root / name
+        for name in ("ledger.json", "projected_ledger.json", "projected_active.json")
+        if (root / name).exists()
+    )
+    backups = root.parent / "backups/storage-phase01"
+    paths.extend(sorted(backups.glob("*/reviews.jsonl")))
     for name in ("indexes", "docs"):
         base = root / name
         paths.append(base)

@@ -224,7 +224,7 @@ class AssetStore:
     def search(self, q: str, offset: int, limit: int) -> AssetList:
         where = " WHERE instr(lower(a.name),lower(?)) OR instr(a.document_id,lower(?))"
         args = (q.strip(), q.strip())
-        with closing(sqlite3.connect(self.ledger.path)) as db:
+        with self.ledger.list_reader() as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
             total = db.execute(

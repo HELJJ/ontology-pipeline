@@ -97,7 +97,7 @@ def verify(root, *, logs=False, ledger=None):
     dbpath = root.parent / "wb/demo.sqlite"
     marker = root / "projected_ledger.json"
     if not marker.exists() and not (root / "ledger.json").exists():
-        check(ledger is None, "unbound workbench ledger")
+        check(ledger is None and not dbpath.exists(), "unbound workbench ledger")
         return  # standalone CLI corpus
     check(
         dbpath.is_file() and dbpath.resolve() == dbpath, "missing authoritative ledger"

@@ -59,6 +59,21 @@ def run():
     with TestClient(app) as client, ThreadPoolExecutor(10) as pool:
         build = client.get("/api/v1/ontology/builds").json()["builds"][0]["build_id"]
         report = "/api/v1/ontology/builds/" + build + "/report"
+        # A deliberately held EXCLUSIVE means genuinely unavailable data.
+        # The launcher must fail promptly, never see an invented healthy queue.
+        with closing(sqlite3.connect(path)) as blocker:
+            blocker.execute("BEGIN EXCLUSIVE")
+            started = time.monotonic()
+            requests = [
+                pool.submit(client.get, "/api/v1/" + route + "?limit=1")
+                for route in ("documents", "assets")
+            ]
+            for task in requests:
+                response = task.result(timeout=4)
+                assert response.status_code == 503 and response.headers["retry-after"] == "1"
+            blocker.rollback()
+            print("forced EXCLUSIVE refused in seconds", round(time.monotonic()-started, 4))
+        assert client.get("/api/v1/documents?limit=1").status_code == 200
         generation._cache = None
         with (
             patch.object(generation, "_read_snapshot", pause),

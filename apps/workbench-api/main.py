@@ -168,16 +168,22 @@ def retrieval(q: str = Query(min_length=1, max_length=256), field: str = "text")
 
 
 @api.get("/documents")
-@snapshot
 def queue(
     q: str = "",
     review: Review | None = None,
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
 ) -> Queue:
+    lock = app.state.versions.lock
+    if not lock.acquire(timeout=1.5):
+        raise HTTPException(503, "Review snapshot busy", headers={"Retry-After": "1"})
+    try:
+        summaries = app.state.ledger.summaries(tuple(app.state.reviews.values()))
+    finally:
+        lock.release()
     items = [
         s
-        for s in map(_visible_summary, app.state.ledger.summaries(app.state.reviews.values()))
+        for s in map(_visible_summary, summaries)
         if q.casefold() in s.name.casefold() and review in (None, s.review)
     ]
     return Queue(total=len(items), items=items[offset : offset + limit])

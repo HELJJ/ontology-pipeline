@@ -187,11 +187,27 @@ class Ledger:
             return State.model_validate_json(row[0])
         return State(summary=sample[0].model_copy(deep=True), issues=sample[3])
 
+    @contextmanager
+    def list_reader(self):
+        # Reserve time for the workbench snapshot lock and response encoding
+        # within the launcher's five-second queue probe. Never fabricate rows.
+        try:
+            with closing(sqlite3.connect(self.path, timeout=1.5)) as reader:
+                yield reader
+        except sqlite3.OperationalError as exc:
+            if str(exc) not in ("database is locked", "database table is locked"):
+                raise
+            raise HTTPException(503, "Ledger busy", headers={"Retry-After": "1"}) from exc
+
     def summaries(self, samples):
         # One statement for the entire queue. Never keep a read cursor open
         # while Pydantic validates the heads or the response is serialized.
-        with closing(sqlite3.connect(self.path)) as reader:
+        with self.list_reader() as reader:
             heads = dict(reader.execute("SELECT batch,state FROM heads").fetchall())
+        return self._summaries(samples, heads)
+
+    @staticmethod
+    def _summaries(samples, heads):
         for sample in samples:
             raw = heads.get(batch(sample))
             yield (
