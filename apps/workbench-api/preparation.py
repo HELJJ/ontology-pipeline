@@ -4,7 +4,8 @@ import json
 import logging
 import sqlite3
 from contextlib import closing
-from hashlib import file_digest, sha256
+from stream_hash import file_digest
+from hashlib import sha256
 from pathlib import Path
 from threading import Event, Thread
 

@@ -6,7 +6,8 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from hashlib import file_digest, sha256
+from stream_hash import file_digest
+from hashlib import sha256
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from threading import Lock

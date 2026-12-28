@@ -123,7 +123,7 @@ def _workbench(doc, run, meta, overlay):
     )
     check(
         all(
-            field in {"content", "type", "level", "excluded"}
+            field in {"content", "type", "level", "excluded", "structure"}
             for edits in overlay.values()
             for field in edits
         ),

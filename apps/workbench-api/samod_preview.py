@@ -7,7 +7,8 @@ from src.ontology.release import Request, read_release, require
 
 KEY = "a577af1a913fd8ec86ef78426920fb0f72848c068a23635ea8bb8a84ec8be602"
 DIGEST = "82ef7b7ba864d30bb557e986240ae5fb716e30a5f5d0bb157fe58e8d986e0cb2"
-ROOT = Path(__file__).with_name("samod_batch1")
+import os
+ROOT = Path(os.environ.get("WB_SAMOD", Path(__file__).with_name("samod_batch1")))
 
 
 def snapshot(service, revisions=None):

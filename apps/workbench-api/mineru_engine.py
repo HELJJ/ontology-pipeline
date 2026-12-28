@@ -1,6 +1,7 @@
 """Offline routing and single-document MinerU Tasks API adapter for the workbench."""
 
 import hashlib
+from stream_hash import file_digest
 import io
 import json
 import re
@@ -110,7 +111,7 @@ def _finish(root, record, pdf):
     read_record(root)
     for name in ("record.json", "result.zip"):
         with (root / name).open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            digest = file_digest(stream, "sha256").hexdigest()
         files[name] = {"sha256": digest, "size_bytes": (root / name).stat().st_size}
     raw = extract(root, files)
     refs = verify_content(raw, record["page_count"], files)

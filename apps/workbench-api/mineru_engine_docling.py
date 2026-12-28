@@ -8,7 +8,7 @@ from samples import check, docling_blocks, read
 
 def comparison(run: Path, pdf: Path, archive: Path) -> list[list[Block]]:
     """Bind a legacy pair to a verified MinerU archive before displaying it."""
-    from hashlib import file_digest
+    from stream_hash import file_digest
 
     with pdf.open("rb") as source:
         check(file_digest(source, "sha256").hexdigest() == archive.name)
