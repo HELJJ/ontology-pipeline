@@ -1406,7 +1406,7 @@ def build_samod_batch1(
     )
     add_ins("cond_a112_uncond", "OperatingCondition", "拱墙衬砌软管浇筑常规条件", "condition_node", [p112_ans], cq_ids=(cq_112,))
     add_dat("cond_a112_uncond", "conditionKind", "unconditional", p112_ans)
-    add_dat("cond_a112_uncond", "conditionRaw", "软管口与浇筑面垂直距离", p112_param)
+    add_dat("cond_a112_uncond", "conditionRaw", "无附加条件", p112_ans)
     add_dat("cond_a112_uncond", "conditionLogicStatus", "NONE", p112_ans)
     add_dat("cond_a112_uncond", "isQuarantinedException", False, p112_ans)
 
@@ -1440,7 +1440,7 @@ def build_samod_batch1(
             target_subject_elem_id=instances_by_key["equip_delivery_hose"].elem_id,
             target_parameter_elem_id=instances_by_key["param_vertical_dist"].elem_id,
             condition_kind="unconditional",
-            condition_raw="",
+            condition_raw="无附加条件",
             condition_logic_status="NONE",
             is_quarantined_exception=False,
             modality_level="recommended",
@@ -1508,7 +1508,7 @@ def build_samod_batch1(
             target_subject_elem_id=instances_by_key["proc_mix_design"].elem_id,
             target_parameter_elem_id=None,
             condition_kind="unconditional",
-            condition_raw="",
+            condition_raw="无附加条件",
             condition_logic_status="NONE",
             is_quarantined_exception=False,
             modality_level="recommended",
@@ -1569,7 +1569,7 @@ def build_samod_batch1(
             target_subject_elem_id=instances_by_key["equip_integral_trolley"].elem_id,
             target_parameter_elem_id=None,
             condition_kind="unconditional",
-            condition_raw="",
+            condition_raw="无附加条件",
             condition_logic_status="NONE",
             is_quarantined_exception=False,
             modality_level="recommended",
@@ -1785,7 +1785,7 @@ def build_samod_batch1(
             target_subject_elem_id=instances_by_key["proc_rebar_install"].elem_id,
             target_parameter_elem_id=None,
             condition_kind="unconditional",
-            condition_raw="",
+            condition_raw="无附加条件",
             condition_logic_status="NONE",
             is_quarantined_exception=False,
             modality_level="required",
@@ -1808,14 +1808,18 @@ def build_samod_batch1(
 
     q_a112 = (
         sparql_prefix_header
-        + "SELECT ?req ?paramLabel ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n"
+        + "SELECT ?req ?paramLabel ?condKind ?quarantined ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n"
         + f"  ?req rdf:type ont:{cls_map['ParameterLimitRequirement'].elem_id} ;\n"
         + f"       ont:{op_map['constrainsParameter'].elem_id} ?param ;\n"
+        + f"       ont:{op_map['hasOperatingCondition'].elem_id} ?cond ;\n"
         + f"       ont:{op_map['hasQuantityLimit'].elem_id} ?lim ;\n"
         + f"       ont:{dp_map['modalityLevel'].elem_id} ?mod ;\n"
         + f"       ont:{dp_map['modalityRaw'].elem_id} ?modRaw ;\n"
         + "       ont:hasEvidence ?ev .\n"
         + '  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = "软管口与浇筑面垂直距离")\n'
+        + f"  ?cond ont:{dp_map['conditionKind'].elem_id} ?condKind ;\n"
+        + f"        ont:{dp_map['isQuarantinedException'].elem_id} ?quarantined .\n"
+        + '  FILTER(?condKind = "unconditional" && ?quarantined = false)\n'
         + f"  ?lim ont:{dp_map['comparator'].elem_id} ?comp ;\n"
         + f"       ont:{dp_map['comparatorRaw'].elem_id} ?compRaw ;\n"
         + f"       ont:{dp_map['numericValue'].elem_id} ?val ;\n"
@@ -1857,12 +1861,13 @@ def build_samod_batch1(
 
     q_a101 = (
         sparql_prefix_header
-        + "SELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?modRaw ?ev WHERE {\n"
+        + "SELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?mod ?modRaw ?ev WHERE {\n"
         + f"  ?req rdf:type ont:{cls_map['ParameterLimitRequirement'].elem_id} ;\n"
         + f"       ont:{op_map['appliesToEquipment'].elem_id} ?eq ;\n"
         + f"       ont:{op_map['constrainsParameter'].elem_id} ?param ;\n"
         + f"       ont:{op_map['hasOperatingCondition'].elem_id} ?cond ;\n"
         + f"       ont:{op_map['hasQuantityLimit'].elem_id} ?lim ;\n"
+        + f"       ont:{dp_map['modalityLevel'].elem_id} ?mod ;\n"
         + f"       ont:{dp_map['modalityRaw'].elem_id} ?modRaw ;\n"
         + "       ont:hasEvidence ?ev .\n"
         + '  ?eq rdfs:label ?eqLabel . FILTER(STR(?eqLabel) = "拱墙衬砌模板台车")\n'
@@ -1954,6 +1959,8 @@ def build_samod_batch1(
             sparql_query=q_a112,
             expected_structured_result={
                 "parameter": "软管口与浇筑面垂直距离",
+                "condition_kind": "unconditional",
+                "is_quarantined_exception": False,
                 "comparator": "<=",
                 "comparator_raw": "以内",
                 "numeric_value": 2.2,
@@ -2024,6 +2031,10 @@ def build_samod_batch1(
                 "process": "拱墙混凝土配合比设计",
                 "materials": ["减水剂等外加剂", "硅粉等掺和料"],
                 "representative_examples": ["减水剂等", "硅粉等"],
+                "material_examples": {
+                    "硅粉等掺和料": "硅粉等",
+                    "减水剂等外加剂": "减水剂等",
+                },
                 "co_addition_semantics": "simultaneous_co_addition",
                 "modality_level": "recommended",
                 "modality_raw": "宜",
@@ -2166,6 +2177,7 @@ def build_samod_batch1(
                 "min_value": 9.0,
                 "max_value": 12.0,
                 "unit": "m",
+                "modality_level": "unspecified",
                 "modality_raw": "一般为",
                 "excluded_exception_markers": ["黄土隧道", "平曲线半径小于", "1200"],
                 "evidence_id": ev_101.id,

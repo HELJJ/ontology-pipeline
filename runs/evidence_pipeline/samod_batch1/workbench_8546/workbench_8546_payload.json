@@ -12273,10 +12273,10 @@
             ]
           },
           {
-            "id": "ax-abox-c76418b39fa25f36",
+            "id": "ax-abox-ace2e72529e4e1ac",
             "subject": "urn:ontology:tunnel-secondary-lining:el-ins-f39826e5fd7e683f",
             "predicate": "urn:ontology:tunnel-secondary-lining:el-dp-fe3541cc533bc934",
-            "object": "软管口与浇筑面垂直距离",
+            "object": "无附加条件",
             "evidence": [
               {
                 "release": {
@@ -13896,8 +13896,8 @@
           {
             "id": "ontology.ttl",
             "media_type": "text/turtle",
-            "size": 39006,
-            "sha256": "d3b9b01745cbb63277fbd506d8af3d3602b6ab5bca544b51582c9b0a490115ef",
+            "size": 38988,
+            "sha256": "23cd81ad19d74357282bdc1092eb0f241b9d14b0d48e0081c1fa6a16cb011bdf",
             "evidence": [
               {
                 "release": {
@@ -13952,8 +13952,8 @@
           {
             "id": "ontology.owl",
             "media_type": "application/rdf+xml",
-            "size": 76153,
-            "sha256": "2832b62a69aeedd8b435736f1b492ec567c00a4cf81cd99f0915412168d52f88",
+            "size": 76135,
+            "sha256": "31f237696b7ed2b9151edcc61649695a93633ca39cf492d59860ec2e1051469c",
             "evidence": [
               {
                 "release": {
@@ -14008,8 +14008,8 @@
           {
             "id": "ontology.jsonld",
             "media_type": "application/ld+json",
-            "size": 94246,
-            "sha256": "bdacc627d21d1725d06bf7e3238f5c34af5ce48ce9de73266941a55f3a40a7e2",
+            "size": 94228,
+            "sha256": "d7eb8b25ab1b8f433d56483626ade4d7e0d992197357db1482d94bcec7b98bc7",
             "evidence": [
               {
                 "release": {
@@ -14411,7 +14411,7 @@
             "intermediate_node_ids": [
               "cnd-f5a2c215f26194ec"
             ],
-            "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?paramLabel ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"软管口与浇筑面垂直距离\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-c71d64e04eac0294 ?compRaw ;\n       ont:el-dp-cb43256309224bb0 ?val ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
+            "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?paramLabel ?condKind ?quarantined ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"软管口与浇筑面垂直距离\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-c0a6982aab68ec70 ?quarantined .\n  FILTER(?condKind = \"unconditional\" && ?quarantined = false)\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-c71d64e04eac0294 ?compRaw ;\n       ont:el-dp-cb43256309224bb0 ?val ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
           },
           "answers": [
             [
@@ -14424,6 +14424,8 @@
             {
               "req": "urn:ontology:tunnel-secondary-lining:el-req-657d62cd5ea1bd34",
               "paramLabel": "软管口与浇筑面垂直距离",
+              "condKind": "unconditional",
+              "quarantined": "false",
               "comp": "<=",
               "compRaw": "以内",
               "val": "2.2",
@@ -14573,7 +14575,7 @@
               "cnd-2fbe84617ff7bb24",
               "cnd-38c32992bfec713c"
             ],
-            "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-c31bd13bd0e2ae16 ?eq ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?eq rdfs:label ?eqLabel . FILTER(STR(?eqLabel) = \"拱墙衬砌模板台车\")\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"拱墙衬砌模板台车的长度\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-fe3541cc533bc934 ?condRaw ;\n        ont:el-dp-c0a6982aab68ec70 false .\n  FILTER(?condKind = \"general\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-9c800c756e0ad1c5 ?minVal ;\n       ont:el-dp-6429e82df1425fef ?maxVal ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
+            "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-c31bd13bd0e2ae16 ?eq ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?eq rdfs:label ?eqLabel . FILTER(STR(?eqLabel) = \"拱墙衬砌模板台车\")\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"拱墙衬砌模板台车的长度\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-fe3541cc533bc934 ?condRaw ;\n        ont:el-dp-c0a6982aab68ec70 false .\n  FILTER(?condKind = \"general\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-9c800c756e0ad1c5 ?minVal ;\n       ont:el-dp-6429e82df1425fef ?maxVal ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
           },
           "answers": [
             [
@@ -14593,6 +14595,7 @@
               "minVal": "9",
               "maxVal": "12",
               "unit": "m",
+              "mod": "unspecified",
               "modRaw": "一般为",
               "ev": "urn:ontology:tunnel-secondary-lining:ev-225070e5228f1dfe"
             }
@@ -14822,6 +14825,26 @@
         ]
       },
       "draft_calls": [],
+      "suite_summaries": {
+        "model_test": {
+          "passed": true,
+          "passed_checks": 5,
+          "total_checks": 5,
+          "failed_check_ids": []
+        },
+        "data_test": {
+          "passed": true,
+          "passed_checks": 6,
+          "total_checks": 6,
+          "failed_check_ids": []
+        },
+        "query_test": {
+          "passed": true,
+          "passed_checks": 7,
+          "total_checks": 7,
+          "failed_check_ids": []
+        }
+      },
       "batch_metadata": {
         "release_stage": "experimental",
         "batch_tag": "samod_batch1",
@@ -14866,7 +14889,7 @@
         "intermediate_node_ids": [
           "cnd-f5a2c215f26194ec"
         ],
-        "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?paramLabel ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"软管口与浇筑面垂直距离\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-c71d64e04eac0294 ?compRaw ;\n       ont:el-dp-cb43256309224bb0 ?val ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
+        "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?paramLabel ?condKind ?quarantined ?comp ?compRaw ?val ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"软管口与浇筑面垂直距离\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-c0a6982aab68ec70 ?quarantined .\n  FILTER(?condKind = \"unconditional\" && ?quarantined = false)\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-c71d64e04eac0294 ?compRaw ;\n       ont:el-dp-cb43256309224bb0 ?val ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
       },
       "answers": [
         [
@@ -14879,6 +14902,8 @@
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-657d62cd5ea1bd34",
           "paramLabel": "软管口与浇筑面垂直距离",
+          "condKind": "unconditional",
+          "quarantined": "false",
           "comp": "<=",
           "compRaw": "以内",
           "val": "2.2",
@@ -15028,7 +15053,7 @@
           "cnd-2fbe84617ff7bb24",
           "cnd-38c32992bfec713c"
         ],
-        "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-c31bd13bd0e2ae16 ?eq ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?eq rdfs:label ?eqLabel . FILTER(STR(?eqLabel) = \"拱墙衬砌模板台车\")\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"拱墙衬砌模板台车的长度\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-fe3541cc533bc934 ?condRaw ;\n        ont:el-dp-c0a6982aab68ec70 false .\n  FILTER(?condKind = \"general\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-9c800c756e0ad1c5 ?minVal ;\n       ont:el-dp-6429e82df1425fef ?maxVal ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
+        "sparql": "PREFIX ont: <urn:ontology:tunnel-secondary-lining:>\nPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?req ?eqLabel ?paramLabel ?condKind ?condRaw ?comp ?minVal ?maxVal ?unit ?mod ?modRaw ?ev WHERE {\n  ?req rdf:type ont:el-cls-65b4db7aaae754c0 ;\n       ont:el-op-c31bd13bd0e2ae16 ?eq ;\n       ont:el-op-314104af8f6d5618 ?param ;\n       ont:el-op-5ef417938f7627a3 ?cond ;\n       ont:el-op-f97584d4157f1b91 ?lim ;\n       ont:el-dp-e4ca415f2f57adf9 ?mod ;\n       ont:el-dp-b093330386d64307 ?modRaw ;\n       ont:hasEvidence ?ev .\n  ?eq rdfs:label ?eqLabel . FILTER(STR(?eqLabel) = \"拱墙衬砌模板台车\")\n  ?param rdfs:label ?paramLabel . FILTER(STR(?paramLabel) = \"拱墙衬砌模板台车的长度\")\n  ?cond ont:el-dp-5ba8b0775da072b1 ?condKind ;\n        ont:el-dp-fe3541cc533bc934 ?condRaw ;\n        ont:el-dp-c0a6982aab68ec70 false .\n  FILTER(?condKind = \"general\")\n  ?lim ont:el-dp-461a846a3b17fe35 ?comp ;\n       ont:el-dp-9c800c756e0ad1c5 ?minVal ;\n       ont:el-dp-6429e82df1425fef ?maxVal ;\n       ont:el-dp-41f099c0f02fe07e ?unit .\n}"
       },
       "answers": [
         [
@@ -15048,6 +15073,7 @@
           "minVal": "9",
           "maxVal": "12",
           "unit": "m",
+          "mod": "unspecified",
           "modRaw": "一般为",
           "ev": "urn:ontology:tunnel-secondary-lining:ev-225070e5228f1dfe"
         }

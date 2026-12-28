@@ -44,7 +44,7 @@
           "check_id": "MT-02",
           "suite": "model",
           "passed": true,
-          "detail": "所有对象/数据属性及 5 题 O4 查询骨架 elem_id 引用零孤立、零未定义",
+          "detail": "所有对象/数据属性及 5 题 O4 查询骨架 elem_id 与中间节点归属零孤立、零错绑",
           "metrics": {
             "object_property_count": 13,
             "datatype_property_count": 18,
@@ -57,9 +57,11 @@
           "check_id": "MT-03",
           "suite": "model",
           "passed": true,
-          "detail": "全部 TBox 类与关系合法锚定 O2 v0.8 顶层骨架，且无“其他/杂项”兜底类",
+          "detail": "全部 TBox 类与已锚定骨干关系合法对应 O2 v0.8 顶层骨架，且无“其他/杂项”兜底类",
           "metrics": {
             "skeleton_version": "v0.8",
+            "direct_anchored_object_properties": 9,
+            "extension_object_properties": 4,
             "bad_sk_cls": [],
             "bad_sk_rel": [],
             "catchall_hits": []
@@ -88,13 +90,14 @@
           "check_id": "MT-05",
           "suite": "model",
           "passed": true,
-          "detail": "TTL/OWL/JSON-LD 三格式语法与三元组数往返一致，且显式标记 experimental / samod_batch1",
+          "detail": "TTL/OWL/JSON-LD 三格式语法与三元组集合往返全同，且显式标记 experimental / samod_batch1",
           "metrics": {
             "triple_counts": {
               "ttl": 911,
               "owl": 911,
               "jsonld": 911
             },
+            "sets_equal": true,
             "experimental_tagged": true,
             "parse_errors": []
           }
@@ -133,7 +136,7 @@
           "check_id": "DT-03",
           "suite": "data",
           "passed": true,
-          "detail": "严守不建厂商型号实例粒度规则（扫描全部实例主名与别名零违规）",
+          "detail": "严守不建厂商型号实例粒度规则（扫描全部非条款实例主名与别名零违规）",
           "metrics": {
             "vendor_model_violations": []
           }
@@ -159,11 +162,12 @@
           "check_id": "DT-05",
           "suite": "data",
           "passed": true,
-          "detail": "A101 多工况中间节点精确拆为 2 支（一般工况 9–12 m 与隔离特例 <=9 m），无笛卡尔积且优先边闭合",
+          "detail": "条件节点与 ABox 要求/工况/限值/优先边跨层完全一致，A101 精确 2 支无笛卡尔积",
           "metrics": {
             "a101_branch_count": 2,
             "general_node_id": "cnd-2fbe84617ff7bb24",
-            "isolated_node_id": "cnd-38c32992bfec713c"
+            "isolated_node_id": "cnd-38c32992bfec713c",
+            "cross_layer_errors": []
           }
         },
         {
@@ -192,7 +196,7 @@
           "check_id": "QT-A112",
           "suite": "query",
           "passed": true,
-          "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜）并与预期答案完全一致",
+          "detail": "A112 SPARQL 查询精确命中 2.2 m 上限（<= / 以内 / 宜 / 非隔离工况）并与预期答案完全一致",
           "metrics": {
             "row_count": 1,
             "rendered_answer": "软管口与浇筑面垂直距离宜控制在 2.2 m 以内",
@@ -203,7 +207,7 @@
           "check_id": "QT-A111",
           "suite": "query",
           "passed": true,
-          "detail": "A111 SPARQL 查询同时返回硅粉等掺和料及减水剂等外加剂（同时加入 / 宜）且与预期答案一致",
+          "detail": "A111 SPARQL 查询逐行核验材料与示例配对、情态等级（recommended/宜）及同时加入语义，按绑定还原答案一致",
           "metrics": {
             "row_count": 2,
             "rendered_answer": "拱墙混凝土配合比设计宜同时加入硅粉等掺和料及减水剂等外加剂",
@@ -214,7 +218,7 @@
           "check_id": "QT-A045",
           "suite": "query",
           "passed": true,
-          "detail": "A045 SPARQL 查询准确返回整体衬砌台车及两项能力特征（全液压自动行走、满足分仓布料 / 宜）",
+          "detail": "A045 SPARQL 查询逐行核验台车与两项能力特征及情态等级（recommended/宜），按绑定还原答案一致",
           "metrics": {
             "row_count": 2,
             "rendered_answer": "宜采用全液压自动行走、满足分仓布料的整体衬砌台车",
@@ -225,7 +229,7 @@
           "check_id": "QT-A101",
           "suite": "query",
           "passed": true,
-          "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m，零串入黄土/小半径例外分支",
+          "detail": "A101 SPARQL 查询精确返回一般工况 9 m～12 m 与情态等级（unspecified/一般为），零串入特例分支",
           "metrics": {
             "row_count": 1,
             "rendered_answer": "拱墙衬砌模板台车的长度一般为 9 m～12 m",
@@ -236,7 +240,7 @@
           "check_id": "QT-A057",
           "suite": "query",
           "passed": true,
-          "detail": "A057 SPARQL 查询精确返回三项损害行为（划伤、刺破、烧伤）与防水板及强制情态「应」",
+          "detail": "A057 SPARQL 查询逐行核验三项损害、受保护构件与强制情态（required/应），按绑定还原答案一致",
           "metrics": {
             "row_count": 3,
             "rendered_answer": "应防止划伤、刺破、烧伤防水板",
@@ -247,7 +251,7 @@
           "check_id": "QT-A101-ISOLATION",
           "suite": "query",
           "passed": true,
-          "detail": "A101 反向隔离探针验证：全图精确 2 支中间节点无笛卡尔积，特例支 priorityOver 指向一般支并标记隔离待裁定",
+          "detail": "A101 反向隔离探针验证：全图精确 2 支中间节点，一般 9–12 m 与隔离特例 <=9 m 数值/优先边全部闭合",
           "metrics": {
             "branch_rows": [
               {
@@ -255,6 +259,11 @@
                 "condKind": "general",
                 "quarantined": "false",
                 "logic": "SINGLE",
+                "comp": "range_closed",
+                "numVal": "",
+                "minVal": "9",
+                "maxVal": "12",
+                "unit": "m",
                 "valRaw": "9 m～12 m",
                 "prio": ""
               },
@@ -263,6 +272,11 @@
                 "condKind": "special_isolated",
                 "quarantined": "true",
                 "logic": "AMBIGUOUS_PENDING",
+                "comp": "<=",
+                "numVal": "9",
+                "minVal": "",
+                "maxVal": "",
+                "unit": "m",
                 "valRaw": "不应大于 9 m",
                 "prio": "urn:ontology:tunnel-secondary-lining:el-req-dae354fd38a13331"
               }
@@ -273,7 +287,7 @@
           "check_id": "QT-PROVENANCE",
           "suite": "query",
           "passed": true,
-          "detail": "全部 5 题 SPARQL 返回的证据 IRI 均成功回溯至真实原文页码/块路径且答案逐字命中原文",
+          "detail": "全部 5 题实际 SPARQL 命中行均解析出有效证据 IRI，并回溯核验放行版本、块路径、bbox 与逐字区间",
           "metrics": {
             "resolved_physical_pages": {
               "A112": 12,
@@ -281,7 +295,8 @@
               "A045": 6,
               "A101": 11,
               "A057": 7
-            }
+            },
+            "failures": []
           }
         }
       ]
@@ -299,6 +314,8 @@
         {
           "req": "urn:ontology:tunnel-secondary-lining:el-req-657d62cd5ea1bd34",
           "paramLabel": "软管口与浇筑面垂直距离",
+          "condKind": "unconditional",
+          "quarantined": "false",
           "comp": "<=",
           "compRaw": "以内",
           "val": "2.2",
@@ -388,6 +405,7 @@
           "minVal": "9",
           "maxVal": "12",
           "unit": "m",
+          "mod": "unspecified",
           "modRaw": "一般为",
           "ev": "urn:ontology:tunnel-secondary-lining:ev-225070e5228f1dfe"
         }
@@ -448,8 +466,8 @@
   },
   "rdf_exports": {
     "triple_count": 911,
-    "ontology_ttl_sha256": "d3b9b01745cbb63277fbd506d8af3d3602b6ab5bca544b51582c9b0a490115ef",
-    "ontology_owl_sha256": "2832b62a69aeedd8b435736f1b492ec567c00a4cf81cd99f0915412168d52f88",
-    "ontology_jsonld_sha256": "bdacc627d21d1725d06bf7e3238f5c34af5ce48ce9de73266941a55f3a40a7e2"
+    "ontology_ttl_sha256": "23cd81ad19d74357282bdc1092eb0f241b9d14b0d48e0081c1fa6a16cb011bdf",
+    "ontology_owl_sha256": "31f237696b7ed2b9151edcc61649695a93633ca39cf492d59860ec2e1051469c",
+    "ontology_jsonld_sha256": "d7eb8b25ab1b8f433d56483626ade4d7e0d992197357db1482d94bcec7b98bc7"
   }
 }

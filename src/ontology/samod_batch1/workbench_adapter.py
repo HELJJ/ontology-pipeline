@@ -3,6 +3,10 @@
 Produces a payload strictly conforming to the live 8546 `/api/v1/ontology/builds/{key}/report`
 and `apps/workbench-web/src/ontology/{model.ts, Results.vue, GraphStudio.vue, instancePanorama.ts}`
 contracts without modifying or disturbing the running 8546 service.
+
+Propagates the full three-pillar SAMOD verdict (`overall_passed`, `model_test`, `data_test`,
+`query_test`) into `build.status`, `reports.validation`, `reports.blocked`, `validation` error
+findings, and `export` gating so a failed pillar is never reported as passed/succeeded.
 """
 
 from __future__ import annotations
@@ -36,9 +40,13 @@ def _cite_key(cite: dict[str, Any]) -> str:
 
 def build_workbench_8546_payload(
     bundle: SamodBatch1Bundle,
-    executed_queries: list[dict[str, Any]],
+    test_report: dict[str, Any],
 ) -> dict[str, Any]:
-    """Adapt SAMOD Batch 1 artifacts into the exact 8546 Report & Build contract."""
+    """Adapt SAMOD Batch 1 artifacts + full 3-pillar test_report into the exact 8546 contract."""
+    executed_queries: list[dict[str, Any]] = test_report["executed_queries"]
+    overall_passed = bool(test_report["overall_passed"])
+    suites: dict[str, Any] = test_report["suites"]
+
     ev_by_id = {e.id: e for e in bundle.evidences}
     cls_by_id = {c.elem_id: c for c in bundle.classes}
     op_by_id = {p.elem_id: p for p in bundle.object_properties}
@@ -50,6 +58,8 @@ def build_workbench_8546_payload(
         seen: set[str] = set()
         out: list[dict[str, Any]] = []
         for ev_id in ev_ids:
+            if ev_id not in ev_by_id:
+                continue
             ev = ev_by_id[ev_id]
             c = _cite_obj(ev)
             k = _cite_key(c)
@@ -57,6 +67,8 @@ def build_workbench_8546_payload(
                 seen.add(k)
                 out.append(c)
         return out
+
+    all_ev_cites = cites_for(tuple(e.id for e in bundle.evidences))
 
     # 1) materials: exact 8546 Material structure supporting PDF page/block/bbox tracing
     materials: list[dict[str, Any]] = []
@@ -98,7 +110,7 @@ def build_workbench_8546_payload(
             }
         )
 
-    # 2) terms output items (mapped from domain TBox classes so 术语表 & CQ term_ids populate cleanly)
+    # 2) terms output items
     term_items: list[dict[str, Any]] = []
     term_report_items: list[dict[str, Any]] = []
     for c in bundle.classes:
@@ -144,7 +156,7 @@ def build_workbench_8546_payload(
             }
         ]
 
-    # 4) tbox output items (structured as triples matching GraphStudio `concepts()` & `graphLayout.ts`)
+    # 4) tbox output items
     tbox_items: list[dict[str, Any]] = []
 
     def add_tbox(subj: str, pred: str, obj: str, ev_ids: tuple[str, ...]) -> None:
@@ -186,7 +198,7 @@ def build_workbench_8546_payload(
         for cq_id in dp.cq_ids:
             add_tbox(dp.iri, "o4:coversCQ", cq_id, dp.evidence_ids)
 
-    # 5) abox output items (all instances + all existing properties/links -> default full panorama in GraphStudio!)
+    # 5) abox output items
     abox_items: list[dict[str, Any]] = []
 
     def add_abox(subj: str, pred: str, obj: str, ev_ids: tuple[str, ...]) -> None:
@@ -223,20 +235,13 @@ def build_workbench_8546_payload(
             )
         add_abox(s_iri, p_iri, o_val, asrt.evidence_ids)
 
-    # 6) validation output items + reports.queries matching Results.vue & ontology_api.py
+    # 6) validation output items (CQ results + ALL failed checks across model/data/query pillars!)
     validation_items: list[dict[str, Any]] = []
     report_queries: list[dict[str, Any]] = []
-    all_ev_cites = cites_for(tuple(e.id for e in bundle.evidences))
 
     for eq in executed_queries:
         qs = qs_by_code[eq["unit_code"]]
-        ans_triples = [
-            [
-                qs.unit_code,
-                qs.target_category,
-                eq["rendered_answer"],
-            ]
-        ]
+        ans_triples = [[qs.unit_code, qs.target_category, eq["rendered_answer"]]]
         query_record = {
             "question": qs.question,
             "answer": eq["rendered_answer"],
@@ -255,9 +260,10 @@ def build_workbench_8546_payload(
             "sparql_rows": eq["sparql_rows"],
         }
         report_queries.append(query_record)
+        ev_cites = cites_for((eq["evidence_id"],)) or cites_for((qs.provenance.evidence_id,))
         validation_items.append(
             {
-                "id": make_id("finding", qs.cq_id, "answered"),
+                "id": make_id("finding", qs.cq_id, "answered" if eq["passed"] else "unanswered"),
                 "severity": "info" if eq["passed"] else "error",
                 "target": qs.cq_id,
                 "message": json.dumps(
@@ -271,36 +277,67 @@ def build_workbench_8546_payload(
                     ensure_ascii=False,
                     sort_keys=True,
                 ),
-                "evidence": cites_for((eq["evidence_id"],)),
+                "evidence": ev_cites,
             }
         )
 
-    # 7) export output items
-    export_items = [
-        {
-            "id": "ontology.ttl",
-            "media_type": "text/turtle",
-            "size": len(bundle.ttl_text.encode("utf-8")),
-            "sha256": sha256_bytes(bundle.ttl_text.encode("utf-8")),
-            "evidence": all_ev_cites,
-        },
-        {
-            "id": "ontology.owl",
-            "media_type": "application/rdf+xml",
-            "size": len(bundle.owl_text.encode("utf-8")),
-            "sha256": sha256_bytes(bundle.owl_text.encode("utf-8")),
-            "evidence": all_ev_cites,
-        },
-        {
-            "id": "ontology.jsonld",
-            "media_type": "application/ld+json",
-            "size": len(bundle.jsonld_text.encode("utf-8")),
-            "sha256": sha256_bytes(bundle.jsonld_text.encode("utf-8")),
-            "evidence": all_ev_cites,
-        },
-    ]
+    # Preserve every failed non-CQ check from model_test, data_test, and query_test (e.g., QT-A101-ISOLATION, DT-05)
+    failed_non_cq_checks: list[dict[str, Any]] = []
+    cq_check_ids = {f"QT-{q['unit_code']}" for q in executed_queries}
+    for suite_key in ("model_test", "data_test", "query_test"):
+        suite_obj = suites[suite_key]
+        for ch in suite_obj["checks"]:
+            if not ch["passed"] and ch["check_id"] not in cq_check_ids:
+                failed_non_cq_checks.append(ch)
+                validation_items.append(
+                    {
+                        "id": make_id("finding", suite_key, ch["check_id"], "failed"),
+                        "severity": "error",
+                        "target": ch["check_id"],
+                        "message": json.dumps(
+                            {
+                                "code": ch["check_id"],
+                                "suite": ch["suite"],
+                                "status": "failed",
+                                "reason": ch["detail"],
+                                "metrics": ch["metrics"],
+                            },
+                            ensure_ascii=False,
+                            sort_keys=True,
+                        ),
+                        "evidence": all_ev_cites,
+                    }
+                )
 
-    all_passed = all(q["passed"] for q in executed_queries)
+    # 7) export output items (blocked when overall_passed is False)
+    export_items = (
+        [
+            {
+                "id": "ontology.ttl",
+                "media_type": "text/turtle",
+                "size": len(bundle.ttl_text.encode("utf-8")),
+                "sha256": sha256_bytes(bundle.ttl_text.encode("utf-8")),
+                "evidence": all_ev_cites,
+            },
+            {
+                "id": "ontology.owl",
+                "media_type": "application/rdf+xml",
+                "size": len(bundle.owl_text.encode("utf-8")),
+                "sha256": sha256_bytes(bundle.owl_text.encode("utf-8")),
+                "evidence": all_ev_cites,
+            },
+            {
+                "id": "ontology.jsonld",
+                "media_type": "application/ld+json",
+                "size": len(bundle.jsonld_text.encode("utf-8")),
+                "sha256": sha256_bytes(bundle.jsonld_text.encode("utf-8")),
+                "evidence": all_ev_cites,
+            },
+        ]
+        if overall_passed
+        else []
+    )
+
     primary_rel = _release_obj(bundle.evidences[0])
     build_id = sha256_bytes(
         json.dumps(
@@ -312,6 +349,36 @@ def build_workbench_8546_payload(
             sort_keys=True,
         ).encode("utf-8")
     )
+
+    suite_summaries = {
+        k: {
+            "passed": suites[k]["passed"],
+            "passed_checks": suites[k]["passed_checks"],
+            "total_checks": suites[k]["total_checks"],
+            "failed_check_ids": [c["check_id"] for c in suites[k]["checks"] if not c["passed"]],
+        }
+        for k in ("model_test", "data_test", "query_test")
+    }
+
+    reports_obj: dict[str, Any] = {
+        "validation": "passed" if overall_passed else "failed",
+        "queries_executed": len(report_queries),
+        "triples": bundle.triple_count,
+        "queries": report_queries,
+        "terms": {"items": term_report_items},
+        "cq": cq_meta,
+        "draft_calls": [],
+        "suite_summaries": suite_summaries,
+        "batch_metadata": bundle.metadata.model_dump(mode="json"),
+    }
+    if not overall_passed:
+        failed_ids = [
+            c["check_id"]
+            for k in ("model_test", "data_test", "query_test")
+            for c in suites[k]["checks"]
+            if not c["passed"]
+        ]
+        reports_obj["blocked"] = f"验证未通过（失败检查：{', '.join(failed_ids)}），已阻断导出"
 
     report = {
         "outputs": [
@@ -335,16 +402,7 @@ def build_workbench_8546_payload(
             {"schema_version": "2.0", "stage": "export", "items": export_items},
         ],
         "materials": materials,
-        "reports": {
-            "validation": "passed" if all_passed else "failed",
-            "queries_executed": len(report_queries),
-            "triples": bundle.triple_count,
-            "queries": report_queries,
-            "terms": {"items": term_report_items},
-            "cq": cq_meta,
-            "draft_calls": [],
-            "batch_metadata": bundle.metadata.model_dump(mode="json"),
-        },
+        "reports": reports_obj,
     }
 
     build_envelope = {
@@ -354,12 +412,16 @@ def build_workbench_8546_payload(
             "target": "export",
             "documents": [primary_rel],
         },
-        "status": "succeeded" if all_passed else "invalid",
-        "stage": "export",
-        "completed": ["terms", "cq", "tbox", "abox", "validation", "export"],
-        "percent": 100,
+        "status": "succeeded" if overall_passed else "invalid",
+        "stage": "export" if overall_passed else "validation",
+        "completed": (
+            ["terms", "cq", "tbox", "abox", "validation", "export"]
+            if overall_passed
+            else ["terms", "cq", "tbox", "abox", "validation"]
+        ),
+        "percent": 100 if overall_passed else 83,
         "attempt": 1,
-        "error": "",
+        "error": "" if overall_passed else reports_obj["blocked"],
         "mode": "full",
         "compatible": True,
         "calls": [],
@@ -374,7 +436,7 @@ def build_workbench_8546_payload(
 
 
 def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Validate 8546 Report & GraphStudio display contract (Python mirror of model.ts & panorama)."""
+    """Validate 8546 Report & GraphStudio display contract and fail/pass verdict consistency."""
     report = payload["report"]
     build = payload["build"]
     scope_rels = build["request"]["documents"]
@@ -414,12 +476,14 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
     # 2) GraphStudio TBox Concept Tree & Label resolution check
     tbox_rows = stage_map["tbox"]["items"]
     abox_rows = stage_map["abox"]["items"]
-    tbox_classes = {r["subject"] for r in tbox_rows if r["predicate"] == "rdf:type" and r["object"] == "owl:Class"}
+    tbox_classes = {
+        r["subject"] for r in tbox_rows if r["predicate"] == "rdf:type" and r["object"] == "owl:Class"
+    }
     tbox_labels = {r["subject"]: r["object"] for r in tbox_rows if r["predicate"] == "rdfs:label"}
     if not tbox_classes.issubset(tbox_labels):
         raise ValueError("Some TBox classes lack rdfs:label for GraphStudio")
 
-    # 3) GraphStudio Instance Panorama check: every ABox subject has rdf:type in TBox, rdfs:label, and proof cites
+    # 3) GraphStudio Instance Panorama check
     abox_subjects = list(dict.fromkeys(r["subject"] for r in abox_rows))
     abox_by_subj: dict[str, list[dict[str, Any]]] = {s: [] for s in abox_subjects}
     for r in abox_rows:
@@ -432,7 +496,7 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
         if not labels:
             raise ValueError(f"ABox subject {subj} missing rdfs:label")
 
-    # 4) Query summary & CQ alignment check
+    # 4) Query & 3-pillar verdict consistency check (failed check MUST NEVER report succeeded/passed!)
     cq_ids_in_output = {r["id"] for r in stage_map["cq"]["items"]}
     queries = report["reports"]["queries"]
     if len(queries) != 5 or report["reports"]["queries_executed"] != 5:
@@ -440,8 +504,31 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
     for q in queries:
         if q["query"]["cq_id"] not in cq_ids_in_output:
             raise ValueError(f"Query cq_id {q['query']['cq_id']} not in cq output")
-        if q["status"] != "answered":
-            raise ValueError(f"Query {q['query']['cq_id']} not answered")
+
+    val_items = stage_map["validation"]["items"]
+    error_findings = [r for r in val_items if r["severity"] == "error"]
+    suite_summaries = report["reports"].get("suite_summaries", {})
+    any_suite_failed = any(not s.get("passed", False) for s in suite_summaries.values())
+    any_query_unanswered = any(q["status"] != "answered" for q in queries)
+    has_failure = bool(error_findings) or any_suite_failed or any_query_unanswered
+
+    val_status = report["reports"]["validation"]
+    if has_failure:
+        if val_status != "failed" or build["status"] != "invalid":
+            raise ValueError(
+                f"Inconsistent verdict: failures present but validation={val_status}, build={build['status']}"
+            )
+        if not report["reports"].get("blocked"):
+            raise ValueError("Failed validation must set reports.blocked to block export")
+        if "export" in build["completed"] or stage_map["export"]["items"]:
+            raise ValueError("Failed validation must block export stage and items")
+    else:
+        if val_status != "passed" or build["status"] != "succeeded":
+            raise ValueError(
+                f"Inconsistent verdict: no failures but validation={val_status}, build={build['status']}"
+            )
+        if not stage_map["export"]["items"]:
+            raise ValueError("Passed validation must include export items")
 
     return {
         "contract_valid": True,
@@ -451,7 +538,10 @@ def validate_workbench_8546_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "tbox_triple_rows": len(tbox_rows),
         "abox_instance_count": len(abox_subjects),
         "abox_triple_rows": len(abox_rows),
-        "queries_answered": len(queries),
+        "queries_answered": sum(1 for q in queries if q["status"] == "answered"),
+        "error_findings_count": len(error_findings),
         "triples": report["reports"]["triples"],
-        "validation_status": report["reports"]["validation"],
+        "validation_status": val_status,
+        "build_status": build["status"],
+        "export_blocked": bool(report["reports"].get("blocked")),
     }

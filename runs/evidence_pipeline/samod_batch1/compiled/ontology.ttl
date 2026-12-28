@@ -485,7 +485,7 @@ ont:el-ins-f39826e5fd7e683f a owl:NamedIndividual , ont:el-cls-8f7427eda92f461c 
 	ont:el-dp-34f640f77806b0e4 "NONE" ;
 	ont:el-dp-5ba8b0775da072b1 "unconditional" ;
 	ont:el-dp-c0a6982aab68ec70 false ;
-	ont:el-dp-fe3541cc533bc934 "软管口与浇筑面垂直距离" ;
+	ont:el-dp-fe3541cc533bc934 "无附加条件" ;
 	ont:hasEvidence ont:ev-ec5c7f4e4a80193b .
 ont:el-op-314104af8f6d5618 a owl:ObjectProperty ;
 	rdfs:domain ont:el-cls-65b4db7aaae754c0 ;

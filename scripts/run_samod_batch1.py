@@ -25,7 +25,7 @@ from src.ontology.samod_batch1.workbench_adapter import (
 def run_pipeline(out_dir: Path = DEFAULT_OUT_DIR) -> dict:
     bundle = build_samod_batch1(out_dir=out_dir, write_outputs=True)
     test_report = run_all_samod_tests(bundle)
-    wb_payload = build_workbench_8546_payload(bundle, test_report["executed_queries"])
+    wb_payload = build_workbench_8546_payload(bundle, test_report)
     wb_validation = validate_workbench_8546_payload(wb_payload)
 
     _atomic_write_json(out_dir / "validation" / "samod_validation_report.json", test_report)
