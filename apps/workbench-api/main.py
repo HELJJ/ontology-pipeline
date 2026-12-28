@@ -59,6 +59,10 @@ async def lifespan(app):
         if os.getenv("WB_DB") and not os.getenv("WB_HOME")
         else home
     )
+    from src.storage.runtime import mode
+    if mode()!="legacy":
+        from src.storage.fs_utils import DATA,check
+        check(path.resolve().is_relative_to(DATA) and app.state.storage.resolve().is_relative_to(DATA),"outside isolated mirror")
     app.state.ledger = Ledger(path)
     app.state.reviews = app.state.ledger.register(docs)
     app.state.ledger.recover()

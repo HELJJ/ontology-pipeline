@@ -30,7 +30,29 @@ def checked_sample(row, sample):
         if meta["status"]=="pending":
             # M5–7 is a checksummed preparation BLOB, never a released run.
             check(row["prep_status"]=="ready","candidate not prepared")
-            return sample
+            with TemporaryDirectory() as tmp:
+                import sqlite3
+                from contextlib import closing
+                from hashlib import sha256
+                from preparation import baseline
+                from src.storage.fs_utils import DATA
+                import os
+                dbpath=Path(os.environ["WB_DB"]).resolve()
+                check(dbpath.is_relative_to(DATA),"outside isolated mirror")
+                with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro",uri=True)) as db:
+                    blob,checksum=db.execute("SELECT artifacts,checksum FROM preparations WHERE document_id=? AND result_sha256=? AND status='ready'",(source,result)).fetchone()
+                check(sha256(blob).hexdigest()==checksum,"preparation drift")
+                archive=Path(tmp)/source
+                archive.mkdir()
+                (archive/"raw").symlink_to(parsed,target_is_directory=True)
+                (archive/"result.zip").symlink_to(parsed/"_archive/result.zip")
+                projected=baseline(dict(dict(row),archive_path=str(archive),pdf_path=str(pdf)),blob)
+                equal=projected[0]==sample[0] and projected[2:]==sample[2:]
+                if mode()=="dual_verify":
+                    logging.warning("dual_verify prepared %s equal=%s",source[:8],equal)
+                    return sample
+                check(equal,"prepared sample mismatch")
+                return projected
         check(meta["kind"]=="baseline","unsupported review source")
         base=parsed/"_intermediate"
         with TemporaryDirectory() as tmp:
@@ -98,14 +120,21 @@ def reconcile(db):
             parse(store,source,archive=Path(archive),expected=store.get_current(key)["run_id"] if key else None,
                   activate=not key)
         for source,result in db.execute("select * from active_results"):
-            if active.get(source)==result:
-                continue
             key=store.resolve_doc_id(source_sha256=source)
+            manifest=store.get_manifest(key)
+            if active.get(source)==result:
+                if manifest.pop("activation_hold",None):
+                    atomic(store.doc(key)/"manifest.json",encode(manifest))
+                continue
             match,=(m for m in store.list_runs(key) if m["result_sha256"]==result)
             if match["status"]=="verified":
+                if manifest.pop("activation_hold",None):
+                    atomic(store.doc(key)/"manifest.json",encode(manifest))
                 store.set_current(key,{"run_id":match["run_id"]},expected_prev_run_id=store.get_current(key)["run_id"])
             else:
-                check(False,"pending candidate cannot become published current")
+                # A prepared workbench candidate is not a verified storage run.
+                manifest["activation_hold"]=result
+                atomic(store.doc(key)/"manifest.json",encode(manifest))
         raw=list(db.execute("select seq,batch,event from events order by seq"))
         logs={p.name:list(store.iter_reviews(p.name)) for p in (ROOT/"docs").iterdir()}
         existing=sorted((e["seq"],e["batch"],e["event"]) for rows in logs.values() for e in rows)

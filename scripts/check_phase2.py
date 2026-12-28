@@ -44,7 +44,21 @@ def main():
         assert len(list(store.iter_document_registry()))==5
         assert all(c["source_format"]=="pdf" for c in store.iter_ontology_manifest())
         print("new chunks",len(list(store.iter_chunk_manifest())))
-    print("frozen",bm25(list(frozen.iter_chunk_manifest())))
+    from src.storage.fs_utils import rows
+    from src.storage.compat_legacy import A
+    from src.step1_ingest.path_b_rag.manifest_index import ManifestIndex,probe_field
+    chunks=list(frozen.iter_chunk_manifest())
+    result=bm25(chunks)
+    print("frozen",result)
+    assert len(chunks)==583 and len(list(frozen.iter_ontology_manifest()))==313
+    assert result["text"]==dict(coverage=40,top5=38,same=39,mrr11=.45)
+    index=ManifestIndex()
+    for field in ("text","embed_text"):
+        expected=probe_field(chunks,field)
+        for row in rows(A/"复跑41题.csv"):
+            q=row["问题"]
+            assert index.search(frozen,q,field)==[dict(score=s,chunk=c) for s,_,c in expected(q)]
+        print("indexed",field,41)
 
 
 if __name__=="__main__":

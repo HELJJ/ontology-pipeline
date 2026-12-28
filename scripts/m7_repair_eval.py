@@ -8,6 +8,7 @@ from scripts import m7_p0_search as search
 from scripts.m7_repair import BASE, DOCX_TARGETS, OUT, B, digest, load, read
 from scripts.m7_repair_audit import lines, save
 from src.step1_ingest.path_b_rag.contracts import TrialChunk
+from src.step1_ingest.path_b_rag.manifest_index import probe_field
 
 OLD = Path("data/m7-batch3")
 
@@ -49,31 +50,6 @@ def replay():
         diffs,
     )
     print("135-doc regression zero-leak PASS; tightened units:", len(diffs))
-
-
-def probe_field(chunks, field="text"):
-    terms = [search.grams(c[field]) for c in chunks]
-    avg = sum(t.total() for t in terms) / len(terms)
-    df = search.Counter(w for t in terms for w in t)
-
-    def top(q):
-        query = search.grams(q)
-        ranked = []
-        for c, t in zip(chunks, terms, strict=True):
-            k = 1.2 * (0.25 + 0.75 * t.total() / avg)
-            score = sum(
-                search.math.log(1 + (len(chunks) - df[w] + 0.5) / (df[w] + 0.5))
-                * t[w]
-                * 2.2
-                / (t[w] + k)
-                for w in query
-                if t[w]
-            )
-            if score > 0:
-                ranked.append((score, c["chunk_id"], c))
-        return sorted(ranked, reverse=True)[:5]
-
-    return top
 
 
 def _validate_trial_chunks(trial, expected_sha):

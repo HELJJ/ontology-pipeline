@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+from src.step1_ingest.path_b_rag.manifest_index import ManifestIndex
 
 def mode():
     value=os.getenv("STORAGE_READ_MODE","legacy")
@@ -10,15 +11,14 @@ def mode():
     return value
 
 
+
+_index=ManifestIndex()
+
 def search(query,field="text"):
-    from scripts.m7_repair_eval import probe_field
     from .store import JsonlBackend
-    from .fs_utils import LOCK,check
-    check(mode()!="legacy" and field in ("text","embed_text") and query.strip(),"manifest search disabled or invalid")
-    with LOCK:
-        from .generation import generation
-        chunks=list(map(json.loads,generation(JsonlBackend().root)["chunk_manifest.jsonl"].splitlines()))
-        return [dict(score=s,chunk=c) for s,_,c in probe_field(chunks,field)(query)] if chunks else []
+    if mode()=="legacy":
+        raise ValueError("manifest search disabled")
+    return _index.search(JsonlBackend(),query,field)
 
 
 def projection(db,request,materials,*,preview=False):
@@ -54,6 +54,11 @@ def projection(db,request,materials,*,preview=False):
                 check(unit["status"]=="ready" and unit["sources"]==row["sources"],"location mismatch")
                 approved[s,unit["id"]]=unit
         if preview:
+            # Only the immutable, read-only SAMOD experiment has a preview route.
+            check(len(request.documents)==1 and rev.version==5
+                  and rev.document_sha256=="cc4aa4ac5046f7225314e9d6d65b7c16b2e4bb31057dd08fa4204b924551b79d"
+                  and rev.result_sha256=="18b563eceed509142688858bf57a894a5bfedf07e0c6d70eee6b4e17f0a2aba3"
+                  and request.config_digest=="82ef7b7ba864d30bb557e986240ae5fb716e30a5f5d0bb157fe58e8d986e0cb2","unrecognized preview")
             return materials
         result=[]
         for m in materials:
