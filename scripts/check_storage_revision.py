@@ -142,6 +142,43 @@ class RevisionChecks(unittest.TestCase):
             self.assertTrue(self.api.project_review(self.keys[n])["needs_recompute"])
             print(n, block, len(chunks), "-> 0 degraded; 0 ontology", flush=True)
 
+    def test_degraded_pdf_verified_recovery(self):
+        n = "10"
+        key = self.keys[n]
+        self.copy(n)
+        self.api.rebuild_indexes()
+        initial, _ = self.entries(n)
+        block = initial[0]["units"][0]["sources"][0]["block"]
+        patch = self.append(n, block)
+        self.api.rebuild_indexes()
+        self.assertEqual(self.entries(n), ([], []))
+        receipt = self.api.recompute_review(key, expected_version=patch["version"])
+        self.api.rebuild_indexes()
+        self.assertEqual(self.entries(n), ([], []))
+        self.append(n, review="approved")
+        self.api.rebuild_indexes()
+        chunks, ontology = self.entries(n)
+        self.assertTrue(chunks)
+        self.assertFalse(ontology)
+        self.assertTrue(
+            all(
+                c["tier"] == "rag_degraded" and c["revision_key"] == receipt
+                for c in chunks
+            )
+        )
+        self.assertFalse(
+            any(
+                src["block"] == block
+                for c in chunks
+                for unit in c["units"]
+                for src in unit["sources"]
+            )
+        )
+        print(
+            n, block, "degraded", len(initial), "-> 0 ->", len(chunks),
+            "excluded references 0; ontology 0", flush=True,
+        )
+
     def test_old_tables_resealed_for_current_log(self):
         from src.storage.publication import source_digest
 
