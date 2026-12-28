@@ -1,4 +1,5 @@
 """hashlib.file_digest compatibility for the Python 3.10 mirror."""
+
 try:
     from hashlib import file_digest
 except ImportError:

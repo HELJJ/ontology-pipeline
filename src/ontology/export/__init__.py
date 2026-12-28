@@ -29,7 +29,8 @@ def _check(context):
         "export requires successful validation",
     )
     require(
-        matches_identity(context.build_id,context.request,context.materials), "wrong build"
+        matches_identity(context.build_id, context.request, context.materials),
+        "wrong build",
     )
     for index, step in enumerate(context.previous):
         validate(

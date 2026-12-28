@@ -60,9 +60,15 @@ async def lifespan(app):
         else home
     )
     from src.storage.runtime import mode
-    if mode()!="legacy":
-        from src.storage.fs_utils import DATA,check
-        check(path.resolve().is_relative_to(DATA) and app.state.storage.resolve().is_relative_to(DATA),"outside isolated mirror")
+
+    if mode() != "legacy":
+        from src.storage.fs_utils import DATA, check
+
+        check(
+            path.resolve().is_relative_to(DATA)
+            and app.state.storage.resolve().is_relative_to(DATA),
+            "outside isolated mirror",
+        )
     app.state.ledger = Ledger(path)
     app.state.reviews = app.state.ledger.register(docs)
     app.state.ledger.recover()
@@ -146,15 +152,16 @@ def get(document_id: str):
     return sample
 
 
-@api.get("/retrieval",include_in_schema=False)
-def retrieval(q: str = Query(min_length=1,max_length=256),field: str="text"):
+@api.get("/retrieval", include_in_schema=False)
+def retrieval(q: str = Query(min_length=1, max_length=256), field: str = "text"):
     from src.storage.runtime import search, mode
-    if mode()=="legacy":
+
+    if mode() == "legacy":
         raise HTTPException(404)
     try:
-        return search(q,field)
-    except (ValueError,OSError,KeyError):
-        raise HTTPException(409,"索引未发布或校验失败") from None
+        return search(q, field)
+    except (ValueError, OSError, KeyError):
+        raise HTTPException(409, "索引未发布或校验失败") from None
 
 
 @api.get("/documents")

@@ -175,8 +175,8 @@ def _load(db, rev: Revision):
             == replayed_waiver["result_sha256"]
             == result
             and isinstance(head_waiver.get("at"), str)
-            and datetime.fromisoformat(head_waiver["at"].replace("Z","+00:00"))
-            == datetime.fromisoformat(replayed_waiver["at"].replace("Z","+00:00")),
+            and datetime.fromisoformat(head_waiver["at"].replace("Z", "+00:00"))
+            == datetime.fromisoformat(replayed_waiver["at"].replace("Z", "+00:00")),
             "invalid waiver",
         )
     else:
@@ -262,7 +262,9 @@ def _load(db, rev: Revision):
     return materials
 
 
-def read_release(ledger: Path, request: Request, *, _preview=False) -> tuple[Material, ...]:
+def read_release(
+    ledger: Path, request: Request, *, _preview=False
+) -> tuple[Material, ...]:
     with closing(
         sqlite3.connect(ledger.resolve().as_uri() + "?mode=ro", uri=True)
     ) as db:
@@ -284,4 +286,5 @@ def read_release(ledger: Path, request: Request, *, _preview=False) -> tuple[Mat
                     f"{purpose} not released",
                 )
         from src.storage.runtime import select
-        return select(db,request,tuple(materials),preview=_preview)
+
+        return select(db, request, tuple(materials), preview=_preview)

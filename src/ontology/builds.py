@@ -59,14 +59,18 @@ def identity(request, materials):
     )
 
 
-def matches_identity(key,request,rows):
-    if identity(request, rows)==key:
+def matches_identity(key, request, rows):
+    if identity(request, rows) == key:
         return True
     # Version 1789769 serialized the same evidence without derived RAG context.
-    return key==fingerprint({
-        "request":request.model_dump(mode="json"),
-        "sources":[m.model_dump(mode="json",exclude={"rag_context"}) for m in rows],
-    })
+    return key == fingerprint(
+        {
+            "request": request.model_dump(mode="json"),
+            "sources": [
+                m.model_dump(mode="json", exclude={"rag_context"}) for m in rows
+            ],
+        }
+    )
 
 
 def validate(context, output):
@@ -160,7 +164,9 @@ class Builds:
 
     def _materials(self, state):
         rows = read_release(self.ledger, state.request)
-        require(matches_identity(state.build_id,state.request,rows), "release changed")
+        require(
+            matches_identity(state.build_id, state.request, rows), "release changed"
+        )
         return rows
 
     def materials(self, key: str):

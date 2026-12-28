@@ -1,8 +1,10 @@
 """Generation-bound lexical index using the frozen 41-CQ tokenizer and BM25."""
+
 import json
 import math
 import re
 from collections import Counter
+
 from src.step1_ingest.processing.partial_gate import fold
 
 
@@ -41,21 +43,22 @@ def probe_field(chunks, field="text"):
 
 class ManifestIndex:
     def __init__(self):
-        self._generation=None
-        self._probes={}
+        self._generation = None
+        self._probes = {}
 
-    def search(self,store,query,field="text"):
-        from src.storage.fs_utils import LOCK,check
+    def search(self, store, query, field="text"):
+        from src.storage.fs_utils import LOCK, check
         from src.storage.generation import generation
-        check(field in ("text","embed_text") and query.strip(),"invalid query")
+
+        check(field in ("text", "embed_text") and query.strip(), "invalid query")
         with LOCK:
-            data=generation(store.root)["chunk_manifest.jsonl"]
+            data = generation(store.root)["chunk_manifest.jsonl"]
             if self._generation is not data:
-                self._generation=data
+                self._generation = data
                 self._probes.clear()
             if not data:
                 return []
             if field not in self._probes:
-                chunks=list(map(json.loads,data.splitlines()))
-                self._probes[field]=probe_field(chunks,field)
-            return [dict(score=s,chunk=c) for s,_,c in self._probes[field](query)]
+                chunks = list(map(json.loads, data.splitlines()))
+                self._probes[field] = probe_field(chunks, field)
+            return [{"score": s, "chunk": c} for s, _, c in self._probes[field](query)]

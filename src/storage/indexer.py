@@ -85,8 +85,12 @@ def indexes(root, *, only=None, pointer=None):
         derived = materialize(doc, meta, state)
         # Already-quarantined runs with no output retain their frozen registry
         # representation. A held run can never contribute to either manifest.
-        if (manifest.get("activation_hold") or state.held or (state.key and derived is None)
-                or (mismatch and (decision == "pass" or meta.get("incremental")))) :
+        if (
+            manifest.get("activation_hold")
+            or state.held
+            or (state.key and derived is None)
+            or (mismatch and (decision == "pass" or meta.get("incremental")))
+        ):
             if cs or decision == "pass":
                 identity.update(needs_recheck=True, review_version=state.version)
                 decision = "block"

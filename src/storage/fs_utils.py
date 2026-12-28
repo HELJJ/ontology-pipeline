@@ -7,9 +7,17 @@ from pathlib import Path
 
 from filelock import FileLock
 
-DATA = Path(os.getenv("ONTOLOGY_DATA_ROOT", "/code/ontology-pipeline/p2-53e/ontology-data")).parent
-if (DATA.parent != Path("/code/ontology-pipeline") or not DATA.name.startswith("p2-")
-        or DATA.resolve()!=DATA or os.getenv("ONTOLOGY_DATA_ROOT",str(DATA/"ontology-data")) != str(DATA/"ontology-data")):
+DATA = Path(
+    os.getenv("ONTOLOGY_DATA_ROOT", "/code/ontology-pipeline/p2-53e/ontology-data")
+).parent
+if (
+    not DATA.is_absolute()
+    or DATA.parent != Path("/code/ontology-pipeline")
+    or not DATA.name.startswith("p2-")
+    or DATA.resolve() != DATA
+    or os.getenv("ONTOLOGY_DATA_ROOT", str(DATA / "ontology-data"))
+    != str(DATA / "ontology-data")
+):
     raise ValueError("expected isolated /code/ontology-pipeline/p2-*/ontology-data")
 ROOT = DATA / "ontology-data"
 LEGACY = DATA.parent / "data/legacy"

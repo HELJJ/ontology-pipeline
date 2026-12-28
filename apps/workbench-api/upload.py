@@ -252,7 +252,20 @@ def engines() -> list[Capability]:
     },
 )
 def upload(
-    request: Request, files: Annotated[list[UploadFile], File(min_length=1,json_schema_extra={"items":{"type":"string","format":"binary","contentMediaType":"application/octet-stream"}})]
+    request: Request,
+    files: Annotated[
+        list[UploadFile],
+        File(
+            min_length=1,
+            json_schema_extra={
+                "items": {
+                    "type": "string",
+                    "format": "binary",
+                    "contentMediaType": "application/octet-stream",
+                }
+            },
+        ),
+    ],
 ) -> Batch:
     return service(request, "assets").upload(files)
 

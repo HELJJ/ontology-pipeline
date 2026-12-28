@@ -180,9 +180,10 @@ class VersionStore:
                 raise HTTPException(404, "文档不存在")
             return db.execute(sql + " ORDER BY c.rowid DESC", (key,)).fetchall()
 
-    def _sample(self,row):
+    def _sample(self, row):
         from storage_bridge import checked_sample
-        return checked_sample(row,self._operational_sample(row))
+
+        return checked_sample(row, self._operational_sample(row))
 
     def _operational_sample(self, row):
         key, digest = row["document_id"], row["result_sha256"]
@@ -234,7 +235,8 @@ class VersionStore:
                         restored[row["document_id"]] = sample
                 except (HTTPException, *_EVIDENCE_ERRORS) as exc:
                     from src.storage.runtime import mode
-                    if mode()!="legacy":
+
+                    if mode() != "legacy":
                         raise
                     quarantine("review restore", exc)
             self.reviews.clear()

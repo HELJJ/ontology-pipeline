@@ -179,10 +179,12 @@ class AssetStore:
                     else:
                         try:
                             from src.storage.runtime import mode
-                            if mode()=="v2":
+
+                            if mode() == "v2":
                                 from src.storage.intake import stage
                                 from src.storage.store import JsonlBackend
-                                _,target=stage(JsonlBackend(),staged.path,name)
+
+                                _, target = stage(JsonlBackend(), staged.path, name)
                             elif not target.exists():
                                 staged.path.replace(target)
                         except OSError:
@@ -261,14 +263,26 @@ class AssetStore:
                 and path.resolve() != self.directory / f"{document_id}.pdf"
             ):
                 from src.storage.runtime import mode
-                if mode()!="v2":
+
+                if mode() != "v2":
                     raise HTTPException(409, "unexpected asset path")
                 from src.storage.store import JsonlBackend
-                backend=JsonlBackend()
-                key=backend.resolve_doc_id(source_sha256=document_id) if mode()=="v2" else None
-                expected=(backend.get_original_path(key,document_id) if key else
-                          backend.root/"incoming"/document_id/"original.pdf")
-                if path.resolve() not in (expected, backend.root/"incoming"/document_id/"original.pdf"):
+
+                backend = JsonlBackend()
+                key = (
+                    backend.resolve_doc_id(source_sha256=document_id)
+                    if mode() == "v2"
+                    else None
+                )
+                expected = (
+                    backend.get_original_path(key, document_id)
+                    if key
+                    else backend.root / "incoming" / document_id / "original.pdf"
+                )
+                if path.resolve() not in (
+                    expected,
+                    backend.root / "incoming" / document_id / "original.pdf",
+                ):
                     raise HTTPException(409, "原件路径异常")
             with path.open("rb") as stream:
                 if file_digest(stream, "sha256").hexdigest() != document_id:

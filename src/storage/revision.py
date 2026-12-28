@@ -54,8 +54,12 @@ def revision(events, meta, structured):
         )
         seq = event["seq"]
         if event["run_id"] != meta["run_id"]:
-            if (action == "patch" or cmd.get("review") == "changes_requested"
-                    or event["seq"] > 26):
+            if (
+                action == "patch"
+                or cmd.get("review") == "changes_requested"
+                or event["seq"]
+                > 26  # frozen approvals on 3/41 retain only their separately verified S4 scope
+            ):
                 foreign_change = True
             continue
         check(
@@ -87,8 +91,8 @@ def revision(events, meta, structured):
                     ),
                 )
                 before.append(dict(edit, value=old))
-                if field=="structure" and edit["value"] is None:
-                    fields.pop(field,None)
+                if field == "structure" and edit["value"] is None:
+                    fields.pop(field, None)
                     if not fields:
                         del overlay[block]
                 else:
