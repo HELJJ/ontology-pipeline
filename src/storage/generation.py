@@ -32,9 +32,12 @@ def stamp(root):
 def generation(root):
     global _cache
     with LOCK:
+        from .freshness import verify
+
+        verify(root)
         current = stamp(root)
         if _cache is None or current != _cache[0]:
-            data = snapshot(root)
+            data = snapshot(root, isolate=True)
             check(current == stamp(root), "concurrent change")
             _cache = current, data
         return _cache[1].copy()

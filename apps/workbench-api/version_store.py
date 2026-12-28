@@ -11,7 +11,6 @@ from zipfile import BadZipFile, ZipFile
 from zlib import error as CompressionError
 
 from fastapi import HTTPException
-
 from ledger import Ledger, State
 from models import Block
 from preparation import load_ready
@@ -181,9 +180,28 @@ class VersionStore:
             return db.execute(sql + " ORDER BY c.rowid DESC", (key,)).fetchall()
 
     def _sample(self, row):
+        import logging
+
         from storage_bridge import checked_sample
 
-        return checked_sample(row, self._operational_sample(row))
+        from src.storage.runtime import mode
+
+        sample = self._operational_sample(row)
+        if sample is None:
+            return None
+        try:
+            return checked_sample(row, sample)
+        except _EVIDENCE_ERRORS as exc:
+            logging.getLogger(__name__).error(
+                "%s isolated new archive document=%s result=%s error=%s",
+                mode(),
+                row["document_id"],
+                row["result_sha256"],
+                exc,
+            )
+            if mode() == "dual_verify":
+                return sample
+            return None
 
     def _operational_sample(self, row):
         key, digest = row["document_id"], row["result_sha256"]
@@ -234,11 +252,7 @@ class VersionStore:
                     if sample := self._sample(row):
                         restored[row["document_id"]] = sample
                 except (HTTPException, *_EVIDENCE_ERRORS) as exc:
-                    from src.storage.runtime import mode
-
-                    if mode() != "legacy":
-                        raise
-                    quarantine("review restore", exc)
+                    quarantine("review restore " + row["document_id"], exc)
             self.reviews.clear()
             self.reviews.update(
                 {k: restored.pop(k) for k in self.registered if k in restored}
@@ -262,6 +276,11 @@ class VersionStore:
         with self.lock:
             row = self._rows(document_id, digest)
             sample = self._sample(row)
+            if sample is None and row["prep_status"] in ("ready", None):
+                from src.storage.runtime import mode
+
+                if mode() == "v2":
+                    raise HTTPException(409, "review evidence unavailable")
             with self.ledger.transaction() as db:
                 db.row_factory = sqlite3.Row
                 old = db.execute(

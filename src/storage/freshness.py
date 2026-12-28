@@ -1,0 +1,74 @@
+"""Check the authoritative workbench even on a warm manifest cache hit."""
+
+import sqlite3
+from contextlib import closing
+
+from .fs_utils import DATA, ROOT, check, digest, encode, lines, read
+
+
+def binding(db):
+    events = list(
+        map(tuple, db.execute("SELECT seq,batch,event FROM events ORDER BY seq"))
+    )
+    heads = dict(db.execute("SELECT batch,state FROM heads"))
+    active = dict(db.execute("SELECT document_id,result_sha256 FROM active_results"))
+    ready = sorted(
+        s + ":" + r
+        for s, r in db.execute(
+            "SELECT document_id,result_sha256 FROM preparations WHERE status='ready'"
+        )
+    )
+    return dict(
+        events=digest(encode(events)),
+        heads=digest(encode(heads)),
+        active=active,
+        ready=ready,
+    )
+
+
+def baseline(root):
+    frozen = read(root / "ledger.json")
+    return dict(
+        events=digest(
+            encode([(e["seq"], e["batch"], e["event"]) for e in frozen["events"]])
+        ),
+        heads=digest(encode({h["batch"]: h["state"] for h in frozen["heads"]})),
+        active={r["document_id"]: r["result_sha256"] for r in frozen["active_results"]},
+        ready=sorted(
+            c["document_id"] + ":" + c["result_sha256"]
+            for c in frozen["candidates"]
+            if c["task_id"]
+        ),
+    )
+
+
+def verify(root, *, logs=False):
+    if root != ROOT:
+        return
+    dbpath = DATA / "wb/demo.sqlite"
+    marker = root / "projected_ledger.json"
+    if not marker.exists() and not (root / "ledger.json").exists():
+        return  # standalone CLI corpus
+    check(
+        dbpath.is_file() and dbpath.resolve() == dbpath, "missing authoritative ledger"
+    )
+    with closing(sqlite3.connect(dbpath.as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
+        actual = binding(db)
+    expected = read(marker) if marker.exists() else baseline(root)
+    check(actual == expected, "unprojected ledger change")
+    if logs:
+        history = sorted(
+            (e["seq"], e["batch"], e["event"])
+            for p in (root / "docs").glob("*/reviews.jsonl")
+            for e in lines(p)
+        )
+        check(
+            digest(encode(history)) == actual["events"], "projection history mismatch"
+        )
+        for p in (root / "docs").glob("*/reviews.jsonl"):
+            backup = DATA / "backups/storage-phase01" / p.parent.name / p.name
+            check(
+                (backup.read_bytes() if backup.exists() else b"") == p.read_bytes(),
+                "review backup mismatch",
+            )

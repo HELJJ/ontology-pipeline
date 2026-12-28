@@ -8,8 +8,6 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel
-
 from models import (
     Event,
     Gate,
@@ -24,6 +22,7 @@ from models import (
     Waiver,
     WaiverCommand,
 )
+from pydantic import BaseModel
 from rebuild import normalize, rebuild
 from samples import quarantine, report_issues, sources
 
@@ -167,9 +166,9 @@ class Ledger:
         with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
-            from storage_bridge import cursor, commit
+            from storage_bridge import commit, cursor
 
-            before = cursor(db)
+            before = cursor(db) if getattr(self, "project_storage", False) else None
             yield db
             commit(db, before)
 

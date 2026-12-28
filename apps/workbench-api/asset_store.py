@@ -6,7 +6,6 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from stream_hash import file_digest
 from hashlib import sha256
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
@@ -15,9 +14,9 @@ from uuid import uuid4
 
 import pymupdf
 from fastapi import HTTPException, UploadFile
-
 from ledger import Ledger
 from reading import _render_lock
+from stream_hash import file_digest
 from upload import Asset, AssetList, Batch, BatchItem
 
 MAX_FILES = 50
@@ -262,31 +261,27 @@ class AssetStore:
                 row[1] == "upload"
                 and path.resolve() != self.directory / f"{document_id}.pdf"
             ):
-                from src.storage.runtime import mode
-
-                if mode() != "v2":
-                    raise HTTPException(409, "unexpected asset path")
+                # A read-mode change must not change the identity or location
+                # of a previously accepted upload. Never trust arbitrary DB paths.
+                from src.storage.fs_utils import DATA, ROOT
                 from src.storage.store import JsonlBackend
 
-                backend = JsonlBackend()
-                key = (
-                    backend.resolve_doc_id(source_sha256=document_id)
-                    if mode() == "v2"
-                    else None
-                )
-                expected = (
-                    backend.get_original_path(key, document_id)
-                    if key
-                    else backend.root / "incoming" / document_id / "original.pdf"
-                )
-                if path.resolve() not in (
-                    expected,
-                    backend.root / "incoming" / document_id / "original.pdf",
+                incoming = ROOT / "incoming" / document_id / "original.pdf"
+                if (
+                    self.ledger.path.resolve() != DATA / "wb/demo.sqlite"
+                    or path.resolve() != path
                 ):
-                    raise HTTPException(409, "原件路径异常")
+                    raise HTTPException(409, "unexpected asset path")
+                if path != incoming:
+                    backend = JsonlBackend()
+                    key = backend.resolve_doc_id(source_sha256=document_id)
+                    if not key or path != backend.get_original_path(key, document_id):
+                        raise HTTPException(409, "unexpected asset path")
             with path.open("rb") as stream:
                 if file_digest(stream, "sha256").hexdigest() != document_id:
                     raise HTTPException(409, "原件校验失败")
+        except ValueError:
+            raise HTTPException(409, "asset evidence mismatch") from None
         except OSError:
             raise HTTPException(404, "原件不可用") from None
         return path

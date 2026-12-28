@@ -5,6 +5,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from .freshness import verify
 from .fs_utils import LEGACY, LOCK, atomic, check, digest, encode, inventory, read
 
 
@@ -30,7 +31,10 @@ def publish(root):
 
     with LOCK:
         invalidate(root)
-        check(not (root/"ledger.pending").exists(),"workbench reconciliation pending")
+        check(
+            not (root / "ledger.pending").exists(), "workbench reconciliation pending"
+        )
+        verify(root, logs=True)
         before = source_digest(root)
         candidate = indexes(root)
         with tempfile.TemporaryDirectory(dir=root, prefix=".staging-") as tmp:
@@ -40,6 +44,7 @@ def publish(root):
             hashes = {key: digest(value) for key, value in candidate.items()}
             check(len(hashes) == 4 and inventory(stage) == hashes, "incomplete indexes")
             check(before == source_digest(root), "source changed during rebuild")
+            verify(root, logs=True)
             # The public directory only appears after all checks have succeeded.
             atomic(
                 root / "publication.json",
@@ -59,7 +64,7 @@ def publish(root):
                 raise
 
 
-def _verify_review_rows(root, data):
+def _verify_review_rows(root, data, isolated=frozenset()):
     """Reject even an old table set resealed against a newer review log."""
     from .indexer import indexes
 
@@ -68,6 +73,7 @@ def _verify_review_rows(root, data):
         for p in (root / "docs").glob("*/reviews.jsonl")
         if p.stat().st_size
     }
+    reviewed.difference_update(isolated)
     expected = {name: bytearray() for name in data}
     for key in sorted(reviewed):
         for name, payload in indexes(root, only=key).items():
@@ -81,9 +87,42 @@ def _verify_review_rows(root, data):
         check(actual == expected[name], "review projection drift", name)
 
 
-def snapshot(root):
+def isolate_run_damage(root, inventory_now, expected):
+    """Allow only damage attributable to immutable files in a registered run.
+
+    Prove the rest of the tree still hashes to this generation. Never substitute
+    recovered hashes into the store or return rows from damaged documents.
+    """
+    import logging
+
+    docs = root / "docs"
+    restored = inventory_now.copy()
+    isolated = set()
+    for doc in docs.iterdir():
+        manifest = read(doc / "manifest.json")
+        for rid, metadata_hash in manifest["runs"].items():
+            prefix = doc.name + "/runs/" + rid + "/"
+            path = prefix + "run.json"
+            check(restored.get(path) == metadata_hash, "untrusted run metadata")
+            for name, checksum in read(docs / path)["files"].items():
+                if restored.get(prefix + name) != checksum:
+                    isolated.add(doc.name)
+                    restored[prefix + name] = checksum
+    check(
+        isolated and digest(encode(restored)) == expected, "unattributed source drift"
+    )
+    logging.getLogger(__name__).error(
+        "withheld damaged run documents %s", sorted(isolated)
+    )
+    return isolated
+
+
+def snapshot(root, *, isolate=False):
     with LOCK:
-        check(not (root/"ledger.pending").exists(),"workbench reconciliation pending")
+        check(
+            not (root / "ledger.pending").exists(), "workbench reconciliation pending"
+        )
+        verify(root, logs=True)
         path = root / "publication.json"
         check(path.is_file(), "unpublished indexes")
         state = read(path)
@@ -93,7 +132,11 @@ def snapshot(root):
             and (root / "indexes").is_dir(),
             "indexes unavailable",
         )
-        check(state["source"] == source_digest(root), "source drift")
+        files = inventory(root / "docs")
+        isolated = set()
+        if digest(encode(files)) != state["source"]:
+            check(isolate, "source drift")
+            isolated = isolate_run_damage(root, files, state["source"])
         current = root / "indexes"
         check(
             set(state["files"]) == {p.name for p in current.iterdir()}
@@ -102,7 +145,16 @@ def snapshot(root):
         )
         data = {name: (current / name).read_bytes() for name in state["files"]}
         check({k: digest(v) for k, v in data.items()} == state["files"], "index drift")
-        _verify_review_rows(root, data)
+        if isolated:
+            data = {
+                name: b"".join(
+                    line
+                    for line in raw.splitlines(keepends=True)
+                    if json.loads(line)["doc_id"] not in isolated
+                )
+                for name, raw in data.items()
+            }
+        _verify_review_rows(root, data, isolated)
         return data
 
 

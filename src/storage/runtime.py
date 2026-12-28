@@ -41,11 +41,17 @@ def projection(db, request, materials, *, preview=False):
             c["chunk_id"]: c
             for c in map(json.loads, generation["chunk_manifest.jsonl"].splitlines())
         }
+        visible = {
+            row["doc_id"]
+            for row in map(
+                json.loads, generation["document_registry.jsonl"].splitlines()
+            )
+        }
         approved = {}
         for rev in request.documents:
             s, r = rev.document_sha256, rev.result_sha256
             key = store.resolve_doc_id(source_sha256=s)
-            check(key, "missing original")
+            check(key and key in visible, "missing or quarantined original")
             batch = s + ":" + r
             log = [
                 (e["seq"], e["event"])

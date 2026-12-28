@@ -105,10 +105,11 @@ def checked_sample(row, sample):
 
 
 def cursor(db):
-    if mode() == "legacy" or db.execute("pragma user_version").fetchone()[0] != 2:
+    if db.execute("pragma user_version").fetchone()[0] != 2:
         return None
     return (
         db.execute("select max(seq) from events").fetchone()[0],
+        tuple(map(tuple, db.execute("select batch,state from heads order by batch"))),
         tuple(
             map(tuple, db.execute("select * from active_results order by document_id"))
         ),
@@ -125,21 +126,35 @@ def cursor(db):
 
 def bind_ledger(ledger):
     """Stop old published bytes from surviving an intervening legacy-only write."""
-    if mode() == "legacy":
-        return
-    from src.storage.fs_utils import LOCK, ROOT, atomic, encode, read
-    from src.storage.publication import invalidate
-    from src.storage.store import JsonlBackend
+    # A standalone legacy deployment has no projection. A bound mirror uses
+    # one write barrier in every read mode, including rollback.
+    import os
 
-    store = JsonlBackend()
+    if (
+        mode() == "legacy"
+        and not os.getenv("ONTOLOGY_DATA_ROOT")
+        and ledger.path.parent.name != "wb"
+    ):
+        return
+    from src.storage.fs_utils import DATA, LOCK, ROOT, atomic, check, encode, read
+
+    if ledger.path.resolve() != DATA / "wb/demo.sqlite":
+        check(mode() == "legacy", "noncanonical workbench ledger")
+        return
+    ledger.project_storage = True
+    from src.storage.freshness import baseline, binding
+    from src.storage.publication import invalidate
+
     with ledger.transaction() as db, LOCK:
         actual = list(
             map(tuple, db.execute("select seq,batch,event from events order by seq"))
         )
+        from src.storage.fs_utils import lines
+
         expected = sorted(
             (e["seq"], e["batch"], e["event"])
             for p in (ROOT / "docs").iterdir()
-            for e in store.iter_reviews(p.name)
+            for e in lines(p / "reviews.jsonl")
         )
         selected = dict(db.execute("select * from active_results"))
         marker = ROOT / "projected_active.json"
@@ -151,8 +166,11 @@ def bind_ledger(ledger):
                 for x in read(ROOT / "ledger.json")["active_results"]
             }
         )
+        token = ROOT / "projected_ledger.json"
+        recorded = read(token) if token.exists() else baseline(ROOT)
         if (
-            actual != expected
+            binding(db) != recorded
+            or actual != expected
             or prior != selected
             or (ROOT / "ledger.pending").exists()
         ):
@@ -321,4 +339,7 @@ def reconcile(db):
             ROOT / "projected_active.json",
             encode(dict(db.execute("select * from active_results"))),
         )
+        from src.storage.freshness import binding
+
+        atomic(ROOT / "projected_ledger.json", encode(binding(db)))
         (ROOT / "ledger.pending").unlink(missing_ok=True)
