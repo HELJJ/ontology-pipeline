@@ -7,7 +7,7 @@ from pathlib import Path
 
 from src.ontology.o3 import guard_batch, require
 
-PRIOR = "696eaf9362e96bc9a42ebfa3fa8471928faeec020eadf2dbe8ed718e75c78d88"
+PRIOR = "ed91967a519e1cb54e162f2dae73d1672eccbbc572a78039d14c3873ce071e7f"
 
 
 def compare(before, now):
@@ -44,12 +44,12 @@ def compare(before, now):
             "origin drift",
         )
         changes.append(
-            dict(
-                ordinal=i,
-                before=prior,
-                after=q,
-                disposition=q["status"],
-                changed=[
+            {
+                "ordinal": i,
+                "before": prior,
+                "after": q,
+                "disposition": q["status"],
+                "changed": [
                     k
                     for k in (
                         "question",
@@ -60,10 +60,10 @@ def compare(before, now):
                     )
                     if prior.get(k) != q.get(k)
                 ],
-                gaps=q.get("gaps", []),
-            )
+                "gaps": q.get("gaps", []),
+            }
         )
-    require(len(changes) == 235, "incomplete prior snapshot")
+    require(len(changes) == 259, "incomplete prior snapshot")
     remapped = {c["before"]["candidate_id"]: c["after"] for c in changes}
     fresh = list(now["current_gaps"])
     gaps = []
@@ -82,23 +82,23 @@ def compare(before, now):
         if found:
             fresh.remove(found)
         gaps.append(
-            dict(
-                ordinal=i,
-                before=g,
-                after=found,
-                disposition="still_blocked" if found else "requires_recheck",
-                current_references=after["evidence"]["references"] if after else [],
-            )
+            {
+                "ordinal": i,
+                "before": g,
+                "after": found,
+                "disposition": "still_blocked" if found else "requires_recheck",
+                "current_references": after["evidence"]["references"] if after else [],
+            }
         )
-    require(len(gaps) == 19, "incomplete prior gap ledger")
-    return dict(
-        prior_sha256=PRIOR,
-        changes=changes,
-        prior_gaps=gaps,
-        additional_gaps=fresh,
-        additional=list(remaining.values()),
-        discovery_gaps=now["current_gaps"],
-    )
+    require(len(gaps) == 42, "incomplete prior gap ledger")
+    return {
+        "prior_sha256": PRIOR,
+        "changes": changes,
+        "prior_gaps": gaps,
+        "additional_gaps": fresh,
+        "additional": list(remaining.values()),
+        "discovery_gaps": now["current_gaps"],
+    }
 
 
 def main():

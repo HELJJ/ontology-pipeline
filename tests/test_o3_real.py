@@ -39,7 +39,7 @@ class RealAudit(unittest.TestCase):
         self.assertEqual(sum(s["m6_units"] for s in self.result["sources"]), 543)
 
     def test_no_implicit_config(self):
-        with self.assertRaisesRegex(ValueError, "unapproved O2"):
+        with self.assertRaisesRegex(TypeError, "unapproved O2"):
             build(
                 self.root / "ledger.json",
                 self.docs[0],
@@ -136,7 +136,7 @@ class RealAudit(unittest.TestCase):
         self.assertEqual(candidates, self.result["current_candidates"])
         self.assertEqual(len({q["candidate_id"] for q in candidates}), len(candidates))
         self.assertEqual(
-            [s["current_candidates"] for s in self.result["sources"]], [101, 117, 5, 36]
+            [s["current_candidates"] for s in self.result["sources"]], [103, 118, 5, 36]
         )
         self.assertEqual(
             sum(s["ambiguous_questions"] for s in self.result["sources"]), 6
@@ -231,12 +231,13 @@ class RealAudit(unittest.TestCase):
         )
 
     def test_private_input_links_and_digest(self):
-        from src.ontology.o3_boundary import frozen_input
-        from tempfile import TemporaryDirectory
-        from zipfile import ZipFile
         import hashlib
         import json
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile
+
         from src.ontology.o3 import canonical
+        from src.ontology.o3_boundary import frozen_input
 
         with TemporaryDirectory(dir=Path.cwd()) as tmp:
             root = Path(tmp)
@@ -285,23 +286,23 @@ class RealAudit(unittest.TestCase):
     @unittest.skipUnless(
         os.getenv("O3_PRIOR"), "requires the verified d4126e9 diagnostic hash"
     )
-    def test_235_dispositions(self):
+    def test_259_dispositions(self):
         from scripts.o3_regression import compare
 
         audit = compare(Path(os.environ["O3_PRIOR"]).read_bytes(), self.result)
-        self.assertEqual(len(audit["changes"]), 235)
-        self.assertEqual(len(audit["additional"]), 24)
-        self.assertEqual(len(audit["prior_gaps"]), 19)
+        self.assertEqual(len(audit["changes"]), 259)
+        self.assertEqual(len(audit["additional"]), 3)
+        self.assertEqual(len(audit["prior_gaps"]), 42)
         self.assertTrue(
             all(g["disposition"] == "still_blocked" for g in audit["prior_gaps"])
         )
-        self.assertEqual(len(audit["additional_gaps"]), 23)
+        self.assertEqual(len(audit["additional_gaps"]), 0)
         self.assertEqual(
             Counter(q["disposition"] for q in audit["changes"]),
-            {"needs_o2_review": 208, "blocked_dependency": 21, "ambiguous_question": 6},
+            {"needs_o2_review": 226, "blocked_dependency": 27, "ambiguous_question": 6},
         )
         self.assertEqual(
-            len({q["before"]["candidate_id"] for q in audit["changes"]}), 235
+            len({q["before"]["candidate_id"] for q in audit["changes"]}), 259
         )
         self.assertTrue(
             all(
@@ -329,30 +330,31 @@ class RealAudit(unittest.TestCase):
         lists = [
             133,
             135,
-            139,
-            140,
-            144,
+            138,
+            142,
+            143,
             147,
-            149,
+            150,
             152,
-            153,
-            158,
+            155,
+            156,
             161,
-            163,
-            169,
-            171,
+            164,
+            166,
             172,
+            174,
             175,
-            177,
+            178,
             180,
-            181,
+            183,
+            184,
         ]
         self.assertEqual(
             [i for i, q in enumerate(qs) if q and q["question_type"] == "list"], lists
         )
         self.assertEqual(
             [len(qs[i]["evidence"]["items"]) for i in lists],
-            [4, 5, 5, 3, 4, 4, 2, 4, 6, 5, 4, 10, 3, 4, 5, 3, 3, 4, 3],
+            [4, 3, 5, 5, 3, 4, 4, 2, 4, 6, 5, 4, 10, 3, 4, 5, 3, 3, 4, 3],
         )
         for i in lists:
             ev = qs[i]["evidence"]
@@ -374,17 +376,17 @@ class RealAudit(unittest.TestCase):
                 if item["parent"] is not None:
                     self.assertEqual(items[item["parent"]]["role"], "subheading")
         self.assertEqual(
-            sum(x["parent"] is not None for x in qs[163]["evidence"]["items"]), 3
+            sum(x["parent"] is not None for x in qs[166]["evidence"]["items"]), 3
         )
-        for i in (135, 161, 171, 180):
+        for i in (138, 164, 174, 183):
             ev = qs[i]["evidence"]
             self.assertLess(
                 ev["context"][0]["anchors"][0]["physical_page"],
                 ev["anchors"][-1]["physical_page"],
             )
-        self.assertNotIn("加工及安装要点", qs[157]["expected_answer"]["verbatim"])
-        self.assertIn("雾化", qs[165]["evidence"]["siblings"][0]["quote"])
-        self.assertIn("何时", qs[196]["question"])
+        self.assertNotIn("加工及安装要点", qs[160]["expected_answer"]["verbatim"])
+        self.assertIn("雾化", qs[168]["evidence"]["siblings"][0]["quote"])
+        self.assertIn("何时", qs[199]["question"])
 
     def test_current_references_and_limits(self):
         qs = self.prior_order()
@@ -405,22 +407,22 @@ class RealAudit(unittest.TestCase):
                     for c in qs[i]["evidence"]["context"]
                 )
             )
-        for i in (49, 77, 81, 107, 136, 138, 141, 145, 146, 162, 165, 170, 182):
+        for i in (49, 77, 81, 107, 139, 141, 144, 148, 149, 165, 168, 173, 185):
             q = qs[i]
             self.assertEqual(q["question_type"], "limit")
             self.assertTrue(q["evidence"]["quantities"])
         self.assertEqual(
-            [x["quote"] for x in qs[171]["evidence"]["quantities"]],
+            [x["quote"] for x in qs[174]["evidence"]["quantities"]],
             ["3 m/min", "0.3 m", "0.5 m", "5 s", "7 d"],
         )
-        self.assertIn("一般情况", qs[138]["expected_answer"]["verbatim"])
+        self.assertIn("一般情况", qs[141]["expected_answer"]["verbatim"])
         self.assertIn("洞口", qs[86]["expected_answer"]["verbatim"])
 
     def test_section_provenance(self):
         from src.ontology.o3_evidence import heading_text
 
         qs = self.prior_order()
-        for i in (147, 148, 195, 199, *range(200, 236)):
+        for i in (150, 151, 198, 202, *range(203, 239)):
             ev = qs[i]["evidence"]
             source = self.result["current_units"][ev["unit_id"]]
             self.assertTrue(heading_text(source))
@@ -434,7 +436,7 @@ class RealAudit(unittest.TestCase):
                     for x in ev["section_evidence"]
                 )
             )
-        self.assertNotEqual(qs[195]["question"], qs[199]["question"])
+        self.assertNotEqual(qs[198]["question"], qs[202]["question"])
         self.assertEqual(
             sum(
                 x["reason"] == "unverified_section_path"
@@ -591,3 +593,79 @@ class RealAudit(unittest.TestCase):
         (mixed,) = [q for q in qs if "JTG F90" in q["expected_answer"]["verbatim"]]
         self.assertEqual(mixed["status"], "blocked_dependency")
         self.assertEqual([x["quote"] for x in mixed["evidence"]["quantities"]], ["36V"])
+
+    def test_imperatives_and_equipment_classification(self):
+        from scripts.o3_regression import compare
+
+        new = compare(Path(os.environ["O3_PRIOR"]).read_bytes(), self.result)[
+            "additional"
+        ]
+        for q, path, quote in zip(
+            new[:2],
+            ["/pages/8/blocks/4", "/pages/11/blocks/14"],
+            [
+                "6.2.2 仰拱和底板施工前，清除底面虚渣、积水、淤泥等杂物。",
+                "7.2.11 拆除预留洞室模板时防止混凝土损坏，预埋管线孔预留穿线铁丝，封堵端头。",
+            ],
+            strict=True,
+        ):
+            self.assertEqual(q["expected_answer"]["verbatim"], quote)
+            self.assertEqual(q["evidence"]["anchors"][0]["block"], path)
+            self.assertEqual(q["question_type"], "requirement")
+        q = new[2]
+        self.assertEqual(q["question_type"], "list")
+        ev = q["evidence"]
+        self.assertEqual(ev["context"][0]["anchors"][0]["block"], "/pages/8/blocks/5")
+        self.assertIn("I型、II型、III型三类", q["expected_answer"]["classification"])
+        for i, (part, key) in enumerate(
+            zip(ev["items"], ["凿岩台车", "悬臂掘进机", "挖掘机"], strict=True), 6
+        ):
+            self.assertIn(key, part["quote"])
+            self.assertIn("一般包括", part["quote"])
+            self.assertIn("二次衬砌台车", part["quote"])
+            self.assertEqual(part["anchors"][0]["block"], f"/pages/8/blocks/{i}")
+        self.assertTrue(all(q["status"] == "needs_o2_review" for q in new))
+
+    def test_time_dependency_and_unique_groups(self):
+        from scripts.o3_regression import compare
+
+        changes = compare(Path(os.environ["O3_PRIOR"]).read_bytes(), self.result)[
+            "changes"
+        ]
+        self.assertEqual(
+            [x["ordinal"] for x in changes if x["changed"]],
+            [*range(26, 44), *range(83, 95)],
+        )
+        for c in changes:
+            q = c["after"]
+            self.assertEqual(c["before"]["status"], q["status"])
+            if 26 <= c["ordinal"] <= 43:
+                (lead,) = [
+                    x
+                    for x in q["evidence"]["context"]
+                    if x.get("role") == "inspection_timing"
+                ]
+                self.assertEqual(lead["anchors"][0]["block"], "/pages/7/blocks/2")
+                self.assertEqual(
+                    lead["quote"],
+                    "混凝土浇筑前对钢筋安装质量进行检测，衬砌钢筋实测项目见表3。",
+                )
+                self.assertEqual(
+                    q["expected_answer"]["inspection_timing"],
+                    "混凝土浇筑前对钢筋安装质量进行检测",
+                )
+            if 83 <= c["ordinal"] <= 94:
+                (group,) = q["evidence"]["continuations"]
+                self.assertEqual(
+                    c["before"]["evidence"]["continuations"], [group, group]
+                )
+                self.assertEqual(len(group["parts"]), 2)
+        for row in [
+            *self.result["current_units"].values(),
+            *(q["evidence"] for q in self.result["current_candidates"]),
+        ]:
+            groups = row.get("continuations", [])
+            self.assertEqual(
+                len(groups),
+                len({tuple(p["block"] for p in g["parts"]) for g in groups}),
+            )

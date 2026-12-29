@@ -61,14 +61,14 @@ def workbench(root, ledger=None):
     check(p.is_file() and p.resolve() == p, "missing_O1_SQLite")
     if ledger is not None:
         check(Path(ledger) == p, "wrong_ledger")
-    return dict(
-        root=str(root),
-        expected_ledger=str(p),
-        issues=issues,
-        publication_sha256=hashlib.sha256(pub.read_bytes()).hexdigest()
+    return {
+        "root": str(root),
+        "expected_ledger": str(p),
+        "issues": issues,
+        "publication_sha256": hashlib.sha256(pub.read_bytes()).hexdigest()
         if pub.is_file()
         else None,
-    )
+    }
 
 
 def frozen_input(directory, approved_digest):
@@ -196,7 +196,8 @@ def validate_dependencies(b, source, units, deps):
             bound("qualifier", value)
     for exc in b["exception"]:
         bound("exception", exc)
-    from .o3_evidence import INTRO, heading_text, references as extract
+    from .o3_evidence import INTRO, heading_text
+    from .o3_evidence import references as extract
 
     require(heading_text(source), "unverified heading")
     require(not INTRO.search(b["raw"]), "introduction alone cannot answer a list")

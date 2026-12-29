@@ -1,5 +1,45 @@
 # O3 文档驱动 CQ 开发交接
 
+## 第四轮独立验收修复（基于 e67c270）
+
+本轮仅诊断，以下旧章节按历史版本保留。230 的 /tmp/cory5.0oJZlZFI/archive 包含源码、O2 v0.8 送审包和锁定的 e67c270 诊断 checked.json（SHA256 ed91967a519e1cb54e162f2dae73d1672eccbbc572a78039d14c3873ce071e7f）。先生成再对照，无模型调用。独立分诊文件仅供事后比对。
+
+- 发现规则识别条件后紧接操作动词的指令，以及分类引句与连续列表。机械化 6.2.1 的声明与各项罗马编号按 NFKC 校验顺序，答案保留原字形、一般包括、或、等。质量指南 6.2.2 和 7.2.11 保留清底对象、拆模防损、管线孔穿线铁丝和端头封堵。质量指南原件文字层核对零基页/块 8/4、11/14 和 7/2。机械化扫描页无文字层，已目视核对原件零基页 8 块 5–8 的引句与三类设备。
+- final-diff.json 按 e67c270 **当时的顺序**列出 259 条 changes，按原件、解析哈希、单元和原跨度一一对应。26–43 的表 3 检测时机由紧邻、同表号、带检查时序的引句作为 inspection_timing 引证与答案限定，保留原单元格。83–94 的表 8、9 每组按所属单元只挂一次，组内两片原定位保留。其余 229 条比较字段未变。所有旧状态不变，prior_gaps 的 42 笔均在，无新增。additional 的 3 条均待审。合计 262 条（四源顺序 103、118、5、36），229 待审、27 阻断、6 歧义。
+- ready_coverage 279 单元中 95 全块触及、31 部分、153 未触及。541 个跨度触及 228，未触及 313，图表 43 块不变。triage-after.json 对照验收 188 个单元，仅 U28、31、56、94 恢复，27 个 review 仍需业务裁定，6 个 upstream 仍受阻，其余 151 个上下文保留。命中不代表放行。
+- 25 项真实测试。Ruff 0.17.8 从 151e37f 与当前提交分别导出全部跟踪 Python 文件和 pyproject.toml，基线配置、隔离 py310 均为交集 76、新增 0、消除 0。未改规则或无关旧文件。循环闭包改为单元内局部作用域。直接传字典代替私有快照现报 TypeError，仍先检查混入标签。
+- 正式预检退出 2。四源审核、严格 manifest、同版本工作台发布与 O1 SQLite、O2 冻结和 config_set_version 均未就绪。图示、续表、外部标准等原依赖无新增授权。未测正式正向、O4 导入、碰撞、权限与回滚。未发布。
+
+在 230 的 archive 内复验。verify.py 只作原件文字层及验收分诊对照，依赖原验收目录和既有 PyMuPDF 环境，扫描页按上述位置目视复查。
+
+```sh
+umask 077
+mkdir replay && cp -r src scripts tests checked.json O2-review-v0.8.zip verify.py replay/ && cd replay
+export O3_ARCHIVE=$PWD/O2-review-v0.8.zip O3_DATA=/code/ontology-pipeline/data/ontology-data O3_PRIOR=$PWD/checked.json
+python3 -B -m unittest discover -s tests -p test_o3_real.py -v
+python3 -B -m scripts.o3_audit "$O3_DATA" "$O3_ARCHIVE" final.json
+python3 -B -m scripts.o3_regression checked.json final.json final-diff.json
+python3 -B verify.py
+sha256sum -c ../SHA256SUMS
+python3 -B -m scripts.o3_preflight "$O3_DATA" --ledger "$O3_DATA/ledger.json" > preflight.json
+test $? -eq 2
+```
+
+在本机仓库根目录用 Git Bash 重算 Ruff，compare.py 取自复验包，复制到新临时目录。按相对路径、规则、行列、消息作多重集差。
+
+```sh
+d=$(mktemp -d)
+cp /path/to/compare.py "$d/"
+for v in 151e37f HEAD; do
+  mkdir "$d/$v"
+  git archive "$v" '*.py' pyproject.toml | tar -xf - -C "$d/$v"
+  (cd "$d/$v"
+   python -m ruff check --no-cache --config ../151e37f/pyproject.toml --output-format=json --output-file="../$v.json" .
+   python -m ruff check --no-cache --isolated --target-version py310 --output-format=json --output-file="../$v-iso.json" .)
+done
+(cd "$d" && python compare.py)
+```
+
 ## 第三轮独立验收修复（基于 d4126e9）
 
 230 隔离目录 /tmp/cory4.gM09NEOu。以下为四源离线诊断，后续章节是历史记录。未调用外部模型，未读取盲集，未修改审核或发布状态。按当前文档发现候选后再比对旧快照。final-diff.json 的 changes 按原序号列出前后完整证据与变化，additional 列出新增，prior_gaps 和 additional_gaps 分列存量与新增缺口。235 条逐项保留，47 条证据更新，其中 12 条旧序号 183–194 因续表失配转阻断。新增 24 条（18 待审，6 阻断）。原 19 笔缺口仍在，新增 23 笔（续表组 5、关联答案 12、图 5–9 引用 5、JTG F90 引用 1），合计 42 笔，组与答案分层计数。

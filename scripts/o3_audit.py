@@ -11,20 +11,19 @@ import yaml
 
 from src.ontology.o3 import (
     block_at,
+    checked_anchors,
     clean,
+    generic,
     guard_batch,
     question,
     require,
     search,
     span_check,
-    checked_anchors,
-    generic,
 )
-
 from src.ontology.o3_boundary import workbench
+from src.ontology.o3_discovery import coverage, discover
 from src.ontology.o3_evidence import chapter
 from src.ontology.o3_inventory import annotate, reverse_audit
-from src.ontology.o3_discovery import discover, coverage
 
 PACKAGE = "a46083b0568369bc8292e4f83b17c94dcc5bcaed3f70e95a9b175491341e05e6"
 
@@ -172,30 +171,30 @@ def inspect_doc(root, doc, registry, manifest):
             name = "parsed/structured_content.json"
             require(sha(p / name) == meta["files"][name], "historical blocks changed")
             pages = read(p / name)["pages"]
-            history = dict(run=run, status=meta["status"])
+            history = {"run": run, "status": meta["status"]}
     return (
-        dict(
-            filename=doc["filename"],
-            source=s,
-            current=row["result_sha256"],
-            o2_result=r,
-            currency=doc["currency"],
-            o2_m7=doc["m7_status"],
-            current_run=rid,
-            history=history,
-            m6_units=len(units),
-            ready=len(ready),
-            spans=count,
-            kind=active_kind,
-            cq_released=len(cq["released"]),
-            current_events=batches,
-            registry=row["decision"],
-            recheck=row["needs_recheck"],
-            cq_gate=cq["decision"],
-            reasons=cq["reasons"],
-            manifest_units=len(strict),
-            version_match=r == row["result_sha256"],
-        ),
+        {
+            "filename": doc["filename"],
+            "source": s,
+            "current": row["result_sha256"],
+            "o2_result": r,
+            "currency": doc["currency"],
+            "o2_m7": doc["m7_status"],
+            "current_run": rid,
+            "history": history,
+            "m6_units": len(units),
+            "ready": len(ready),
+            "spans": count,
+            "kind": active_kind,
+            "cq_released": len(cq["released"]),
+            "current_events": batches,
+            "registry": row["decision"],
+            "recheck": row["needs_recheck"],
+            "cq_gate": cq["decision"],
+            "reasons": cq["reasons"],
+            "manifest_units": len(strict),
+            "version_match": r == row["result_sha256"],
+        },
         pages,
         ready,
         units,
@@ -247,7 +246,7 @@ def diagnostic(root, archive):
                 u = hits[0]
                 lo = u["source_text"].index(b["raw"])
                 checked_anchors(
-                    dict(unit=u, source_text=u["source_text"]),
+                    {"unit": u, "source_text": u["source_text"]},
                     [lo, lo + len(b["raw"])],
                     b["raw"],
                 )
@@ -313,7 +312,7 @@ def diagnostic(root, archive):
         elif clean(raw) not in clean(checks[main["id"]]["content"]):
             reason = "unverified_block_text"
         if reason:
-            misses.append(dict(binding=b["id"], reason=reason))
+            misses.append({"binding": b["id"], "reason": reason})
             continue
         doc = sources[b["document_sha256"]]
         # No O2 normalizer or role IDs in v0.8. Do not invent any.
@@ -330,7 +329,7 @@ def diagnostic(root, archive):
                 candidate, dict(doc, section="/".join(main["section_path"])), raw
             )
         except ValueError as exc:
-            misses.append(dict(binding=b["id"], reason=str(exc)))
+            misses.append({"binding": b["id"], "reason": str(exc)})
             continue
         q["dependencies"].update(
             value_role=None, condition=b["condition"], conditions=None, scope=scope
@@ -351,9 +350,7 @@ def diagnostic(root, archive):
     def title(value):
         return re.sub(r"[\W_]+", "", value).casefold()
 
-    titles = {
-        d["document_sha256"]: dict(source_text=title(d["filename"])) for d in docs
-    }
+    titles = {d["document_sha256"]: {"source_text": title(d["filename"])} for d in docs}
     traces = []
     for b in bindings:
         seed = {b["document_sha256"]: titles[b["document_sha256"]]}
@@ -408,11 +405,11 @@ def diagnostic(root, archive):
                 p["unit_id"] in current for p in group["parts"]
             ):
                 gaps.append(
-                    dict(
-                        unit_id=group["parts"][0]["unit_id"],
-                        reason="unverified_continuation",
-                        group=group,
-                    )
+                    {
+                        "unit_id": group["parts"][0]["unit_id"],
+                        "reason": "unverified_continuation",
+                        "group": group,
+                    }
                 )
     for state in states:
         group = [
@@ -432,36 +429,36 @@ def diagnostic(root, archive):
                 if ev["unit_id"] == uid:
                     spans.extend([ev["span"], *[c["span"] for c in ev["context"]]])
             current_tables[uid] = coverage(row["source_text"], row["blocks"], spans)
-    return dict(
-        status="blocked",
-        dataset="diagnostic_only",
-        config_set_version=None,
-        o2="v0.8 draft",
-        workbench=environment,
-        blockers=environment["issues"]
+    return {
+        "status": "blocked",
+        "dataset": "diagnostic_only",
+        "config_set_version": None,
+        "o2": "v0.8 draft",
+        "workbench": environment,
+        "blockers": environment["issues"]
         + ["draft_O2_missing_frozen_configuration"]
         + sorted({b for state in states for b in state["blockers"]}),
-        current_candidates=proposals,
-        current_gaps=gaps,
-        media_inventory=media,
-        ready_coverage=reverse,
-        current_units=current,
-        current_tables=current_tables,
-        historical_alignment=binding_alignment,
-        publication_present=(root / "publication.json").is_file(),
-        sources=states,
-        evidence_count=len(by_id),
-        located_blocks=len(checks),
-        binding_count=len(bindings),
-        historical_drafts=drafts,
-        rejected=misses,
-        audit_uncovered=sorted(by_id.keys() - used),
-        references=traces,
-        table_audit=tables,
-        evidence=by_id,
-        physical_blocks=checks,
-        formal_attempted=False,
-    )
+        "current_candidates": proposals,
+        "current_gaps": gaps,
+        "media_inventory": media,
+        "ready_coverage": reverse,
+        "current_units": current,
+        "current_tables": current_tables,
+        "historical_alignment": binding_alignment,
+        "publication_present": (root / "publication.json").is_file(),
+        "sources": states,
+        "evidence_count": len(by_id),
+        "located_blocks": len(checks),
+        "binding_count": len(bindings),
+        "historical_drafts": drafts,
+        "rejected": misses,
+        "audit_uncovered": sorted(by_id.keys() - used),
+        "references": traces,
+        "table_audit": tables,
+        "evidence": by_id,
+        "physical_blocks": checks,
+        "formal_attempted": False,
+    }
 
 
 def main():

@@ -8,7 +8,7 @@ INTRO = re.compile(r"(?:以下|下列)(?:要求|事项|规定|要点)[：:]\s*$"
 BULLET = re.compile(r"——|\\- ")
 STANDARD = re.compile(
     r"(?<![A-Za-z])(?:JTG|JGJ|GB|TB|DB\d{2})(?:\s*/\s*T)?\s*(?:[A-Z]\s*)?\d{2,6}(?:/\d+)?(?:[-—]\d{4})?",
-    re.I,
+    re.IGNORECASE,
 )
 LOCAL = re.compile(
     r"(?:见|符合|按照|根据|按|参照)\s*((?:图|表)\s*(?:[A-Z]\.)?\d+(?:\.\d+)*)"
@@ -28,15 +28,15 @@ def chapter(unit, pages, doc, result):
             require(m, "invalid heading path")
             i, j = map(int, m.groups())
             block = pages[i]["blocks"][j]
-            loc = dict(
-                block_path=path,
-                page_idx=i,
-                block_idx=j,
-                physical_page=i + 1,
-                bbox=block["bbox"],
-                document_sha256=doc,
-                result_sha256=result,
-            )
+            loc = {
+                "block_path": path,
+                "page_idx": i,
+                "block_idx": j,
+                "physical_page": i + 1,
+                "bbox": block["bbox"],
+                "document_sha256": doc,
+                "result_sha256": result,
+            }
             block_at(pages, loc)
             require(
                 block["type"] in ("doc_title", "paragraph_title", "text")
@@ -44,13 +44,14 @@ def chapter(unit, pages, doc, result):
                 and block["content"].strip(),
                 "invalid heading block",
             )
-            headings.append(dict(path=path, locator=loc, block=block))
+            headings.append({"path": path, "locator": loc, "block": block})
         require(headings, "missing section path")
     except (KeyError, IndexError, TypeError, ValueError):
-        return dict(headings=[], heading="", heading_gap="unverified_section_path")
-    return dict(
-        headings=headings, heading=" / ".join(h["block"]["content"] for h in headings)
-    )
+        return {"headings": [], "heading": "", "heading_gap": "unverified_section_path"}
+    return {
+        "headings": headings,
+        "heading": " / ".join(h["block"]["content"] for h in headings),
+    }
 
 
 def heading_text(row):
@@ -70,7 +71,7 @@ def heading_text(row):
 def excerpt(source, span, role):
     raw = source["source_text"][slice(*span)]
     anchors = checked_anchors(source, span, raw)
-    return dict(role=role, span=span, quote=raw, anchors=anchors)
+    return {"role": role, "span": span, "quote": raw, "anchors": anchors}
 
 
 def split_bullets(source, index):
@@ -136,8 +137,8 @@ def list_children(source, span):
 
 
 def references(text):
-    return sorted(set(m.group() for m in STANDARD.finditer(text))), sorted(
-        set(m[1] for m in LOCAL.finditer(text))
+    return sorted({m.group() for m in STANDARD.finditer(text)}), sorted(
+        {m[1] for m in LOCAL.finditer(text)}
     )
 
 
@@ -155,15 +156,15 @@ def dependency_trace(source, units, raw):
             }
         )
         found.append(
-            dict(
-                kind="standard",
-                value=ref,
-                hop=2,
-                seed_status="not_in_seeds",
-                field="authorized_filename",
-                candidates=ids,
-                status="candidate" if ids else "search_incomplete",
-            )
+            {
+                "kind": "standard",
+                "value": ref,
+                "hop": 2,
+                "seed_status": "not_in_seeds",
+                "field": "authorized_filename",
+                "candidates": ids,
+                "status": "candidate" if ids else "search_incomplete",
+            }
         )
     for ref in locals_:
         if ref.startswith("图"):
@@ -171,14 +172,14 @@ def dependency_trace(source, units, raw):
                 x for x in source["figure_links"] if clean(x["value"]) == clean(ref)
             ]
             found.append(
-                dict(
-                    kind="figure",
-                    value=ref,
-                    links=links,
-                    status=links[0]["resolution"]
+                {
+                    "kind": "figure",
+                    "value": ref,
+                    "links": links,
+                    "status": links[0]["resolution"]
                     if len(links) == 1
                     else "missing_or_ambiguous",
-                )
+                }
             )
             continue
         targets = []
@@ -207,12 +208,12 @@ def dependency_trace(source, units, raw):
                         dict(unit_id=uid, **excerpt(row, src["span"], "target_table"))
                     )
         found.append(
-            dict(
-                kind="internal",
-                value=ref,
-                targets=targets,
-                status="located" if len(targets) == 1 else "missing_or_ambiguous",
-            )
+            {
+                "kind": "internal",
+                "value": ref,
+                "targets": targets,
+                "status": "located" if len(targets) == 1 else "missing_or_ambiguous",
+            }
         )
     return found
 
@@ -228,10 +229,33 @@ def enrich(q, source, units):
         ev["continuations"] = source["continuations"]
         if any(not g["verified"] for g in source["continuations"]):
             gaps.append("unverified_continuation")
-    if INTRO.search(raw):
+    for c in ev["context"]:
+        if c.get("role") == "inspection_timing":
+            answer["inspection_timing"] = c["quote"].split("，")[0]
+    classification = q["question_type"] == "classification"
+    if classification or INTRO.search(raw):
         q["question_type"] = "list"
         try:
             items = list_children(source, ev["span"])
+            if classification:
+                import unicodedata
+
+                pattern = r"[IVX]+型"
+                declared = re.findall(pattern, unicodedata.normalize("NFKC", raw))
+                observed = [
+                    re.match(
+                        pattern,
+                        unicodedata.normalize("NFKC", item["quote"][2:]).strip(),
+                    )
+                    for item in items
+                ]
+                require(
+                    declared
+                    and len(set(declared)) == len(declared)
+                    and declared == [m[0] if m else None for m in observed],
+                    "unverified_classification",
+                )
+                answer["classification"] = raw
             span = [items[0]["span"][0], items[-1]["span"][1]]
             joint = excerpt(source, span, "complete_list")
             ev["context"].append(excerpt(source, ev["span"], "introduction"))

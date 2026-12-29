@@ -159,9 +159,7 @@ def annotate(pages, units, ready, doc, result):
             )
         group = {"label": label, "parts": parts, "verified": reliable}
         groups.append(group)
-        for part in parts:
-            if part["unit_id"] in ready:
-                ready[part["unit_id"]].setdefault("continuations", []).append(group)
+
     for part in media:
         if part["kind"] != "table" or part["label"]:
             continue
@@ -177,9 +175,11 @@ def annotate(pages, units, ready, doc, result):
         )
         group = {"label": "", "parts": [*possible, part], "verified": False}
         groups.append(group)
-        for p in group["parts"]:
-            if p["unit_id"] in ready:
-                ready[p["unit_id"]].setdefault("continuations", []).append(group)
+
+    for group in groups:
+        for owner in dict.fromkeys(p["unit_id"] for p in group["parts"]):
+            if owner in ready:
+                ready[owner].setdefault("continuations", []).append(group)
     for uid, row in ready.items():
         sources = row["unit"]["sources"]
         boundaries = []
