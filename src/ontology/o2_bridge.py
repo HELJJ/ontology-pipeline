@@ -18,6 +18,14 @@ def validate_config(config):
     candidate = config["o2_candidate"]
     verify(candidate)
     require(
+        not any(
+            "transcription" in r["review"]
+            for part in candidate["approved"].values()
+            for r in part
+        ),
+        "draft transcription has no formal group approval",
+    )
+    require(
         candidate["candidate_id"] == config["o2_candidate_id"]
         and candidate["snapshot_id"] == config["o1_snapshot_id"]
         and candidate["dictionaries"]

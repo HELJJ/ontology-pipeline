@@ -317,11 +317,41 @@ def eligible(units, candidate, docs):
     return seeds, {k: v for k, v in allowed.items() if k not in seeds}
 
 
-def start(data, units, candidate, plans, registration, pin):
+def start(data, units, candidate, plans, registration, pin, *, transcript=None):
     report = preflight(data, units, candidate, plans)
     require(not report["issues"], ",".join(report["issues"]))
-    admission = approval(registration, pin, report["target"], time(candidate["cutoff"]))
+    delegated = any(
+        "transcription" in r["review"]
+        for rows in candidate["approved"].values()
+        for r in rows
+    )
+    if transcript is not None:
+        from .o2_transcript import validate
+
+        require(
+            delegated and not registration and not pin and not report["missing"],
+            "invalid delegated scope",
+        )
+        validate(transcript, candidate, plans)
+        pin = digest(transcript)
+        registered_at = transcript["recorded_at"]
+        report["target"]["review_scope"] = [
+            "two_measurements",
+            "chapter_scope",
+            "inspection_timing",
+        ]
+        report["target"]["plan_ids"] = [p["id"] for p in plans]
+    else:
+        require(not delegated, "transcription evidence required")
+        admission = approval(
+            registration, pin, report["target"], time(candidate["cutoff"])
+        )
+        registered_at = admission["at"]
     seeds, expanded = eligible(units, candidate, report["target"]["documents"])
+    if delegated:
+        permitted = {p["unit_id"] for p in plans} | {p["scope_from"] for p in plans}
+        seeds = {uid: r for uid, r in seeds.items() if uid in permitted}
+        expanded = {uid: r for uid, r in expanded.items() if uid in permitted}
     require(seeds, "no eligible O3 sources")
     gaps = []
     drafts = []
@@ -339,30 +369,71 @@ def start(data, units, candidate, plans, registration, pin):
             )
             require(dep["unit_id"] in trace["candidates"], "unregistered dependency")
         key = binding_key({"o2_candidate": candidate}, plan, source)
-        drafts.append(
-            {
-                "binding": plan,
-                "condition_key": key,
-                **question(plan, source, plan["raw"]),
+        proposal = {
+            "binding": plan,
+            "condition_key": key,
+            **question(plan, source, plan["raw"]),
+        }
+        if delegated:
+            # The earlier pending plan used an empty list for additional conditions.
+            # No negative assertion about exceptions was made in the conversation.
+            proposal["binding"] = {
+                **plan,
+                "condition_state": "unknown",
+                "exception_state": "unknown",
+                "review_note": "对话确认仅覆盖本行允许偏差、区间端点、第1章范围及检测时机。请另审题目、其他工况、例外、表注和检查程序。",
             }
-        )
+            key[3] = None
+            proposal["status"] = "pending"
+            proposal["unresolved"] = [
+                "additional_conditions",
+                "exceptions",
+                "table_notes",
+                "inspection_procedure",
+                "cq_review",
+            ]
+            proposal["anchors"] = checked_anchors(source, plan["span"], plan["raw"])
+            proposal["expected_answer"]["deviation_mm"] = plan["quantity"]["normalized"]
+            (caption,) = [
+                d["quote"]
+                for d in plan["dependencies"]
+                if d["kind"] == "context" and d["value"] == plan["subject"]
+            ]
+            table = re.match(r"表\s*(\d+)", caption)
+            require(table, "missing table caption")
+            proposal["question"] = (
+                f"根据《{source['filename'].split('_', 1)[-1]}》第{source['section']}节表{table[1]}，"
+                f"在第1章适用范围内，{transcript['source']['timing']}检测{plan['subject']}时，"
+                f"{plan['parameter_or_action']}的允许偏差是多少毫米？上下限是否包含在内？"
+            )
+        drafts.append(proposal)
     result = {
         "schema": "o3-lite-draft/1",
         "registration": pin,
-        "registered_at": admission["at"],
+        "registered_at": registered_at,
         "target": report["target"],
         "status": "pending",
         "proposals": drafts,
         "missing": report["missing"],
-        "discovery": discover(seeds, gaps=gaps),
+        "discovery": [] if delegated else discover(seeds, gaps=gaps),
         "gaps": gaps,
     }
+    if delegated:
+        result["transcription"] = {
+            "mode": transcript["mode"],
+            "independently_signed": False,
+            "source": transcript["source"]["reference"],
+            "lock_authorized": False,
+        }
     guard_batch(result)
     return result
 
 
 def lock(draft, units, candidate, decision, pin, o4):
     """Replayed draft plus independently approved binding decisions and O4 revision."""
+    require(
+        "transcription" not in draft, "conversation draft cannot authorize group lock"
+    )
     record = approval(
         decision,
         pin,

@@ -10,6 +10,28 @@ from src.ontology.o3_lite import evidence, immutable, lock, preflight, replay, s
 
 
 def run(a):
+    transcript = getattr(a, "transcript", None)
+    if transcript:
+        require(
+            a.command == "start" and not a.registration and not a.registration_digest,
+            "transcription is draft only",
+        )
+        immutable(transcript)
+        event = read(transcript)
+        pins = event["source"]["inputs"]
+        receipt_path = transcript.parent / "receipt.json"
+        immutable(receipt_path)
+        receipt = read(receipt_path)
+        require(receipt["event_digest"] == digest(event), "event digest mismatch")
+        a.snapshot_id = a.snapshot_id or pins["snapshot_id"]
+        a.registry_digest = a.registry_digest or pins["registry_digest"]
+    require(a.snapshot_id and a.registry_digest, "missing input pins")
+    if a.command == "lock":
+        require(
+            a.o4 and a.decision and a.decision_digest,
+            "independent group decision and O4 input required",
+        )
+
     def inputs():
         data, units = evidence(a.snapshot, a.snapshot_id)
         candidate = replay(data, a.review, a.candidate, a.registry_digest)
@@ -22,7 +44,7 @@ def run(a):
     data, units, candidate, plans = inputs()
     report = preflight(data, units, candidate, plans)
     issues = list(report["issues"])
-    if not a.registration or not a.registration_digest:
+    if not transcript and (not a.registration or not a.registration_digest):
         issues.append("independent_human_registration_required")
     result = {
         "checked": len(units),
@@ -33,7 +55,26 @@ def run(a):
     if issues:
         write(a.out, result)
         return result, 2
-    draft = start(data, units, candidate, plans, a.registration, a.registration_digest)
+    if transcript:
+        require(
+            receipt["candidate_id"] == candidate["candidate_id"]
+            and receipt["review_digest"] == digest(read(a.review / "review.json")),
+            "receipt mismatch",
+        )
+    draft = start(
+        data,
+        units,
+        candidate,
+        plans,
+        a.registration,
+        a.registration_digest,
+        transcript=event if transcript else None,
+    )
+    if transcript:
+        require(
+            event == read(transcript) and receipt == read(receipt_path),
+            "changed transcript",
+        )
     require(inputs() == (data, units, candidate, plans), "input changed during O3")
     if a.command == "lock":
         immutable(a.draft)
@@ -52,7 +93,12 @@ def run(a):
         write(a.out / "o4.json", o4)
         write(a.out / "bundle.json", bundle)
         return {"config_digest": digest(config), "cqs": len(bundle["cqs"])}, 0
-    write(a.out, draft)
+    if transcript:
+        from src.ontology.o2_transcript import append
+
+        append(a.out, draft)
+    else:
+        write(a.out, draft)
     return {
         "draft_digest": digest(draft),
         "proposals": len(draft["proposals"]),
@@ -68,15 +114,16 @@ def main():
         for path in ("snapshot", "review", "candidate", "out"):
             p.add_argument(path, type=Path)
         p.add_argument("--plans", type=Path)
-        p.add_argument("--snapshot-id", required=True)
-        p.add_argument("--registry-digest", required=True)
+        p.add_argument("--snapshot-id")
+        p.add_argument("--registry-digest")
+        p.add_argument("--transcript", type=Path)
         p.add_argument("--registration", type=Path)
         p.add_argument("--registration-digest")
         if cmd == "lock":
             p.add_argument("--draft", required=True, type=Path)
-            p.add_argument("--decision", required=True, type=Path)
-            p.add_argument("--o4", required=True, type=Path)
-            p.add_argument("--decision-digest", required=True)
+            p.add_argument("--decision", type=Path)
+            p.add_argument("--o4", type=Path)
+            p.add_argument("--decision-digest")
     try:
         result, code = run(parser.parse_args())
     except (OSError, KeyError, ValueError, TypeError, IndexError) as err:

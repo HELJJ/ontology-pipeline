@@ -17,6 +17,16 @@ def time(value):
 
 def review_digest(snapshot_id, record):
     review = record["review"]
+    if "transcription" in review:
+        return digest(
+            [
+                snapshot_id,
+                {
+                    **record,
+                    "review": {k: v for k, v in review.items() if k != "digest"},
+                },
+            ]
+        )
     return digest(
         [
             snapshot_id,

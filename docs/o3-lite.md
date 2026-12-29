@@ -26,7 +26,23 @@ python3 -m scripts.o3_first evidence pilot batch --snapshot-id "$SNAP" --registr
 
 tables.jsonl 核对所选表块。excluded-notes.jsonl 仅供裁定，排除项不进入题目。核对原件有无遗漏表注、工况和例外，确认两端开闭及单位。aliases.json 是另一个来源的简称，不能自动替换。parents.jsonl 保留未确认父维度的列头和建议。未决项不挂父 ID。
 
-## 人工记录与重跑
+## 对话决定由开发侧代录
+
+审核人可以在对话中核对两行并授权开发侧代录，无需用户填文件或提供校验码。开发侧保存实际决定的只读转录，区分审核人与代录人，并核对转述来源和授权范围。仅在明确确认两行允许偏差、包含两端、第 1 章适用范围及检测时机时使用下列入口。其他解释不得套用。
+
+```sh
+umask 077
+python3 -m scripts.o2_transcribe decision-source.json evidence batch cut2/candidate.json recorded
+python3 -m scripts.o3_lite start evidence recorded recorded/candidate.json draft.json --plans batch/plans.json --transcript recorded/event.json
+```
+
+decision-source.json 由开发侧按实际决定记录。reference、source、reviewer、recorder、decision、authorization 分别保存对话引用、来源、审核人、代录人、决定和代录授权。action 为 confirm_two_intervals。intervals 以两个原指标为键，值为上下限的十进制字符串数组，顺序为下限、上限。unit 为 mm，bounds 为 closed。scope、timing 与计划中的限定词精确一致。limits 明列未获授权内容。inputs 从已核准取材范围内的原送审包提取 snapshot_id、registry_digest、previous 候选号、plans_digest、minimum_digest 及 book_digest。摘要用 src.ontology.o3.digest 计算，禁止依照运行结果倒改确认内容。
+
+recorded/event.json 记录实际代录 UTC 时间和九项逐条映射。每条绑定来源、审核人、代录人、事件摘要和允许使用的行。receipt.json 绑定快照重放后的候选和待审清单。保留目录与交接摘要，同一目录重复运行只比对，不改时间和 ID。修订追加新目录，既有记录禁止原地编辑。摘要可检测篡改，不能独立认证对话人，代录无独立签署效力。
+
+此入口仅产出两道待审草稿。工况键空缺为 null，其他工况与例外均未知。原表检查频率和方法作为出处保留。禁止整表扩展、自动审批题目或以代录记录锁版。正式整组流程仍需相应审核与授权。
+
+## 独立审核文件与重跑
 
 1. 审核人复制 batch/decisions.json 为 decisions.json。按 minimum.json 同一键逐项核对，确认后把 status 填为 approved、rejected 或 ambiguous，并填真实 reviewer 和带时区的 at。未处理保留 pending。不要改动摘要或键。拟调整词义、条件、单位或依据时先修订提案并重新送审。将审核文件置于私有目录，设为只读。DEC 是审核人独立提供的该文件字节 SHA256。CUT 是真实审核截点，带时区。以下命令从已留存的 cut2 往后重跑。
 
