@@ -129,7 +129,7 @@ def checked_sample(row, sample):
 
 
 def cursor(db):
-    from src.storage.o1_journal import rows
+    from src.storage.o1_journal import managed, rows
 
     if db.execute("pragma user_version").fetchone()[0] != 2:
         return None
@@ -147,6 +147,7 @@ def cursor(db):
                 ),
             )
         ),
+        managed(db),
         rows(db),
     )
 
@@ -227,6 +228,15 @@ def commit(db, before):
         from src.storage.o1_journal import preserve, verify
 
         after = cursor(db)
+        if after[-2] != before[-2]:
+            from src.storage.fs_utils import check
+            from src.storage.o1_journal import enroll
+
+            check(
+                after[:3] == before[:3] and after[-1] == before[-1],
+                "mixed O1 enrollment",
+            )
+            enroll(db, before[-2])
         if after[-1] != before[-1]:
             from src.storage.freshness import binding
             from src.storage.fs_utils import check

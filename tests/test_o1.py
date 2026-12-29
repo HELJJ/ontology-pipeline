@@ -259,6 +259,10 @@ def test_journal_rejects_missing_tail_and_restores_exact_prefix(tmp_path):
     with sqlite3.connect(":memory:") as db:
         db.execute("BEGIN IMMEDIATE")
         install(db)
+        from src.storage.o1_journal import enroll
+
+        db.execute("INSERT INTO o1_managed VALUES(?)", (source,))
+        enroll(db, (), base)
         prev = None
         for n in (1, 2):
             before = rows(db)
@@ -283,12 +287,15 @@ def test_journal_rejects_missing_tail_and_restores_exact_prefix(tmp_path):
             with pytest.raises(ValueError, match="rollback"):
                 restore(stale, base)
             journal, backup, marks = paths(base)
-            tail = max(journal.iterdir())
+            tail = max(journal.glob("*.json"))
             tail.unlink()
             with pytest.raises(ValueError):
                 verify(stale, base)
             restore(stale, base, explicit=True)
             assert rows(stale) == rows(db)
+            assert stale.execute("SELECT source FROM o1_managed").fetchall() == [
+                (source,)
+            ]
             (backup / tail.name).write_bytes(b"")
             with pytest.raises(ValueError, match="divergence"):
                 verify(stale, base)
@@ -372,14 +379,15 @@ def test_dependencies_and_glyphs(guide):
         relations(art, raw, middle)
 
 
-def test_separation():
+@pytest.mark.parametrize("other", ["publish", "resolve"])
+def test_separation(other):
     from src.ontology.o1_snapshot import sha
     from src.ontology.o1_windows import role_check
 
     key = sha(b"")
     with pytest.raises(ValueError, match="overlap"):
         role_check(
-            {"service_sid": None, "sources": {key: {"decide": [""], "publish": [""]}}},
+            {"service_sid": None, "sources": {key: {"decide": [""], other: [""]}}},
             "decide",
             key,
             "",
@@ -418,3 +426,222 @@ def test_real_pipe_identity(monkeypatch):
         assert pipe.request({}, sid) == [True, {}, " " * 150000]
         thread.join(3)
         assert not thread.is_alive()
+
+
+def test_wire_replay_real_guide(guide):
+    from src.ontology.o1 import source_proof
+    from src.ontology.o1_snapshot import encode, evidence_files, replay_inputs
+    from src.storage.fs_utils import lines
+
+    doc, _, (meta, data) = guide
+    _, proof, _ = source_proof(doc, meta, data, lines(doc / "reviews.jsonl"))
+    files = evidence_files(
+        doc,
+        {
+            "cut": {
+                "kind": meta["kind"],
+                "run": meta["run_id"],
+                "source": meta["source_sha256"],
+            },
+            "data": data,
+            "proof": proof,
+        },
+    )
+    wire, decoded, raw, middle, anchors = replay_inputs(files)
+    from src.ontology.o1_rules import repair_map
+    from src.ontology.o1_snapshot import SCHEMA, sha, validate_evidence
+
+    cut = {
+        "proof": sha(files["authority.json"]),
+        "run_digest": sha(encode(meta)),
+        "source": meta["source_sha256"],
+        "result": meta["result_sha256"],
+        "run": meta["run_id"],
+        "doc_id": meta["doc_id"],
+        "kind": meta["kind"],
+        "activation": None,
+        "policy": SCHEMA,
+        "gate": sha(files["gate.json"]),
+        "gate_version": data["report"]["gate"]["version"],
+        "structure": data["report"]["gate"]["document_digest"],
+    }
+    with pytest.raises(ValueError, match="activation missing"):
+        validate_evidence(files, cut)
+    from src.ontology.o1_rules import later_review, resolution
+
+    # Real timeline only. An old event followed by actual reviews on that same
+    # result never demonstrates a separate repair. Neither do pre-existing reviews.
+    first = wire["history"][0]
+    assert later_review(wire["parent"]["meta"], first, wire["history"]) == (
+        "same_run",
+        None,
+    )
+    assert later_review(meta, first, wire["history"]) == ("new_review_required", None)
+    assert resolution({"cut": cut, "approved": False}, []) is None
+    mapped = repair_map(wire["parent"], decoded, raw, middle, wire["repair_audit"])
+    assert len(mapped) == 145 and all(m["targets"] and not m["gaps"] for m in mapped)
+    assert mapped[2]["cover_edits"]
+    assert len({v["unit"] for m in mapped for v in m["targets"]}) == 144
+    assert repair_map(wire["parent"], decoded, raw, middle, {"edits": []})[2]["gaps"]
+    assert wire == proof and decoded["units"] == data["units"]
+    assert len(raw["pages"]) == len(middle["pages"]) == 16
+    assert len(anchors) == 56
+    uid = data["units"]["units"][29]["id"]
+    assert anchors[uid][0]["page"] == 5
+    # Corrupt actual block evidence, not a review decision.
+    i, j = map(int, anchors[uid][0]["path"].split("/")[2::2])
+    raw["pages"][i]["blocks"][j]["bbox"] = []
+    with pytest.raises(ValueError, match="raw anchor"):
+        validate_evidence(dict(files, **{"raw.json": encode(raw)}), cut)
+
+
+def test_managed_only_restore(tmp_path):
+    from src.ontology.o1 import install
+    from src.storage.fs_utils import digest
+    from src.storage.o1_journal import (
+        enroll,
+        managed,
+        registration_paths,
+        restore,
+        verify,
+    )
+
+    base = tmp_path / "workbench-o1"
+    first, second = digest(b""), digest(b"\n")
+    with sqlite3.connect(":memory:") as db, sqlite3.connect(":memory:") as stale:
+        db.execute("BEGIN")
+        stale.execute("BEGIN")
+        install(db)
+        for source in (first, second):
+            before = managed(db)
+            db.execute("INSERT INTO o1_managed VALUES(?)", (source,))
+            enroll(db, before, base)
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("DELETE FROM o1_managed")
+        with pytest.raises(ValueError, match="registration"):
+            verify(stale, base)
+        with pytest.raises(ValueError, match="rollback"):
+            restore(stale, base)
+        install(stale)
+        stale.execute("INSERT INTO o1_managed VALUES(?)", (first,))
+        with pytest.raises(ValueError):
+            verify(stale, base)
+        journal, _, marks = registration_paths(base)
+        tail = max(journal.iterdir())
+        tail.unlink()
+        with pytest.raises(ValueError):
+            verify(stale, base)
+        restore(stale, base, explicit=True)
+        assert managed(stale) == (first, second)
+        verify(stale, base)
+        with sqlite3.connect(":memory:") as wrong:
+            install(wrong)
+            wrong.execute("INSERT INTO o1_managed VALUES(?)", (second,))
+            with pytest.raises(ValueError):
+                restore(wrong, base, explicit=True)
+        (marks / tail.name).unlink()
+        for operation in (verify, lambda db, b: restore(db, b, explicit=True)):
+            with pytest.raises(ValueError):
+                operation(stale, base)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows legacy guard")
+def test_guard_blocks_before_and_after_restore(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(
+        str(Path(__file__).resolve().parents[1] / "apps/workbench-api")
+    )
+    from fastapi import HTTPException
+    from ledger import Ledger
+
+    from src.ontology.o1 import install
+    from src.storage import o1_journal as journal
+    from src.storage.fs_utils import digest
+
+    base = tmp_path / "workbench-o1"
+    source = digest(b"")
+    verify = journal.verify
+    monkeypatch.setattr(journal, "verify", lambda db, root=base: verify(db, root))
+    ledger = Ledger(tmp_path / "test.sqlite")
+    ledger.project_storage = True
+    with sqlite3.connect(":memory:") as db, sqlite3.connect(":memory:") as stale:
+        install(db)
+        db.execute("INSERT INTO o1_managed VALUES(?)", (source,))
+        journal.enroll(db, (), base)
+        stale.execute("BEGIN")
+        for phase in ("before", "after", "broken"):
+            if phase == "after":
+                journal.restore(stale, base, explicit=True)
+            if phase == "broken":
+                next(journal.registration_paths(base)[1].iterdir()).unlink()
+            with pytest.raises(HTTPException) as denied:
+                ledger.require_operator(stale, source, None)
+            assert denied.value.status_code == 403
+
+
+@pytest.mark.parametrize("written", [1, 2, 3])
+def test_registration_interrupted_before_sqlite_commit(tmp_path, monkeypatch, written):
+    from src.ontology.o1 import install
+    from src.storage import o1_journal as journal
+    from src.storage.fs_utils import digest
+
+    base = tmp_path / "workbench-o1"
+    source = digest(b"")
+    create = journal._create
+    count = 0
+
+    def interrupt(path, payload):
+        nonlocal count
+        create(path, payload)
+        count += 1
+        if count == written:
+            raise InterruptedError
+
+    monkeypatch.setattr(journal, "_create", interrupt)
+    with sqlite3.connect(":memory:") as db:
+        install(db)
+        db.execute("BEGIN")
+        db.execute("INSERT INTO o1_managed VALUES(?)", (source,))
+        with pytest.raises(InterruptedError):
+            journal.enroll(db, (), base)
+        db.rollback()
+        db.execute("BEGIN")
+        with pytest.raises(ValueError):
+            journal.verify(db, base)
+        with pytest.raises(ValueError):
+            journal.restore(db, base)
+        if written < 3:
+            with pytest.raises(ValueError):
+                journal.restore(db, base, explicit=True)
+            assert not journal.managed(db)
+        else:
+            journal.restore(db, base, explicit=True)
+            assert journal.managed(db) == (source,)
+            journal.verify(db, base)
+
+
+def test_cursor_and_freshness_bind_enrollment(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(
+        str(Path(__file__).resolve().parents[1] / "apps/workbench-api")
+    )
+    from storage_bridge import cursor
+
+    from src.ontology.o1 import install
+    from src.storage.freshness import binding
+    from src.storage.fs_utils import digest
+
+    with sqlite3.connect(":memory:") as db:
+        db.executescript("""
+            PRAGMA user_version=2;
+            CREATE TABLE events(seq,batch,event);
+            CREATE TABLE heads(batch,state);
+            CREATE TABLE active_results(document_id,result_sha256);
+            CREATE TABLE preparations(document_id,result_sha256,status);
+        """)
+        install(db)
+        before = cursor(db)
+        initial = binding(db)
+        source = digest(b"")
+        db.execute("INSERT INTO o1_managed VALUES(?)", (source,))
+        assert cursor(db)[:-2] == before[:-2] and cursor(db)[-2:] == ((source,), ())
+        after = binding(db)
+        assert after.pop("o1_managed") and after == initial

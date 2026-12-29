@@ -9,7 +9,7 @@ from src.step1_ingest.processing.quality_gate import decide, eligible_waiver_uni
 
 from .o3 import require
 
-POLICY = "o1.pdf.2"
+POLICY = "o1.pdf.3"
 
 
 def signature(value):
@@ -276,6 +276,7 @@ def candidate(ctx, uid, events):
     p = ctx["prior"].get(uid)
     if (
         not ctx["approved"]
+        or ctx.get("returns")
         or not p
         or not p["same_context"]
         or uid in ctx.get("dependencies", {})
@@ -422,6 +423,20 @@ def project(ctx, events):
             anchored.discard(uid)
         effective[uid] = e
     reasons = []
+    returns = {}
+    for ref, item in ctx.get("returns", {}).items():
+        digest = resolution(ctx, events)
+        receipt = {"mapping": signature(item), "decisions": digest}
+        last = effective.get(ref, {})
+        closed = (
+            not item["block"]
+            and digest
+            and last.get("action") == "resolve"
+            and last.get("evidence") == receipt
+        )
+        returns[ref] = {"plan": item, "receipt": receipt, "closed": bool(closed)}
+        if not closed:
+            reasons.append("unresolved_" + ref)
     # Recheck the source of each surviving inheritance against later cuts too.
     # A revoke on the old unit must never leave a usable inherited decision.
     for uid, inherited in effective.items():
@@ -513,6 +528,7 @@ def project(ctx, events):
         "units": included,
         "exclusions": excluded,
         "decisions": events,
+        "returns": returns,
         "token": token(ctx, events),
         "inheritance": pending,
         "samples": samples,
@@ -535,7 +551,16 @@ def check_event(ctx, events, event):
     )
     require(
         action
-        in ("identity", "confirm", "reject", "revoke", "reanchor", "inherit", "sample"),
+        in (
+            "identity",
+            "confirm",
+            "reject",
+            "revoke",
+            "reanchor",
+            "inherit",
+            "sample",
+            "resolve",
+        ),
         "bad decision",
     )
     if action not in ("reject", "revoke"):
@@ -546,6 +571,28 @@ def check_event(ctx, events, event):
         )
     if action == "revoke":
         require(latest and latest["action"] != "revoke", "no effective decision")
+    if uid.startswith("return:"):
+        item = ctx["returns"][uid]
+        if action == "revoke":
+            return
+        digest = resolution(ctx, events)
+        actors = {
+            json.loads(e["event"])["command"]["actor"] for e in ctx["proof"]["history"]
+        }
+        actors.update(
+            e["actor"] for e in current if not e["unit"].startswith("return:")
+        )
+        require(
+            action == "resolve"
+            and not item["block"]
+            and digest
+            and event["actor"] in ctx["proof"]["resolvers"]
+            and event["actor"] not in actors
+            and event["evidence"] == {"mapping": signature(item), "decisions": digest},
+            "incomplete or unauthorized return resolution",
+        )
+        return
+    require(action != "resolve", "resolution requires a return")
     if uid == "document":
         require(action in ("identity", "reject", "revoke"), "document only")
         return
@@ -619,3 +666,164 @@ def check_identity(manifest, data):
         and [u["order"] for u in units] == list(range(len(units))),
         "reading order",
     )
+
+
+def is_return(e):
+    return (
+        e["action"] == "review"
+        and json.loads(e["event"])["command"]["review"] == "changes_requested"
+    )
+
+
+def repair_map(old, data, raw, middle, audit):
+    """Index the full old scope, including units split/merged across a repair."""
+    by_anchor = defaultdict(list)
+    for u in data["units"]["units"]:
+        for k in key(u):
+            by_anchor[k].append(u)
+    result = []
+    for u in old["artifact"]["units"]:
+        targets = {}
+        gaps = []
+        edits = []
+        for k in key(u):
+            matches = by_anchor[k]
+            # The verified cover OCR correction changes both the heading and its box.
+            # Require the exact recorded edit and physical block, never fuzzy matching.
+            if (
+                not matches
+                and k[0] == 1
+                and u["role"] == "heading"
+                and len(key(u)) == 1
+            ):
+                for edit in audit["edits"]:
+                    if len(edit) != 6 or edit[0] != 1 or edit[2] != u["source_text"]:
+                        continue
+                    path = f"/pages/0/blocks/{edit[1]}"
+                    candidates = by_anchor[(1, tuple(edit[5]))]
+                    if (
+                        len(candidates) == 1
+                        and candidates[0]["role"] == "heading"
+                        and candidates[0]["source_text"] == edit[3]
+                        and u["sources"][0]["block"]
+                        == path
+                        == candidates[0]["sources"][0]["block"]
+                    ):
+                        matches = candidates
+                        edits.append(edit)
+            if len(matches) != 1 or len(edits) > 1:
+                gaps.append([k[0], list(k[1])])
+            else:
+                targets[matches[0]["id"]] = matches[0]
+        result.append(
+            {
+                "old": u["id"],
+                "order": u["order"],
+                "old_text": signature(u["source_text"]),
+                "old_locations": anchors(u, old["raw"], old["middle"]),
+                "gaps": gaps,
+                "cover_edits": edits,
+                "targets": [
+                    {
+                        "unit": v["id"],
+                        "order": v["order"],
+                        "text": signature(v["source_text"]),
+                        "locations": anchors(v, raw, middle),
+                    }
+                    for v in targets.values()
+                ],
+            }
+        )
+    return result
+
+
+def later_review(meta, previous, history):
+    if (
+        previous["run_id"] == meta["run_id"]
+        or previous["result_sha256"] == meta["result_sha256"]
+    ):
+        return "same_run", None
+    later = [
+        r
+        for r in history
+        if r["run_id"] == meta["run_id"] and r["seq"] > previous["seq"]
+    ]
+    if (
+        len(later) >= 2
+        and all(r["action"] == "review" for r in later[-2:])
+        and [json.loads(r["event"])["command"]["review"] for r in later[-2:]]
+        == ["in_review", "approved"]
+    ):
+        return None, [r["seq"] for r in later[-2:]]
+    return "new_review_required", None
+
+
+def return_plan(proof, data, raw, middle):
+    """Only a distinct verified repair with a later whole-document review can resolve a return."""
+    meta = proof["meta"]
+    history = proof["history"]
+    plans = {}
+    for e in history:
+        if not is_return(e):
+            continue
+        rid = e["run_id"]
+        item = {
+            "event": e,
+            "target_run": meta["run_id"],
+            "target_result": meta["result_sha256"],
+            "block": "same_run",
+        }
+        plans["return:" + str(e["seq"])] = item
+        block, review = later_review(meta, e, history)
+        if block == "same_run":
+            continue
+        old = (
+            proof["parent"]
+            if rid == meta.get("parent_run_id")
+            else proof["returned_runs"][rid]
+        )
+        require(
+            meta["kind"] == "repair"
+            and old["meta"]["run_id"] == rid
+            and old["meta"]["source_sha256"] == meta["source_sha256"]
+            and old["meta"]["result_sha256"] == e["result_sha256"],
+            "unbound return",
+        )
+        audit = proof["repair_audit"]
+        require(
+            audit["source"] == meta["source_sha256"]
+            and audit["derived"] == meta["result_sha256"],
+            "repair audit binding",
+        )
+        mapping_rows = repair_map(old, data, raw, middle, audit)
+        item.update(
+            mapping=mapping_rows,
+            old_run_digest=signature(old["meta"]),
+            block="incomplete_map",
+        )
+        if not mapping_rows or any(r["gaps"] or not r["targets"] for r in mapping_rows):
+            continue
+        item.update(block=block, review=review)
+    return plans
+
+
+def resolution(ctx, events):
+    current = [
+        e
+        for e in events
+        if e["cut"] == ctx["cut"] and not e["unit"].startswith("return:")
+    ]
+    latest = {e["unit"]: e for e in current}
+    if not ctx["approved"] or latest.get("document", {}).get("action") != "identity":
+        return None
+    required = (
+        set(ctx["data"]["report"]["gate"]["purposes"]["cq"]["released"])
+        | set(ctx["prior"])
+        | ctx["mandatory"]
+    )
+    if any(
+        latest.get(uid, {}).get("action") not in ("confirm", "reject")
+        for uid in required
+    ):
+        return None
+    return signature([ctx["cut"], current])

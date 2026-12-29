@@ -13,7 +13,7 @@
 
 以下均为运维说明，不能代替部署、选版、审核或发布授权。Windows 端安装工作台依赖和 pywin32。使用受保护的代码、解释器、环境和工作目录，专用非交互服务账号运行 python -B -m scripts.o1 serve，客户端只调用同模块的子命令。客户端进程不打开 SQLite。服务使用拒绝远程连接的单实例本机命名管道，客户端校验所有者，服务端读取 Windows 令牌 SID，拒绝管理员组成员及服务自身代审。令牌不用于代理文件操作。禁止共用账号。旧工作台对登记为 O1 管控的来源拒绝直接激活或提交，其他来源流程保留。
 
-管理员预先在 C:/ProgramData/OntologyPipeline/O1/authority.json 登记 root（规范化 v2 数据根绝对路径）、service_sid、sources 和 references。文件及父目录由 SYSTEM 或 Administrators 持有，其他人只能读取。sources 的键为获权原件摘要，值用 derive、register、activate、transition、status、decide、inherit、sample、restore、publish 分列实名 SID 数组。选版、整篇审核、逐项审核、继承、抽查、恢复和发布互斥。恢复人员须对整个台账有权限。references 按原件摘要、外标代号索引审核过的外部版本及证据记录。修改后重启服务重新分配管道 ACL。未配权限时拒绝。
+管理员预先在 C:/ProgramData/OntologyPipeline/O1/authority.json 登记 root（规范化 v2 数据根绝对路径）、service_sid、sources 和 references。文件及父目录由 SYSTEM 或 Administrators 持有，其他人只能读取。sources 的键为获权原件摘要，值用 derive、register、activate、transition、status、decide、inherit、sample、restore、resolve、publish 分列实名 SID 数组。选版、整篇审核、逐项审核、继承、抽查、退回解阻、恢复和发布互斥。恢复人员须对整个台账有权限。references 按原件摘要、外标代号索引审核过的外部版本及证据记录。修改后重启服务重新分配管道 ACL。未配权限时拒绝。
 
 工作台目录、数据根、docs、operations、正式库、备份和发布目录仅服务账号、SYSTEM 和本机管理员可访问。检查 ACL 继承，禁止审核者直写 SQLite、日志、源文件、代码和配置。服务端要求规范 v2 绑定、完整四索引与新鲜度校验。命令按需通过已有 Ledger 和 VersionStore 写入。运维人员按既有流程在派生、登记、选版和整篇审核后核投影及重建四索引，确认服务内存状态刷新。禁止用迁移库冒充工作台。
 
@@ -49,13 +49,22 @@ reanchor 只记录证据对应。历史项确认前必须先重锚，新项单�
 
 预先建立三个私有目录，主日志位于数据根 operations/o1-log，独立备份位于工作台目录 backups/o1-log，高水位记录位于工作台同级 o1-checkpoints- 加工作台目录名。高水位目录应使用独立保全介质并保护历史记录，禁止与库一起回滚。每次追加先校验前缀，再写三处不可重用的序号文件，最后提交 SQLite 和投影摘要。高水位记录包含全局计数、链摘要及各来源末序号与摘要。正常启动与新鲜度检查不自动接受旧前缀。
 
-发现回退时停服、保全现场，在 stopped.json 维护屏障内由获权人员调用 restore $source。仅允许备份与独立截点可核对、数据库为严格前缀的显式恢复。主记录缺失可从对应备份恢复。高水位、备份或历史冲突时停止，不能删尾或以 SQLite 重建可信起点。恢复后核对工作台现有投影和四索引，再恢复服务。所有信任介质同时被特权人员回滚超出本地校验能力。
+三处目录下各有 managed 子目录，单独按登记次序追加原件摘要，截点记录序号、摘要和前缀链。第一次登记即保全，包括没有任何逐项事件的来源。不得改删、重排或从旧库自动补造登记。旧库已有未保全登记时保持停服，须由管理员独立核定历史与可信登记后再安排迁移。事件来源必须已登记。旧入口提交和激活、启动、账本投影与新鲜度都校验该登记。缺登记或任意不一致时先隔离，禁止改用旧入口。
+
+发现回退时停服、保全现场，在 stopped.json 维护屏障内由获权人员调用 restore $source。仅允许备份与独立截点可核对、数据库为严格前缀的显式恢复。主记录缺失可从对应备份恢复。高水位、备份或历史冲突时停止，不能删尾或以 SQLite 重建可信起点。三份写入尚未齐全时保留现场，不得凭单份推定成功。备份及独立截点完整、主记录缺失时允许补回主记录。三份齐全而 SQLite 未提交时只允许显式恢复旧前缀。解除维护前复验登记、事件、projected_ledger 和四索引，必要时由管理员通过 bind_ledger 重新协调并按原流程发布索引，再恢复服务。所有信任介质同时被特权人员回滚超出本地校验能力。
+
+## 退回、另版复核与解阻
+
+1. 退回前先撤 230 的当前登记。每次登记、选版或整篇审核后按工作台要求完成投影和索引重建。获权人员通过 status $source --history-only 对照原始事件及 O1 台账，不生成操作令牌。完整 status $source 的 returns 按 return:原事件序号列出理由、版本、定位、阻断原因和闭合状态。真实退回一直保留，同版再次进入审核或批准仍为 same_run，不得发布。
+2. 对同一原件按既有流程登记并选用另一个可复验的 repair。支持从原基线或同一基线下有退回记录的修复版转到另版。没有合格新修复时保持隔离，不能改 run 名或重复派生相同结果来消解。核对所有旧单元的页、框、原文摘要和新目标，合表分别追踪旧项。仅封面题头允许按精确修复审计核对改框，缺项或歧义为 incomplete_map。正文 patch、overlay、无关历史和不明来源不在此解阻权限内。
+3. 退回之后必须在目标版重新完成 in_review 和 approved 两步整篇复核，不能沿用退回前审批。未完成显示 new_review_required。有退回历史时禁止继承，须重新核身份及阅读顺序，并对全部 CQ 放行项、历史映射项及强制项逐项重锚确认或拒绝。核对原退回理由是否已处理，不能用自动映射代替判断。
+4. 独立 resolve 人员逐条核 status 返回的计划和实际修复证据。仅在问题确已解决且 receipt.decisions 非空时执行 python -B -m scripts.o1 resolve $source $ref --mapping $mapping --reason $basis --token $token。$ref 为 return: 加原序号，$mapping 取该项 receipt.mapping，$basis 记录实际复核依据。每次重新读取令牌。决定绑定修复版、旧事件、物理映射和本轮决定摘要。任何未闭合项阻断整篇。逐项决定改变使原解阻失效，获权决定人员也可用 decide $source $ref revoke --reason $basis --token $token 追加撤销。重新解阻须再复核。授权人员清单或审核截点变化需重新核验，发布和接收均独立重算。
 
 ## 发布与接收
 
-另获发布授权后执行 publish $source --token $token。目录 operations/o1-releases 预先设为发布服务私有。暂存、验证文件句柄和卷文件 ID、封只读 ACL、复查后原子更名。未完成目录不分发。只读证据包内有全文，限制在验收服务和获权复核者范围。发布后发生撤销或新审前先撤除 230 登记，未做跨端自动同步。
+收发双方使用 o1.pdf.3，旧快照不得沿用。两端共用 validate_evidence，解码完整 raw 和 middle 对象，重建 M6，检查所有 CQ 放行项的物理定位后重算映射。仅页码和块下标访问使用 pages 数组。另获发布授权后执行 publish $source --token $token。目录 operations/o1-releases 预先设为发布服务私有。暂存、验证文件句柄和卷文件 ID、封只读 ACL、复查后原子更名。未完成目录不分发。只读证据包内有全文，限制在验收服务和获权复核者范围。发布后发生撤销或新审前先撤除 230 登记，未做跨端自动同步。
 
-230 管理员经独立受控通道核验后原子安装唯一当前记录到 /etc/ontology-pipeline/o1/原件摘要.json，由 root 管理且只读。使用 UTF-8、键排序、无多余空格、单个 LF。字段为 source、result、publisher、token、snapshot_id、manifest_sha256、o1_head、references_sha256。核对独立外标登记和日志末端，不得以包自证。目录名等于 snapshot_id，私有目录 0500、文件 0400，禁止链接和多余文件。安装相同解析与门禁依赖。执行 python -B -m scripts.o1 verify $source $directory，任何错误停止。消费端独立回放 M6、审核事件、头、历史覆盖、孤题、依赖、抽查和有效决定。下游只使用 consume 返回的准入单元和受控定位信息，禁止直接分发全包。
+230 管理员经独立受控通道核验后原子安装唯一当前记录到 /etc/ontology-pipeline/o1/原件摘要.json，由 root 管理且只读。使用 UTF-8、键排序、无多余空格、单个 LF。字段为 source、result、publisher、token、snapshot_id、manifest_sha256、o1_head、references_sha256、resolvers_sha256。核对独立外标登记、授权解阻人员 SID 排序数组的规范 JSON 摘要和日志末端，不得以包自证。目录名等于 snapshot_id，私有目录 0500、文件 0400，禁止链接和多余文件。安装相同解析与门禁依赖。执行 python -B -m scripts.o1 verify $source $directory，任何错误停止。消费端独立回放 M6、审核事件、头、历史覆盖、孤题、依赖、抽查和有效决定。下游只使用 consume 返回的准入单元和受控定位信息，禁止直接分发全包。
 
 ## 隔离复验
 

@@ -27,6 +27,7 @@ def main():
         "restore",
         "inherit",
         "sample",
+        "resolve",
     ):
         p = sub.add_parser(action)
         p.add_argument("source")
@@ -42,11 +43,17 @@ def main():
                 p.add_argument(
                     "review", choices=["in_review", "approved", "changes_requested"]
                 )
+        if action == "status":
+            p.add_argument("--history-only", action="store_true")
+        if action == "resolve":
+            p.add_argument("ref")
+            p.add_argument("--mapping", required=True)
+            p.add_argument("--reason", required=True)
         if action == "sample":
             p.add_argument("unit")
             p.add_argument("finding", choices=["pass", "fail"])
             p.add_argument("--reason", required=True)
-        if action in ("decide", "publish", "inherit", "sample"):
+        if action in ("decide", "publish", "inherit", "sample", "resolve"):
             p.add_argument("--token", required=True)
         if action == "decide":
             p.add_argument("unit")
@@ -106,6 +113,7 @@ def dispatch(payload, actor, privileged):
             "decide",
             "inherit",
             "sample",
+            "resolve",
             "status",
             "publish",
             "restore",
@@ -152,6 +160,12 @@ def execute(a, actor):
             LOCK,
         ):
             db.execute("BEGIN IMMEDIATE")
+            from src.ontology.o1_windows import role_check
+            from src.storage.o1_journal import registrations
+
+            config = authority()[1]
+            for enrolled in registrations(ROOT.parent, mirror=True):
+                role_check(config, "restore", enrolled, actor)
             restore(db, explicit=True)
         return
     require(not before["issues"], "unavailable workbench")
@@ -226,8 +240,12 @@ def execute(a, actor):
             return
 
         def snapshot_context():
+            config = authority()[1]
             return capture(
-                db, doc, authority()[1].get("references", {}).get(a.source, {})
+                db,
+                doc,
+                config.get("references", {}).get(a.source, {}),
+                sorted(config["sources"][a.source].get("resolve", [])),
             )
 
         require(
@@ -236,6 +254,36 @@ def execute(a, actor):
             ).fetchone(),
             "managed source required",
         )
+        if a.action == "status" and getattr(a, "history_only", False):
+            from src.ontology.o1_rules import is_return
+            from src.storage.fs_utils import lines
+
+            history = lines(doc / "reviews.jsonl")
+            require(
+                all(e["source_sha256"] == a.source for e in history)
+                and [(e["seq"], e["batch"], e["event"]) for e in history]
+                == list(
+                    map(
+                        tuple,
+                        db.execute(
+                            "SELECT seq,batch,event FROM events WHERE substr(batch,1,65)=? ORDER BY seq",
+                            (a.source + ":",),
+                        ),
+                    )
+                ),
+                "history drift",
+            )
+            print(
+                json.dumps(
+                    {
+                        "history": history,
+                        "returns": [e for e in history if is_return(e)],
+                        "events": log(db, a.source),
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            return
         ctx = snapshot_context()
         require(ctx["cut"]["source"] == a.source, "wrong source")
         events = log(db, a.source)
@@ -254,6 +302,7 @@ def execute(a, actor):
                         "suspended": view["suspended"],
                         "inheritance": view["inheritance"],
                         "events": events,
+                        "returns": view["returns"],
                         "units": view["units"],
                         "exclusions": view["exclusions"],
                         "reanchor": ctx["prior"],
@@ -261,8 +310,21 @@ def execute(a, actor):
                     ensure_ascii=False,
                 )
             )
-        elif a.action in ("decide", "sample", "inherit"):
-            if a.action == "decide":
+        elif a.action in ("decide", "sample", "inherit", "resolve"):
+            if a.action == "resolve":
+                receipt = view["returns"][a.ref]["receipt"]
+                require(a.mapping == receipt["mapping"], "wrong return mapping")
+                append(
+                    db,
+                    ctx,
+                    actor,
+                    "resolve",
+                    a.ref,
+                    a.reason,
+                    a.token,
+                    evidence=receipt,
+                )
+            elif a.action == "decide":
                 require(
                     a.decision
                     in ("confirm", "reject", "reanchor", "identity", "revoke"),
@@ -335,6 +397,7 @@ def execute(a, actor):
                         "manifest_sha256": sha(files["manifest.json"]),
                         "o1_head": json.loads(files["manifest.json"])["o1_head"],
                         "references_sha256": sha(encode(ctx["proof"]["registry"])),
+                        "resolvers_sha256": sha(encode(ctx["proof"]["resolvers"])),
                     },
                     sort_keys=True,
                     separators=(",", ":"),

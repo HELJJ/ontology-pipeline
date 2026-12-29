@@ -19,10 +19,12 @@ def binding(db):
             "SELECT document_id,result_sha256 FROM preparations WHERE status='ready'"
         )
     )
-    from .o1_journal import rows
+    from .o1_journal import managed, rows
 
     decisions = rows(db)
+    enrolled = managed(db)
     return dict(
+        **({"o1_managed": digest(encode(enrolled))} if enrolled else {}),
         **({"o1": digest(encode(decisions))} if decisions else {}),
         events=digest(encode(events)),
         heads=digest(encode(heads)),

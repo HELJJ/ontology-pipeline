@@ -14,6 +14,71 @@ def paths(base):
     )
 
 
+def managed(db):
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='o1_managed'"
+    ).fetchone():
+        return ()
+    return tuple(
+        r[0] for r in db.execute("SELECT source FROM o1_managed ORDER BY rowid")
+    )
+
+
+def registration_paths(base):
+    return tuple(d / "managed" for d in paths(base))
+
+
+def registrations(base, *, mirror=False):
+    dirs = registration_paths(base)
+    if not any(d.exists() or d.is_symlink() for d in dirs):
+        return ()
+    if mirror:
+        dirs = (dirs[1], dirs[1], dirs[2])
+    entries = []
+    prev = digest(encode([]))
+    for n, (a, b, c) in enumerate(zip(*map(_names, dirs), strict=True), 1):
+        frame = _file(a)
+        source = json.loads(frame)
+        check(
+            isinstance(source, str)
+            and re.fullmatch("[a-f0-9]{64}", source)
+            and source not in entries
+            and frame == _file(b) == encode(source),
+            "O1 registration conflict",
+        )
+        prev = digest(encode([prev, source]))
+        check(
+            _file(c) == encode([n, source, prev]), "O1 registration high water mismatch"
+        )
+        entries.append(source)
+    return tuple(entries)
+
+
+def enroll(db, prior, base=DATA):
+    current = managed(db)
+    check(
+        registrations(base) == prior == current[:-1]
+        and len(current) == len(prior) + 1
+        and rows(db) == read_log(base)
+        and all(r[0] in prior for r in rows(db)),
+        "O1 registration prefix",
+    )
+    prev = digest(encode([]))
+    for source in current:
+        check(re.fullmatch("[a-f0-9]{64}", source), "O1 registration source")
+        prev = digest(encode([prev, source]))
+    for folder in paths(base):
+        check(folder.resolve() == folder, "O1 redirected journal")
+        folder.mkdir(parents=True, exist_ok=True)
+    for i, d in enumerate(registration_paths(base)):
+        check(d.resolve() == d, "O1 redirected registration")
+        _create(
+            d / f"{len(current):020}.json",
+            encode(current[-1] if i < 2 else [len(current), current[-1], prev]),
+        )
+    verify(db, base)
+
+
 def rows(db):
     if not db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='o1_events'"
@@ -55,7 +120,16 @@ def _file(p):
 
 def _names(folder):
     check(folder.resolve() == folder and folder.is_dir(), "missing O1 journal", folder)
-    entries = sorted(folder.iterdir())
+    entries = sorted(
+        p
+        for p in folder.iterdir()
+        if not (
+            folder.name != "managed"
+            and p.name == "managed"
+            and p.is_dir()
+            and not p.is_symlink()
+        )
+    )
     check(
         all(p.name == f"{i:020}.json" for i, p in enumerate(entries, 1)),
         "O1 journal gap",
@@ -63,10 +137,12 @@ def _names(folder):
     return entries
 
 
-def read_log(base):
+def read_log(base, *, mirror=False):
     dirs = paths(base)
     if not any(d.exists() for d in dirs):
         return ()
+    if mirror:
+        dirs = (dirs[1], dirs[1], dirs[2])
     log, backup, marks = map(_names, dirs)
     check(len(log) == len(backup) == len(marks), "O1 incomplete commit")
     records = []
@@ -82,6 +158,11 @@ def read_log(base):
 
 
 def verify(db, base=DATA):
+    enrolled = registrations(base)
+    check(
+        managed(db) == enrolled and all(r[0] in enrolled for r in rows(db)),
+        "O1 registration rollback or missing source",
+    )
     check(rows(db) == read_log(base), "O1 rollback or unjournaled decision")
 
 
@@ -93,6 +174,11 @@ def _create(p, b):
 
 def preserve(db, prior, base=DATA):
     records = rows(db)
+    enrolled = registrations(base)
+    check(
+        managed(db) == enrolled and all(r[0] in enrolled for r in records),
+        "O1 unregistered event",
+    )
     tail = records[len(prior) :]
     check(
         read_log(base) == prior
@@ -123,16 +209,35 @@ def restore(db, base=DATA, *, explicit=False):
     """Normal startup never blesses a rolled-back DB. Maintenance only replays an exact prefix."""
     check(db.in_transaction, "O1 recovery requires transaction")
     if explicit:
-        log, backup, marks = paths(base)
-        checkpoints = _names(marks)
-        copies = _names(backup)
-        check(len(copies) == len(checkpoints), "O1 backup incomplete")
-        for p, mark in zip(copies, checkpoints, strict=True):
-            if not (log / p.name).exists():
-                _create(log / p.name, _file(p))
+        verified = registrations(base, mirror=True)
+        records = read_log(base, mirror=True)
+        check(
+            all(r[0] in verified for r in records)
+            and managed(db) == verified[: len(managed(db))]
+            and rows(db) == records[: len(rows(db))],
+            "O1 conflicting restore prefix",
+        )
+        for dirs in (registration_paths(base), paths(base)):
+            if not any(d.exists() for d in dirs):
+                continue
+            log, backup, marks = dirs
+            copies, checkpoints = _names(backup), _names(marks)
+            check(len(copies) == len(checkpoints), "O1 backup incomplete")
+            check(log.resolve() == log, "O1 redirected log")
+            for p in copies:
+                if not (log / p.name).exists():
+                    _create(log / p.name, _file(p))
+    enrolled = registrations(base)
+    existing = managed(db)
+    check(
+        existing == enrolled or (explicit and existing == enrolled[: len(existing)]),
+        "O1 registration rollback",
+    )
     archive = read_log(base)
+    check(all(r[0] in enrolled for r in archive), "O1 missing source")
     current = rows(db)
-    if current == archive:
+    if current == archive and existing == enrolled:
+        verify(db, base)
         return
     check(
         explicit and archive[: len(current)] == current,
@@ -141,5 +246,8 @@ def restore(db, base=DATA, *, explicit=False):
     from src.ontology.o1 import install
 
     install(db)
+    db.executemany(
+        "INSERT INTO o1_managed VALUES(?)", [(s,) for s in enrolled[len(existing) :]]
+    )
     db.executemany("INSERT INTO o1_events VALUES(?,?,?)", archive[len(current) :])
     verify(db, base)

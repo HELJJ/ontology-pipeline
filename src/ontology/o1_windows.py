@@ -109,6 +109,7 @@ def role_check(data, role, source, actor):
             "restore",
             "sample",
             "inherit",
+            "resolve",
         )
     ]
     require(

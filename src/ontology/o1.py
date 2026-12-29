@@ -13,11 +13,13 @@ from .o1_rules import (
     POLICY,
     check_event,
     check_identity,
+    is_return,
     mapping,
     needs_decision,
     plan,
     project,
     relations,
+    return_plan,
     signature,
     token,
 )
@@ -34,47 +36,58 @@ def source_proof(doc, meta, data, history):
             "middle": read(path / "middle_json.json"),
         }
 
-    foreign = [e for e in history if e["run_id"] != meta["run_id"]]
     parent = None
-    if foreign:
+    repairs = {}
+    foreign = []
+    for rid in sorted({e["run_id"] for e in history} - {meta["run_id"]}):
+        events = [e for e in history if e["run_id"] == rid]
+        old, base = verify_run(doc, rid)
         check(
-            all(
+            old["source_sha256"] == meta["source_sha256"]
+            and all(
                 e["action"] in ("review", "waiver", "revoke_waiver")
-                and json.loads(e["event"])["command"].get("review")
-                != "changes_requested"
-                and e["run_id"] == meta.get("parent_run_id")
-                for e in foreign
-            ),
-            "unresolved prior edit or refusal",
-        )
-        old, base = verify_run(doc, meta["parent_run_id"])
-        check(
-            all(
-                e["source_sha256"] == old["source_sha256"]
+                and e["source_sha256"] == old["source_sha256"]
                 and e["result_sha256"] == old["result_sha256"]
                 and e["structured_sha256"]
                 == old["files"]["parsed/structured_content.json"]
-                for e in foreign
+                for e in events
             ),
-            "prior binding",
+            "prior binding or unsupported edit",
         )
-        revision(
-            foreign,
-            old,
-            doc / "runs" / old["run_id"] / "parsed/structured_content.json",
-        )
-        parent = {
+        revision(events, old, doc / "runs" / rid / "parsed/structured_content.json")
+        record = {
             **raw(old),
             "meta": old,
             "artifact": base["units"],
             "structured": base["structured"],
             "report": base["report"],
         }
+        if rid == meta.get("parent_run_id"):
+            parent = record
+            foreign = events
+        else:
+            check(
+                old["kind"] == "repair"
+                and old["parent_run_id"] == meta.get("parent_run_id")
+                and any(is_return(e) for e in events),
+                "unrelated repair history",
+            )
+            repairs[rid] = record
     evidence = raw(meta)
     prior = mapping(data, foreign, parent, **evidence)
     return (
         prior,
-        {"meta": meta, "history": history, "parent": parent},
+        {
+            "meta": meta,
+            "history": history,
+            "parent": parent,
+            "returned_runs": repairs,
+            "repair_audit": read(
+                doc / "runs" / meta["run_id"] / "parsed/_intermediate/audit.json"
+            )
+            if meta["kind"] == "repair"
+            else None,
+        },
         relations(data["units"], **evidence),
     )
 
@@ -90,7 +103,7 @@ def active(db, s, r):
     check(row and row[0] == r, "inactive result")
 
 
-def capture(db, doc, registry=None):
+def capture(db, doc, registry=None, resolvers=None):
     guard_batch(doc.name)
     check(db.in_transaction, "unlocked authority")
     rid = read(doc / "current.json")["run_id"]
@@ -156,7 +169,8 @@ def capture(db, doc, registry=None):
         history, meta, doc / "runs" / rid / "parsed/structured_content.json"
     )
     check(
-        not state.key and not state.overlay,
+        (not state.key or any(is_return(e) and e["run_id"] == rid for e in history))
+        and not state.overlay,
         "edited revision requires fresh verified run",
     )
     head = db.execute(
@@ -199,6 +213,7 @@ def capture(db, doc, registry=None):
     proof.update(
         head=head[0] if head else None,
         registry=registry or {},
+        resolvers=resolvers or [],
         heads=dict(
             db.execute(
                 "SELECT batch,state FROM heads WHERE substr(batch,1,65)=?", (s + ":",)
@@ -232,7 +247,13 @@ def capture(db, doc, registry=None):
     }
     return {
         "cut": cut,
-        "approved": approved,
+        "approved": approved and not state.key,
+        "returns": return_plan(
+            proof,
+            data,
+            read(doc / "runs" / rid / "parsed/structured_content.json"),
+            read(doc / "runs" / rid / "parsed/middle_json.json"),
+        ),
         "prior": prior,
         "data": data,
         "proof": proof,
@@ -247,6 +268,8 @@ def install(db):
         source TEXT NOT NULL,seq INTEGER NOT NULL,event TEXT NOT NULL,
         PRIMARY KEY(source,seq))""")
     for op in ("UPDATE", "DELETE"):
+        db.execute(f"""CREATE TRIGGER IF NOT EXISTS retain_managed_{op} BEFORE {op} ON o1_managed
+                       BEGIN SELECT RAISE(ABORT,'append only'); END""")
         db.execute(f"""CREATE TRIGGER IF NOT EXISTS retain_o1_{op} BEFORE {op} ON o1_events
                        BEGIN SELECT RAISE(ABORT,'append only'); END""")
     db.execute("""CREATE TRIGGER IF NOT EXISTS sequence_o1 BEFORE INSERT ON o1_events
@@ -277,6 +300,7 @@ def log(db, source):
                 "identity",
                 "inherit",
                 "sample",
+                "resolve",
             ),
             "broken review log",
         )

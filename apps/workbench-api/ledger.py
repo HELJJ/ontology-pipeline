@@ -300,6 +300,44 @@ class Ledger:
         raise HTTPException(422, "缺少已核验的 M6/M7 产物，无法执行豁免放行")
 
     def require_operator(self, db, source, actor):
+        import os
+
+        path = getattr(self, "path", None)
+        bound = path is not None and (
+            (path.name == "workbench.sqlite" and path.parent.name == "operations")
+            or (path.name == "rollback.sqlite" and path.parent.name == "wb")
+        )
+        if (
+            bound
+            or getattr(self, "project_storage", False)
+            or os.getenv("ONTOLOGY_DATA_ROOT")
+        ):
+            try:
+                from src.storage.o1_journal import verify
+
+                if bound:
+                    from src.storage.cutover import ledger_path
+                    from src.storage.fs_utils import DATA
+
+                    if path.resolve() != ledger_path(DATA):
+                        raise ValueError("wrong O1 custody root")
+                verify(db)
+            except (
+                OSError,
+                ValueError,
+                KeyError,
+                TypeError,
+                sqlite3.Error,
+                IndexError,
+            ) as error:
+                raise HTTPException(403, "O1 custody mismatch") from error
+        elif (
+            db.execute("SELECT 1 FROM sqlite_master WHERE name='o1_events'").fetchone()
+            and db.execute(
+                "SELECT 1 FROM o1_events WHERE source=?", (source,)
+            ).fetchone()
+        ):
+            raise HTTPException(403, "O1 custody unavailable")
         if (
             db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='o1_managed'"
