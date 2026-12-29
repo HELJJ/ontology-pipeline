@@ -129,6 +129,8 @@ def checked_sample(row, sample):
 
 
 def cursor(db):
+    from src.storage.o1_journal import rows
+
     if db.execute("pragma user_version").fetchone()[0] != 2:
         return None
     return (
@@ -145,6 +147,7 @@ def cursor(db):
                 ),
             )
         ),
+        rows(db),
     )
 
 
@@ -221,6 +224,20 @@ def commit(db, before):
     from src.storage.publication import invalidate
 
     with LOCK:
+        from src.storage.o1_journal import preserve, verify
+
+        after = cursor(db)
+        if after[-1] != before[-1]:
+            from src.storage.freshness import binding
+            from src.storage.fs_utils import check
+
+            check(after[:-1] == before[:-1], "mixed O1 commit")
+            preserve(db, before[-1])
+            expected = binding(db)
+            db.commit()
+            atomic(ROOT / "projected_ledger.json", encode(expected))
+            return
+        verify(db)
         # A failed commit or a stopped projector leaves a durable rebuild barrier.
         atomic(ROOT / "ledger.pending", encode({"status": "reconcile"}))
         invalidate(ROOT)

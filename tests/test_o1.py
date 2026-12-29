@@ -246,3 +246,175 @@ def test_identity_and_order(guide):
         check_identity(
             manifest, {"units": {"units": list(reversed(data["units"]["units"]))}}
         )
+
+
+def test_journal_rejects_missing_tail_and_restores_exact_prefix(tmp_path):
+    # Empty transport frames exercise backup boundaries, never review actions.
+    from src.ontology.o1 import install, log
+    from src.storage.fs_utils import digest, encode
+    from src.storage.o1_journal import paths, preserve, restore, rows, verify
+
+    base = tmp_path / "workbench-o1"
+    source = digest(b"")
+    with sqlite3.connect(":memory:") as db:
+        db.execute("BEGIN IMMEDIATE")
+        install(db)
+        prev = None
+        for n in (1, 2):
+            before = rows(db)
+            frame = encode({"seq": n, "previous": prev, "cut": {"source": source}})
+            db.execute(
+                "INSERT INTO o1_events VALUES(?,?,?)", (source, n, frame.decode())
+            )
+            preserve(db, before, base)
+            prev = digest(frame)
+        with pytest.raises((ValueError, KeyError)):
+            log(db, source)
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("DELETE FROM o1_events")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE o1_events SET event=''")
+        with sqlite3.connect(":memory:") as stale:
+            stale.execute("BEGIN IMMEDIATE")
+            install(stale)
+            stale.executemany("INSERT INTO o1_events VALUES(?,?,?)", before)
+            with pytest.raises(ValueError, match="rollback"):
+                verify(stale, base)
+            with pytest.raises(ValueError, match="rollback"):
+                restore(stale, base)
+            journal, backup, marks = paths(base)
+            tail = max(journal.iterdir())
+            tail.unlink()
+            with pytest.raises(ValueError):
+                verify(stale, base)
+            restore(stale, base, explicit=True)
+            assert rows(stale) == rows(db)
+            (backup / tail.name).write_bytes(b"")
+            with pytest.raises(ValueError, match="divergence"):
+                verify(stale, base)
+            (backup / tail.name).write_bytes(tail.read_bytes())
+            (marks / tail.name).write_bytes(b"")
+            with pytest.raises(ValueError, match="water"):
+                verify(stale, base)
+
+
+def test_dependencies_and_glyphs(guide):
+    import re
+
+    import pymupdf
+
+    from src.ontology.o1 import source_proof
+    from src.ontology.o1_rules import (
+        check_dependency,
+        needs_decision,
+        plan,
+        project,
+        relations,
+    )
+    from src.storage.fs_utils import lines, read
+
+    doc, _, (meta, data) = guide
+    prior, proof, deps = source_proof(doc, meta, data, lines(doc / "reviews.jsonl"))
+    units = data["units"]["units"]
+    assert {
+        d["source"]["order"]: [t["order"] for t in d["targets"]] for d in deps.values()
+    } == {
+        49: [32, 33],
+        52: [53],
+        60: [32, 34, 33],
+        75: [78],
+        97: [32, 35],
+        101: [32, 35],
+        104: [105],
+        111: [112, 113, 114],
+    }
+    for dep in deps.values():
+        with pytest.raises(ValueError):
+            check_dependency(dep, None, {})
+        if dep["source"]["order"] in (97, 101):
+            assert dep["appendices"] == ["D"]
+    parsed = doc / "runs" / meta["run_id"] / "parsed"
+    raw = read(parsed / "structured_content.json")
+    middle = read(parsed / "middle_json.json")
+    assert needs_decision(units) == {units[133]["id"]}
+    ctx = {
+        "cut": {"source": meta["source_sha256"]},
+        "prior": prior,
+        "proof": proof,
+        "dependencies": deps,
+        "mandatory": needs_decision(units),
+        "approved": False,
+        "data": data,
+    }
+    assert plan(ctx, []) == ({}, {})
+    view = project(ctx, [])
+    assert "missing_separate_table_decision" in view["exclusions"][81]["reasons"]
+    assert "unresolved_dependency" in view["exclusions"][111]["reasons"]
+    assert len(read(parsed / "_intermediate/audit.json")["glyphs"]) == 5
+    with pymupdf.open(next((doc / "original").glob("*.pdf"))) as pdf:
+        count = 0
+        for pair in prior.values():
+            for loc in pair["locations"]:
+                i, j = map(int, loc["path"].split("/")[2::2])
+                b = raw["pages"][i]["blocks"][j]
+                text = (
+                    "".join(x["content"] for x in b.get("captions", []))
+                    + b["content"]
+                    + "".join(x["content"] for x in b.get("footnotes", []))
+                )
+                compact = re.sub(r"\s+", "", re.sub("<[^>]*>", "", text))
+                assert re.sub(r"\s+", "", pdf[i].get_text()).count(compact) == 1
+                count += 1
+        assert count == 72
+    art = json.loads(json.dumps(data["units"]))
+    art["units"][113]["source_text"] = ""
+    with pytest.raises(ValueError, match="legend"):
+        relations(art, raw, middle)
+
+
+def test_separation():
+    from src.ontology.o1_snapshot import sha
+    from src.ontology.o1_windows import role_check
+
+    key = sha(b"")
+    with pytest.raises(ValueError, match="overlap"):
+        role_check(
+            {"service_sid": None, "sources": {key: {"decide": [""], "publish": [""]}}},
+            "decide",
+            key,
+            "",
+        )
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows kernel SID")
+def test_real_pipe_identity(monkeypatch):
+    import threading
+
+    import win32api
+    import win32security as sec
+
+    from src.ontology import o1_pipe as pipe
+
+    monkeypatch.setattr(pipe, "PIPE", pipe.PIPE + str(os.getpid()))
+    with pipe.managed(sec.OpenProcessToken(win32api.GetCurrentProcess(), 8)) as token:
+        sid = sec.ConvertSidToStringSid(
+            sec.GetTokenInformation(token, sec.TokenUser)[0]
+        )
+    with pipe.listener(sid, [sid]) as handle:
+        thread = threading.Thread(
+            target=pipe.serve,
+            args=(
+                handle,
+                lambda payload, actor, privileged: [
+                    actor == sid,
+                    payload,
+                    " " * 150000,
+                ],
+            ),
+            kwargs={"once": True},
+            daemon=True,
+        )
+        thread.start()
+        assert pipe.request({}, sid) == [True, {}, " " * 150000]
+        thread.join(3)
+        assert not thread.is_alive()

@@ -299,8 +299,21 @@ class Ledger:
                 }
         raise HTTPException(422, "缺少已核验的 M6/M7 产物，无法执行豁免放行")
 
+    def require_operator(self, db, source, actor):
+        if (
+            db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='o1_managed'"
+            ).fetchone()
+            and db.execute(
+                "SELECT 1 FROM o1_managed WHERE source=?", (source,)
+            ).fetchone()
+            and (not actor or getattr(self, "o1_actor", None) != actor)
+        ):
+            raise HTTPException(403, "Service-authenticated O1 operator required")
+
     def submit(self, sample, command):
         with self.transaction() as db:
+            self.require_operator(db, sample[0].id, command.actor)
             state = self.state(sample, db)
             s = state.summary
             if (

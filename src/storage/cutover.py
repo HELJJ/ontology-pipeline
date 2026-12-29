@@ -93,6 +93,9 @@ def history(base):
 
 
 def verify_log(db, base=DATA):
+    from .o1_journal import verify
+
+    verify(db, base)
     if (base / "phase3.json").exists():
         check(history(base)[0] == events(db), "review journal mismatch")
 
@@ -139,6 +142,9 @@ def append(db, before):
 
 def recover(db):
     """Only a single journal-first commit may be outstanding under BEGIN IMMEDIATE."""
+    from .o1_journal import restore
+
+    restore(db)
     rows, _ = history(DATA)
     actual = events(db)
     if rows == actual:

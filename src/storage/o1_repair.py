@@ -124,7 +124,13 @@ def verify_run(doc, rid, destination=None):
                     "repair chain",
                 )
                 verify_run(doc, m["previous_repair"])
-                upgrade(pair, pages, audit, previous["result_sha256"])
+                upgrade(
+                    pair,
+                    pages,
+                    audit,
+                    previous["result_sha256"],
+                    glyphs=m.get("glyph_policy") == "unique-pdf-v1",
+                )
             audit["derived"] = m["result_sha256"]
             check(audit == read(base / "audit.json"), "repair audit")
             check(

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .o3 import guard_batch, require
 
-SCHEMA = "o1.pdf.1"
+SCHEMA = "o1.pdf.2"
 FILES = {
     "units.jsonl",
     "decisions.jsonl",
@@ -21,6 +21,7 @@ FILES = {
     "gate.json",
     "raw.json",
     "audit.json",
+    "authority.json",
 }
 
 
@@ -66,6 +67,7 @@ def build(doc, ctx, projection, publisher):
     files.update(
         {
             "original.pdf": (doc / "original" / (cut["source"] + ".pdf")).read_bytes(),
+            "authority.json": encode(ctx["proof"]),
             "semantic.json": encode(ctx["data"]["units"]),
             "structured.json": encode(ctx["data"]["structured"]),
             "middle_json.json": encode(
@@ -84,6 +86,10 @@ def build(doc, ctx, projection, publisher):
     )
     manifest = {
         "schema": SCHEMA,
+        "o1_head": [
+            len(projection["decisions"]),
+            sha(encode(projection["decisions"][-1])),
+        ],
         "publisher": publisher,
         "cut": cut,
         "token": projection["token"],
@@ -174,8 +180,16 @@ def validate(files):
         rows["units"] and m["counts"] == {k: len(v) for k, v in rows.items()},
         "count mismatch",
     )
+    from .o1_rules import project
+
     events = rows["decisions"]
-    latest = {}
+    ctx = replay_authority(
+        cut,
+        decode(files["authority.json"]),
+        {"units": artifact, "report": report, "structured": structured},
+        raw,
+        middle,
+    )
     previous = None
     for n, e in enumerate(events, 1):
         require(
@@ -188,25 +202,17 @@ def validate(files):
             "decision chain",
         )
         previous = sha(encode(e))
-        if e["cut"] == cut:
-            prev = latest.get(e["unit"], {})
-            require(
-                e["supersedes"] == prev.get("seq")
-                and e["action"]
-                in ("identity", "reanchor", "confirm", "reject", "revoke"),
-                "broken supersession",
-            )
-            if e["action"] == "confirm" and e["prior"]:
-                require(
-                    prev.get("action") == "reanchor" and prev["prior"] == e["prior"],
-                    "unresolved prior",
-                )
-            latest[e["unit"]] = e
+    require(events and m["o1_head"] == [len(events), previous], "stale O1 checkpoint")
+    expected = project(ctx, events)
     require(
-        latest.get("document", {}).get("action") == "identity"
-        and m["token"] == sha(encode([cut, len(events), events[-1]])),
-        "stale review cut",
+        expected["units"] == rows["units"]
+        and expected["exclusions"] == rows["exclusions"]
+        and m["token"] == expected["token"],
+        "decision or dependency replay failed",
     )
+    latest = {
+        e["unit"]: e for e in events if e["cut"] == cut and e["action"] != "sample"
+    }
     seen = set()
     for ex in rows["exclusions"]:
         require(
@@ -224,7 +230,7 @@ def validate(files):
             and uid in cq["released"]
             and uid in cq["scope"]
             and event["seq"] == item["decision"]
-            and event["action"] == "confirm"
+            and event["action"] in ("confirm", "inherit")
             and u["status"] == "ready"
             and not u["review_reasons"]
             and u["sources"]
@@ -260,6 +266,15 @@ def validate(files):
             i, j = map(int, re.fullmatch(r"/pages/(\d+)/blocks/(\d+)", path).groups())
             return raw[i]["blocks"][j]
 
+        # Excluded evidence stays in the controlled archive. Never copy
+        # external or excluded body text into the modeling result.
+        if row["dependencies"]:
+            for target in row["dependencies"]["targets"]:
+                target["text_sha256"] = sha(encode(target.pop("text")))
+            row["receipt"] = {
+                "digest": row["receipt"]["digest"],
+                "finding": row["receipt"]["finding"],
+            }
         row["chapter"] = [resolve(p) for p in row["unit"]["section_path"]]
         row["blocks"] = [resolve(loc["block"]) for loc in row["unit"]["sources"]]
     return {"snapshot_id": sid, "cut": cut, "units": rows["units"]}
@@ -355,9 +370,167 @@ def consume(directory, source):
         and m["snapshot_id"] == directory.name
         and m["cut"]["source"] == source
         and m["cut"]["result"] == record["result"]
-        and m["token"] == record["token"],
+        and m["token"] == record["token"]
+        and sha(encode(decode(files["authority.json"])["registry"]))
+        == record["references_sha256"]
+        and record["o1_head"] == m["o1_head"],
         "wrong publication",
     )
     result = validate(files)
     require(_read(directory, names) == files and pin() == record, "publication changed")
     return result
+
+
+def replay_authority(cut, proof, data, raw, middle):
+    """Rebuild a review cut from the full history, never from the sender's mapping."""
+    from src.common.schemas import Document
+    from src.step1_ingest.processing.quality_gate import analyze, project
+
+    from .o1_rules import anchors, mapping, needs_decision, relations, signature
+
+    require(
+        signature(proof) == cut["proof"]
+        and signature(proof["meta"]) == cut["run_digest"],
+        "unbound authority proof",
+    )
+    meta = proof["meta"]
+    require(
+        meta["source_sha256"] == cut["source"]
+        and meta["result_sha256"] == cut["result"]
+        and meta["run_id"] == cut["run"]
+        and meta["doc_id"] == cut["doc_id"]
+        and meta["kind"] == cut["kind"]
+        and (
+            not meta.get("ontology_only") or meta.get("glyph_policy") == "unique-pdf-v1"
+        ),
+        "candidate identity",
+    )
+    if cut["kind"] == "repair":
+        require(
+            cut["activation"]
+            and cut["activation"][1] == cut["result"]
+            and all(cut["activation"][4:]),
+            "activation missing",
+        )
+    from .o1_rules import check_identity
+
+    check_identity(cut, data)
+    if "structured" in data:
+        artifact = project(
+            *analyze(Document.model_validate(data["structured"])),
+            checked_rows=meta.get("ontology_only", False),
+        )
+        artifact["cleaner_mode"] = "v2"
+        require(artifact == data["units"], "semantic replay failed")
+    history = proof["history"]
+    require(
+        sha(b"".join(encode(e) for e in history)) == cut["history"],
+        "historical review drift",
+    )
+    prior = proof["parent"]
+    states = {}
+    previous = 0
+    foreign = []
+    for e in history:
+        body = json.loads(e["event"])
+        command = body["command"]
+        owner = meta
+        if e["run_id"] != cut["run"]:
+            require(prior and e["run_id"] == meta["parent_run_id"], "wrong prior run")
+            owner = prior["meta"]
+            foreign.append(e)
+        batch = cut["source"] + ":" + owner["result_sha256"]
+        version, status = states.get(batch, (0, "pending"))
+        require(
+            e["seq"] > previous
+            and e["source_sha256"] == cut["source"] == owner["source_sha256"]
+            and e["result_sha256"] == command["result_sha256"] == owner["result_sha256"]
+            and e["structured_sha256"]
+            == owner["files"]["parsed/structured_content.json"]
+            and e["batch"] == batch
+            and e["action"] == body["action"]
+            and version + 1 == body["version"] == e["version"]
+            and command["base_version"] == version
+            and command["reason"].strip()
+            and command["actor"].strip(),
+            "invalid history",
+        )
+        if e["action"] == "review":
+            require(
+                command["review"]
+                == ("approved" if status == "in_review" else "in_review"),
+                "unresolved rejection",
+            )
+            status = command["review"]
+        else:
+            require(
+                owner != meta and e["action"] in ("waiver", "revoke_waiver"),
+                "current waiver or edit",
+            )
+        states[batch] = (version + 1, status)
+        previous = e["seq"]
+    require(set(states) == set(proof["heads"]), "missing history or head")
+    for batch, (version, status) in states.items():
+        h = json.loads(proof["heads"][batch])
+        sm = h["summary"]
+        require(
+            sm["id"] + ":" + sm["result_sha256"] == batch
+            and sm["review"] == status
+            and sm["version"] == version
+            and not h.get("overlay"),
+            "head state mismatch",
+        )
+    current = cut["source"] + ":" + cut["result"]
+    require(
+        states.get(current) == (cut["version"], "approved")
+        and proof["head"] == proof["heads"][current]
+        and signature(proof["head"]) == cut["head"],
+        "unapproved cut",
+    )
+    sm = json.loads(proof["head"])["summary"]
+    require(
+        sm["gate_version"] == cut["version"]
+        and sm["gate"] == data["report"]["gate"]["purposes"]
+        and not sm.get("waiver")
+        and sm["quality"] == data["report"]["status"],
+        "head approval mismatch",
+    )
+    if prior:
+        old = prior["meta"]
+        old_units = project(*analyze(Document.model_validate(prior["structured"])))
+        old_units["cleaner_mode"] = "v2"
+        require(
+            old_units == prior["artifact"]
+            and prior["report"]["gate"]["document_digest"]
+            == _fingerprint(prior["structured"]),
+            "prior semantic replay failed",
+        )
+        require(
+            foreign
+            and old["run_id"] == meta["parent_run_id"]
+            and old["result_sha256"] == prior["artifact"]["result_sha256"]
+            and old["source_sha256"] == prior["artifact"]["document_sha256"]
+            and _fingerprint(prior["artifact"])
+            == prior["report"]["gate"]["semantic_digest"]
+            and decide_prior(prior),
+            "prior artifact mismatch",
+        )
+    for u in data["units"]["units"]:
+        if u["id"] in data["report"]["gate"]["purposes"]["cq"]["released"]:
+            anchors(u, raw, middle)
+    return {
+        "cut": cut,
+        "proof": proof,
+        "data": data,
+        "approved": True,
+        "prior": mapping(data, foreign, prior, raw, middle),
+        "mandatory": needs_decision(data["units"]["units"]),
+        "dependencies": relations(data["units"], raw, middle),
+    }
+
+
+def decide_prior(prior):
+    from src.step1_ingest.processing.quality_gate import decide
+
+    gate = prior["report"]["gate"]
+    return gate["purposes"] == decide(prior["artifact"]["units"], gate["groups"])

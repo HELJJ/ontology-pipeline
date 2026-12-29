@@ -90,14 +90,57 @@ def _read(path):
         return data
 
 
-def authorize(role, root, source):
+def authority():
     _acl(AUTHORITY.parent, "authority")
-    actor = _acl(AUTHORITY, "authority")
+    sid = _acl(AUTHORITY, "authority")
     data = json.loads(_read(AUTHORITY))
+    return sid, data
+
+
+def role_check(data, role, source, actor):
+    roles = data["sources"][source]
+    groups = [
+        set(roles.get(k, []))
+        for k in (
+            "activate",
+            "transition",
+            "decide",
+            "publish",
+            "restore",
+            "sample",
+            "inherit",
+        )
+    ]
     require(
-        data["root"] == str(root) and actor in data["sources"][source][role],
-        "unauthorized workbench role",
+        all(not (a & b) for i, a in enumerate(groups) for b in groups[i + 1 :]),
+        "overlapping duties",
     )
+    require(
+        actor != data["service_sid"] and actor in roles[role], "unauthorized operator"
+    )
+
+
+def authorize(role, root, source, actor):
+    sid, data = authority()
+    require(
+        data["root"] == str(root) and sid == data["service_sid"], "service identity"
+    )
+    role_check(data, role, source, actor)
+    if role == "restore":
+        for enrolled in data["sources"]:
+            role_check(data, role, enrolled, actor)
+    from src.storage.o1_journal import paths
+
+    for p in (
+        root.parent,
+        root,
+        root / "docs",
+        root.parent / "backups",
+        root / "operations",
+        root / "operations/workbench.sqlite",
+        *paths(root.parent),
+    ):
+        _acl(p, "private")
     return actor
 
 

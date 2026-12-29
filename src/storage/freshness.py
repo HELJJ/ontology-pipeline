@@ -19,7 +19,11 @@ def binding(db):
             "SELECT document_id,result_sha256 FROM preparations WHERE status='ready'"
         )
     )
+    from .o1_journal import rows
+
+    decisions = rows(db)
     return dict(
+        **({"o1": digest(encode(decisions))} if decisions else {}),
         events=digest(encode(events)),
         heads=digest(encode(heads)),
         active=active,
@@ -29,18 +33,20 @@ def binding(db):
 
 def baseline(root):
     frozen = read(root / "ledger.json")
-    return dict(
-        events=digest(
+    return {
+        "events": digest(
             encode([(e["seq"], e["batch"], e["event"]) for e in frozen["events"]])
         ),
-        heads=digest(encode({h["batch"]: h["state"] for h in frozen["heads"]})),
-        active={r["document_id"]: r["result_sha256"] for r in frozen["active_results"]},
-        ready=sorted(
+        "heads": digest(encode({h["batch"]: h["state"] for h in frozen["heads"]})),
+        "active": {
+            r["document_id"]: r["result_sha256"] for r in frozen["active_results"]
+        },
+        "ready": sorted(
             c["document_id"] + ":" + c["result_sha256"]
             for c in frozen["candidates"]
             if c["task_id"]
         ),
-    )
+    }
 
 
 def check_authority(db):

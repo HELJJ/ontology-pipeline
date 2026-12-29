@@ -1,76 +1,86 @@
 """V1 PDF authority. The workbench transaction owns the cut and append log."""
 
 import json
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.step1_ingest.processing.quality_gate import decide, eligible_waiver_units
+from src.step1_ingest.processing.quality_gate import decide
 from src.storage.fs_utils import check, digest, encode, lines, read, sha
 from src.storage.o1_repair import verify_run
 from src.storage.revision import revision
 
+from .o1_rules import (
+    POLICY,
+    check_event,
+    check_identity,
+    mapping,
+    needs_decision,
+    plan,
+    project,
+    relations,
+    signature,
+    token,
+)
 from .o3 import guard_batch
 
-POLICY = "o1.pdf.1"
+__all__ = ["append", "capture", "install", "log", "project", "token"]
 
 
-def signature(value):
-    return digest(encode(value))
+def source_proof(doc, meta, data, history):
+    def raw(m):
+        path = doc / "runs" / m["run_id"] / "parsed"
+        return {
+            "raw": read(path / "structured_content.json"),
+            "middle": read(path / "middle_json.json"),
+        }
 
-
-def key(u):
-    return tuple(
-        (s["physical_page"], tuple(s["evidence"]["bbox"])) for s in u["sources"]
+    foreign = [e for e in history if e["run_id"] != meta["run_id"]]
+    parent = None
+    if foreign:
+        check(
+            all(
+                e["action"] in ("review", "waiver", "revoke_waiver")
+                and json.loads(e["event"])["command"].get("review")
+                != "changes_requested"
+                and e["run_id"] == meta.get("parent_run_id")
+                for e in foreign
+            ),
+            "unresolved prior edit or refusal",
+        )
+        old, base = verify_run(doc, meta["parent_run_id"])
+        check(
+            all(
+                e["source_sha256"] == old["source_sha256"]
+                and e["result_sha256"] == old["result_sha256"]
+                and e["structured_sha256"]
+                == old["files"]["parsed/structured_content.json"]
+                for e in foreign
+            ),
+            "prior binding",
+        )
+        revision(
+            foreign,
+            old,
+            doc / "runs" / old["run_id"] / "parsed/structured_content.json",
+        )
+        parent = {
+            **raw(old),
+            "meta": old,
+            "artifact": base["units"],
+            "structured": base["structured"],
+            "report": base["report"],
+        }
+    evidence = raw(meta)
+    prior = mapping(data, foreign, parent, **evidence)
+    return (
+        prior,
+        {"meta": meta, "history": history, "parent": parent},
+        relations(data["units"], **evidence),
     )
 
 
 def _reanchor(doc, history, meta, data):
-    """Never convert a waiver or a whole-document decision into unit approvals."""
-    prior = {}
-    foreign = [e for e in history if e["run_id"] != meta["run_id"]]
-    if not foreign:
-        return prior
-    check(
-        all(
-            e["action"] in ("review", "waiver", "revoke_waiver")
-            and json.loads(e["event"])["command"].get("review") != "changes_requested"
-            and e["run_id"] == meta.get("parent_run_id")
-            for e in foreign
-        ),
-        "unresolved foreign edit, refusal or version",
-    )
-    old, base = verify_run(doc, meta["parent_run_id"])
-    check(
-        all(
-            e["source_sha256"] == old["source_sha256"]
-            and e["result_sha256"] == old["result_sha256"]
-            and e["structured_sha256"] == old["files"]["parsed/structured_content.json"]
-            for e in foreign
-        ),
-        "prior binding",
-    )
-    revision(
-        foreign, old, doc / "runs" / old["run_id"] / "parsed/structured_content.json"
-    )
-    units = base["units"]["units"]
-    scope = base["report"]["gate"]["purposes"]["cq"]["scope"]
-    old_ids = set(eligible_waiver_units(units, scope))
-    for u in units:
-        if u["id"] not in old_ids:
-            continue
-        (v,) = [n for n in data["units"]["units"] if key(n) == key(u)]
-        check(v["id"] not in prior, "split or merge")
-        prior[v["id"]] = {
-            "old_unit": u["id"],
-            "old_run": old["run_id"],
-            "old_result": old["result_sha256"],
-            "events": [e["seq"] for e in foreign],
-            "old_text": signature(u["source_text"]),
-            "anchors": signature(key(u)),
-            "comparison": "ordered page and unique bbox",
-        }
-    return prior
+    return source_proof(doc, meta, data, history)[0]
 
 
 def active(db, s, r):
@@ -80,40 +90,9 @@ def active(db, s, r):
     check(row and row[0] == r, "inactive result")
 
 
-def check_identity(manifest, data):
-    def normalized(text):
-        return re.sub(r"[\s/—–-]", "", text)
-
-    units = data["units"]["units"]
-    cover = [
-        normalized(u["source_text"])
-        for u in units
-        if u["sources"][0]["physical_page"] == 1
-    ]
-    code = normalized(manifest["code"])
-    check(
-        code
-        and code.endswith(manifest["edition"])
-        and code in cover
-        and normalized(manifest["title"]) in cover
-        and not manifest.get("superseded_by"),
-        "cover identity or edition",
-    )
-    blocks = [
-        (v["evidence"]["page_idx"], v["evidence"]["block_idx"])
-        for u in units
-        for v in u["sources"]
-        if v["type"] not in {"page_number", "header", "footer"}
-    ]
-    check(
-        blocks == sorted(set(blocks))
-        and [u["order"] for u in units] == list(range(len(units))),
-        "reading order",
-    )
-
-
-def capture(db, doc):
+def capture(db, doc, registry=None):
     guard_batch(doc.name)
+    check(db.in_transaction, "unlocked authority")
     rid = read(doc / "current.json")["run_id"]
     manifest = read(doc / "manifest.json")
     check(
@@ -216,9 +195,24 @@ def capture(db, doc):
     check(
         gate["purposes"] == decide(data["units"]["units"], gate["groups"]), "gate drift"
     )
-    prior = _reanchor(doc, history, meta, data)
+    prior, proof, deps = source_proof(doc, meta, data, history)
+    proof.update(
+        head=head[0] if head else None,
+        registry=registry or {},
+        heads=dict(
+            db.execute(
+                "SELECT batch,state FROM heads WHERE substr(batch,1,65)=?", (s + ":",)
+            )
+        ),
+    )
+    check(
+        not (meta.get("ontology_only") and not meta.get("glyph_policy")),
+        "obsolete repair",
+    )
+
     cut = {
         "policy": POLICY,
+        "proof": signature(proof),
         "doc_id": doc.name,
         "code": manifest["code"],
         "title": manifest["title"],
@@ -236,10 +230,19 @@ def capture(db, doc):
         "head": signature(head[0] if head else None),
         "activation": list(selection) if selection else None,
     }
-    return {"cut": cut, "approved": approved, "prior": prior, "data": data}
+    return {
+        "cut": cut,
+        "approved": approved,
+        "prior": prior,
+        "data": data,
+        "proof": proof,
+        "dependencies": deps,
+        "mandatory": needs_decision(data["units"]["units"]),
+    }
 
 
 def install(db):
+    db.execute("CREATE TABLE IF NOT EXISTS o1_managed(source TEXT PRIMARY KEY)")
     db.execute("""CREATE TABLE IF NOT EXISTS o1_events(
         source TEXT NOT NULL,seq INTEGER NOT NULL,event TEXT NOT NULL,
         PRIMARY KEY(source,seq))""")
@@ -265,21 +268,25 @@ def log(db, source):
             and e["actor"].strip()
             and e["reason"].strip()
             and e["purpose"] == "cq"
-            and e["action"] in ("confirm", "reject", "revoke", "reanchor", "identity"),
+            and e["action"]
+            in (
+                "confirm",
+                "reject",
+                "revoke",
+                "reanchor",
+                "identity",
+                "inherit",
+                "sample",
+            ),
             "broken review log",
         )
         events.append(e)
     return events
 
 
-def caption_only(unit):
-    text = unit["source_text"].strip()
-    return bool(text) and all(
-        re.fullmatch(r"图\s*\d+\s+.+", part.strip()) for part in text.splitlines()
-    )
-
-
-def append(db, ctx, actor, action, unit, reason, expected, old_unit=None):
+def append(
+    db, ctx, actor, action, unit, reason, expected, old_unit=None, evidence=None
+):
     cut = ctx["cut"]
     events = log(db, cut["source"])
     check(
@@ -289,50 +296,17 @@ def append(db, ctx, actor, action, unit, reason, expected, old_unit=None):
         and reason.strip(),
         "stale or empty decision",
     )
-    check(
-        action in ("confirm", "reject", "revoke", "reanchor", "identity"),
-        "invalid action",
-    )
-    check(
-        action in ("identity", "reject", "revoke")
-        if unit == "document"
-        else action != "identity",
-        "identity target",
-    )
     prior = ctx["prior"].get(unit)
-    matching = [e for e in events if e["unit"] == unit and e["cut"] == cut]
-    if action in ("confirm", "reanchor", "identity"):
-        check(
-            ctx["approved"]
-            and ctx["data"]["report"]["gate"]["purposes"]["cq"]["decision"] == "pass",
-            "review current passing revision first",
-        )
-    if unit != "document":
-        (u,) = [u for u in ctx["data"]["units"]["units"] if u["id"] == unit]
-        if action == "confirm":
-            check(
-                u["status"] == "ready"
-                and not caption_only(u)
-                and not u["review_reasons"]
-                and unit in ctx["data"]["report"]["gate"]["purposes"]["cq"]["scope"],
-                "unreviewable unit",
-            )
-            check(
-                not prior
-                or (
-                    matching
-                    and matching[-1]["action"] == "reanchor"
-                    and matching[-1]["prior"] == prior
-                ),
-                "reanchor first",
-            )
+    matching = [
+        e
+        for e in events
+        if e["unit"] == unit and e["cut"] == cut and e["action"] != "sample"
+    ]
     if action == "reanchor":
         check(prior and old_unit == prior["old_unit"], "wrong prior")
-    if action == "revoke":
-        check(
-            matching and matching[-1]["action"] in ("identity", "confirm", "reanchor"),
-            "no effective decision",
-        )
+    if action == "inherit":
+        evidence = plan(ctx, events)[0].get(unit)
+        check(evidence, "no ordinary approval to inherit")
     event = {
         "seq": len(events) + 1,
         "previous": signature(events[-1]) if events else None,
@@ -344,95 +318,12 @@ def append(db, ctx, actor, action, unit, reason, expected, old_unit=None):
         "purpose": "cq",
         "action": action,
         "prior": prior,
+        "evidence": evidence,
         "supersedes": matching[-1]["seq"] if matching else None,
     }
+    check_event(ctx, events, event)
     db.execute(
         "INSERT INTO o1_events VALUES(?,?,?)",
         (cut["source"], event["seq"], encode(event).decode()),
     )
     return event
-
-
-def token(ctx, events):
-    return signature([ctx["cut"], len(events), events[-1] if events else None])
-
-
-def project(ctx, events):
-    data = ctx["data"]
-    report = data["report"]
-    cq = report["gate"]["purposes"]["cq"]
-    units = data["units"]["units"]
-    check(
-        decide(units, report["gate"]["groups"]) == report["gate"]["purposes"],
-        "gate mismatch",
-    )
-    effective = {}
-    anchored = set()
-    for e in events:
-        if e["cut"] != ctx["cut"]:
-            continue
-        uid = e["unit"]
-        if e["action"] == "reanchor":
-            check(
-                uid in ctx["prior"] and e["prior"] == ctx["prior"][uid],
-                "reanchor mismatch",
-            )
-            anchored.add(uid)
-        elif e["action"] in ("reject", "revoke"):
-            anchored.discard(uid)
-        effective[uid] = e
-    reasons = []
-    if report["status"] not in ("PASS", "WARNING") or cq["decision"] != "pass":
-        reasons.append("document_gate")
-    if not ctx["approved"]:
-        reasons.append("document_review")
-    if any(
-        effective.get(uid, {}).get("action") not in ("confirm", "reject")
-        for uid in ctx["prior"]
-    ):
-        reasons.append("incomplete_legacy_review")
-    if effective.get("document", {}).get("action") != "identity":
-        reasons.append("identity_and_reading_order")
-    included = []
-    excluded = []
-    for u in units:
-        uid = u["id"]
-        why = list(reasons)
-        if caption_only(u):
-            why.append("unbound_figure_caption")
-        if uid not in cq["released"]:
-            why.append("not_released")
-        if u["status"] != "ready" or u["review_reasons"]:
-            why.append("unit_quality")
-        if uid in ctx["prior"] and uid not in anchored:
-            why.append("reanchor")
-        event = effective.get(uid, {})
-        if event.get("action") != "confirm":
-            why.append(event.get("action", "pending"))
-        if why:
-            excluded.append(
-                {
-                    "unit": uid,
-                    "order": u["order"],
-                    "reasons": why,
-                    "scope": u["section_path"],
-                    "review": "scripts.o1 decide " + ctx["cut"]["source"] + " " + uid,
-                }
-            )
-        else:
-            included.append(
-                {
-                    "unit": u,
-                    "decision": event["seq"],
-                    "text_sha256": signature(u["source_text"]),
-                    "context_sha256": signature(
-                        [ctx["cut"]["structure"], u["section_path"], u["sources"]]
-                    ),
-                }
-            )
-    return {
-        "units": included,
-        "exclusions": excluded,
-        "decisions": events,
-        "token": token(ctx, events),
-    }

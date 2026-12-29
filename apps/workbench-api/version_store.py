@@ -283,6 +283,7 @@ class VersionStore:
                     raise HTTPException(409, "review evidence unavailable")
             with self.ledger.transaction() as db:
                 db.row_factory = sqlite3.Row
+                self.ledger.require_operator(db, document_id, body.actor)
                 old = db.execute(
                     _SELECT + " WHERE r.document_id=?", (document_id,)
                 ).fetchone()
