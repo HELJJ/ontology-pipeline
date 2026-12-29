@@ -85,17 +85,24 @@ def coverage(text, blocks, spans, notes=()):
     )
 
 
-def discover(units, cited=None):
+def discover(units, cited=None, *, gaps=None):
     """Propose grounded questions even for unbound units. No assignment of O2 IDs."""
     cited = cited or {}
     guard_batch(units)
+    from .o3_evidence import enrich, heading_text, excerpt, STANDARD
+
+    if gaps is None:
+        gaps = []
     candidates = []
     for uid, source in units.items():
         unit = source["unit"]
         text = source["source_text"]
         name = Path(source["filename"]).stem
         number = unit["number"]
-        section = source.get("heading", "")
+        section = heading_text(source)
+        if not section:
+            gaps.append(dict(unit_id=uid, reason="unverified_section_path"))
+            continue
         topic = section + "\n" + text
         case = "事故案例" in name
         process = "相关工序" in name
@@ -108,7 +115,7 @@ def discover(units, cited=None):
         elif not re.search("二衬|二次衬砌|仰拱|拱墙|衬砌浇筑|防水板", name + topic):
             continue
 
-        def emit(kind, prompt, span, context=()):
+        def emit(kind, prompt, span, context=(), extra=()):
             a, b = span
             if any(lo <= a and b <= hi for lo, hi in cited.get(uid, [])):
                 return
@@ -126,7 +133,9 @@ def discover(units, cited=None):
                     )
                     for loc in context
                 ]
-            except ValueError:
+                dependencies.extend(excerpt(source, loc, role) for loc, role in extra)
+            except ValueError as exc:
+                gaps.append(dict(unit_id=uid, span=span, reason=str(exc)))
                 return
             location = section or number or anchors[0]["block"]
             if case:
@@ -172,10 +181,23 @@ def discover(units, cited=None):
                     evidence=evidence,
                 )
             )
+            q = enrich(candidates[-1], source, units)
+            for reason in q.get("gaps", []):
+                gaps.append(
+                    dict(unit_id=uid, candidate_id=q["candidate_id"], reason=reason)
+                )
 
         if unit["role"] == "table":
             appendix = "附录" in section or bool(re.search(r"表\s*A\.", text))
             for table in re.finditer(r"<table\b[^>]*>.*?</table>", text, re.I | re.S):
+                caption = text[: table.start()].rstrip().splitlines()
+                extra = []
+                if caption and re.match(r"^表\s*(?:A\.)?\d+", caption[-1]):
+                    stop = len(text[: table.start()].rstrip())
+                    extra.append(([stop - len(caption[-1]), stop], "caption"))
+                if appendix and not extra:
+                    gaps.append(dict(unit_id=uid, reason="unverified_appendix_caption"))
+                    continue
                 header, carry = {}, {}
                 for ri, items in rows(table[0]):
                     for item in items:
@@ -202,6 +224,21 @@ def discover(units, cited=None):
                         if not title or item["text"] in ("—", "-", "/"):
                             continue
                         context = [subject["span"], *(h["span"] for h in header[col])]
+                        more = list(extra)
+                        if 0 in carry and any(
+                            h["text"] == "类型" for h in header.get(0, [])
+                        ):
+                            more.append((carry[0]["span"], "applicable_types"))
+                        if STANDARD.search(item["text"]) or "附录" in item["text"]:
+                            more.extend(
+                                (other["span"], "reference_context")
+                                for other in items
+                                if other is not item
+                                and (
+                                    STANDARD.search(other["text"])
+                                    or "附录" in other["text"]
+                                )
+                            )
                         if appendix:
                             if not re.search(
                                 "二衬作业线|仰拱作业线|防排水作业线", title
@@ -212,6 +249,7 @@ def discover(units, cited=None):
                                 f"{title}对{subject['text']}给出了什么配置建议",
                                 item["span"],
                                 context,
+                                more,
                             )
                         else:
                             emit(
@@ -219,6 +257,7 @@ def discover(units, cited=None):
                                 f"{subject['text']}的{title}如何规定",
                                 item["span"],
                                 context,
+                                more,
                             )
             continue
         for i, src in enumerate(unit["sources"]):
@@ -248,11 +287,7 @@ def discover(units, cited=None):
                     kind = (
                         "prohibition"
                         if match[2] in ("不得", "严禁", "不应")
-                        else (
-                            "limit"
-                            if re.search(r"\d", raw[len(raw) - len(label) :])
-                            else "requirement"
-                        )
+                        else "requirement"
                     )
                     aspect = next(
                         (
@@ -281,11 +316,41 @@ def discover(units, cited=None):
                     )
                     emit(kind, f"对{target}有哪些要求或限制", [a, b])
     groups = defaultdict(list)
+    tables = {
+        q["evidence"]["unit_id"]
+        for q in candidates
+        if q["question_type"] == "appendix_reference"
+    }
+    for uid, row in units.items():
+        if (
+            uid not in tables
+            and row["unit"]["role"] == "table"
+            and re.match(r"表\s*A\.", row["source_text"])
+        ):
+            gaps.append(
+                dict(
+                    unit_id=uid,
+                    reason="appendix_coverage_unverified",
+                    observed_rows=len(list(rows(row["source_text"]))),
+                )
+            )
     for q in candidates:
         groups[clean(q["question"])].append(q)
     for group in groups.values():
         if len(group) > 1:
             for q in group:
-                q["status"] = "ambiguous_question"
+                if q["status"] != "blocked_dependency":
+                    q["status"] = "ambiguous_question"
+                q["same_answer"] = (
+                    len({clean(x["expected_answer"]["verbatim"]) for x in group}) == 1
+                )
+                q["adjudication_reason"] = (
+                    "shared_type_no_row_mapping"
+                    if any(
+                        c.get("role") == "applicable_types"
+                        for c in q["evidence"]["context"]
+                    )
+                    else "same_question"
+                )
                 q["other_candidates"] = [x["candidate_id"] for x in group if x is not q]
     return candidates

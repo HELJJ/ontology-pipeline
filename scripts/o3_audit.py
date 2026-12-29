@@ -22,6 +22,7 @@ from src.ontology.o3 import (
 )
 
 from src.ontology.o3_boundary import workbench
+from src.ontology.o3_evidence import chapter
 from src.ontology.o3_discovery import discover, coverage
 
 PACKAGE = "a46083b0568369bc8292e4f83b17c94dcc5bcaed3f70e95a9b175491341e05e6"
@@ -124,20 +125,13 @@ def inspect_doc(root, doc, registry, manifest):
     for u in units:
         if u["status"] != "ready":
             continue
-        context = []
-        for path in u["section_path"]:
-            loc = re.fullmatch(r"/pages/(\d+)/blocks/(\d+)", path)
-            if loc:
-                p, j = map(int, loc.groups())
-                context.append(dict(path=path, block=active[p]["blocks"][j]))
         unit = dict(
             unit=u,
             source_text=u["source_text"],
             filename=doc["filename"],
             document_sha256=s,
             result_sha256=row["result_sha256"],
-            heading=" / ".join(str(x["block"]["content"]) for x in context),
-            headings=context,
+            **chapter(u, active, s, row["result_sha256"]),
             blocks=[],
         )
         for src in u["sources"]:
@@ -398,7 +392,8 @@ def diagnostic(root, archive):
             == read(base / "manifest.json")["reviews_sha256"],
             "current source changed",
         )
-    proposals = discover(current)
+    gaps = []
+    proposals = discover(current, gaps=gaps)
     for state in states:
         group = [
             x for x in proposals if x["evidence"]["document_sha256"] == state["source"]
@@ -427,6 +422,7 @@ def diagnostic(root, archive):
         + ["draft_O2_missing_frozen_configuration"]
         + sorted({b for state in states for b in state["blockers"]}),
         current_candidates=proposals,
+        current_gaps=gaps,
         current_units=current,
         current_tables=current_tables,
         historical_alignment=binding_alignment,

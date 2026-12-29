@@ -145,7 +145,10 @@ class RealAudit(unittest.TestCase):
             ev = q["evidence"]
             u = units[ev["unit_id"]]
             self.assertEqual(u["result_sha256"], ev["result_sha256"])
-            self.assertIn(q["status"], ("needs_o2_review", "ambiguous_question"))
+            self.assertIn(
+                q["status"],
+                ("needs_o2_review", "ambiguous_question", "blocked_dependency"),
+            )
             self.assertTrue(q["question_type"])
             self.assertEqual(
                 checked_anchors(u, ev["span"], q["expected_answer"]["verbatim"]),
@@ -156,6 +159,12 @@ class RealAudit(unittest.TestCase):
                     checked_anchors(u, dep["span"], dep["quote"]), dep["anchors"]
                 )
             if q["question_type"] == "appendix_reference":
+                self.assertTrue(
+                    any(
+                        c.get("role") == "caption" and "车道" in c["quote"]
+                        for c in ev["context"]
+                    )
+                )
                 self.assertEqual(q["fact_policy"], "informative_reference")
                 self.assertIn("作业线", q["question"])
                 self.assertNotIn("如何规定", q["question"])
@@ -272,3 +281,175 @@ class RealAudit(unittest.TestCase):
         for b in self.bindings:
             with self.assertRaisesRegex(ValueError, "missing scope evidence"):
                 validate_dependencies(b, self.docs[0], {}, [])
+
+    @unittest.skipUnless(
+        os.getenv("O3_PRIOR"), "requires the signed-off 59c07b0 diagnostic hash"
+    )
+    def test_235_dispositions(self):
+        from scripts.o3_regression import compare
+
+        audit = compare(Path(os.environ["O3_PRIOR"]).read_bytes(), self.result)
+        self.assertEqual(len(audit["changes"]), 235)
+        self.assertFalse(audit["additional"])
+        self.assertEqual(
+            Counter(q["disposition"] for q in audit["changes"]),
+            {"needs_o2_review": 220, "blocked_dependency": 9, "ambiguous_question": 6},
+        )
+        self.assertEqual(
+            len({q["before"]["candidate_id"] for q in audit["changes"]}), 235
+        )
+        self.assertTrue(
+            all(
+                q["evidence"]["section_evidence"]
+                for q in self.result["current_candidates"]
+            )
+        )
+
+    def test_list_hierarchy(self):
+        from src.ontology.o3 import clean
+
+        qs = [None] + self.result["current_candidates"]
+        lists = [
+            133,
+            135,
+            139,
+            140,
+            144,
+            147,
+            149,
+            152,
+            153,
+            158,
+            161,
+            163,
+            169,
+            171,
+            172,
+            175,
+            177,
+            180,
+            181,
+        ]
+        self.assertEqual(
+            [i for i, q in enumerate(qs) if q and q["question_type"] == "list"], lists
+        )
+        self.assertEqual(
+            [len(qs[i]["evidence"]["items"]) for i in lists],
+            [4, 5, 5, 3, 4, 4, 2, 4, 6, 5, 4, 10, 3, 4, 5, 3, 3, 4, 3],
+        )
+        for i in lists:
+            ev = qs[i]["evidence"]
+            u = self.result["current_units"][ev["unit_id"]]
+            self.assertEqual(u["unit"]["status"], "ready")
+            self.assertEqual(ev["context"][0]["role"], "introduction")
+            items = ev["items"]
+            self.assertEqual(
+                clean(qs[i]["expected_answer"]["verbatim"]),
+                clean("".join(x["quote"] for x in items)),
+            )
+            for item in items:
+                self.assertEqual(
+                    checked_anchors(u, item["span"], item["quote"]), item["anchors"]
+                )
+                (anchor,) = item["anchors"]
+                block = u["blocks"][u["unit"]["sources"].index(anchor)]
+                self.assertIn(clean(item["quote"]), clean(block["content"]))
+                if item["parent"] is not None:
+                    self.assertEqual(items[item["parent"]]["role"], "subheading")
+        self.assertEqual(
+            sum(x["parent"] is not None for x in qs[163]["evidence"]["items"]), 3
+        )
+        for i in (135, 161, 171, 180):
+            ev = qs[i]["evidence"]
+            self.assertLess(
+                ev["context"][0]["anchors"][0]["physical_page"],
+                ev["anchors"][-1]["physical_page"],
+            )
+        self.assertNotIn("加工及安装要点", qs[157]["expected_answer"]["verbatim"])
+        self.assertIn("雾化", qs[165]["evidence"]["siblings"][0]["quote"])
+        self.assertIn("何时", qs[196]["question"])
+
+    def test_current_references_and_limits(self):
+        qs = [None] + self.result["current_candidates"]
+        for i in (6, 7, 11, 44, 75, 98, 58, 59, 70, 71):
+            q = qs[i]
+            self.assertEqual(q["question_type"], "reference")
+            self.assertTrue(q["evidence"]["references"])
+            if i != 98:
+                self.assertEqual(q["status"], "blocked_dependency")
+                self.assertTrue(q["gaps"])
+        (target,) = qs[98]["evidence"]["references"][0]["targets"]
+        self.assertEqual(target["unit_id"], qs[100]["evidence"]["unit_id"])
+        self.assertIn("</table>", target["quote"])
+        for i in (58, 59, 70, 71):
+            self.assertTrue(
+                any(
+                    c.get("role") == "reference_context"
+                    for c in qs[i]["evidence"]["context"]
+                )
+            )
+        for i in (49, 77, 81, 107, 136, 138, 141, 145, 146, 162, 165, 170, 182):
+            q = qs[i]
+            self.assertEqual(q["question_type"], "limit")
+            self.assertTrue(q["evidence"]["quantities"])
+        self.assertEqual(
+            [x["quote"] for x in qs[171]["evidence"]["quantities"]],
+            ["3 m/min", "0.3 m", "0.5 m", "5 s", "7 d"],
+        )
+        self.assertIn("一般情况", qs[138]["expected_answer"]["verbatim"])
+        self.assertIn("洞口", qs[86]["expected_answer"]["verbatim"])
+
+    def test_section_provenance(self):
+        from src.ontology.o3_evidence import heading_text
+
+        qs = [None] + self.result["current_candidates"]
+        for i in (147, 148, 195, 199, *range(200, 236)):
+            ev = qs[i]["evidence"]
+            source = self.result["current_units"][ev["unit_id"]]
+            self.assertTrue(heading_text(source))
+            self.assertEqual(
+                [x["block_path"] for x in ev["section_evidence"]],
+                source["unit"]["section_path"],
+            )
+            self.assertTrue(
+                all(
+                    x["result_sha256"] == ev["result_sha256"]
+                    for x in ev["section_evidence"]
+                )
+            )
+        self.assertNotEqual(qs[195]["question"], qs[199]["question"])
+        self.assertEqual(
+            sum(
+                x["reason"] == "unverified_section_path"
+                for x in self.result["current_gaps"]
+            ),
+            4,
+        )
+
+    def test_ambiguous_table_preserves_all_sources(self):
+        qs = [None] + self.result["current_candidates"]
+        for indices in ((100, 102, 104), (101, 103, 105)):
+            group = [qs[i] for i in indices]
+            self.assertEqual(len({tuple(x["evidence"]["span"]) for x in group}), 3)
+            self.assertEqual(len({x["question"] for x in group}), 1)
+            self.assertEqual(len({x["expected_answer"]["verbatim"] for x in group}), 1)
+            for x in group:
+                self.assertTrue(x["same_answer"])
+                self.assertEqual(x["status"], "ambiguous_question")
+                self.assertEqual(x["adjudication_reason"], "shared_type_no_row_mapping")
+                self.assertEqual(
+                    set(x["other_candidates"]),
+                    {q["candidate_id"] for q in group if q != x},
+                )
+                self.assertTrue(
+                    any(
+                        c.get("role") == "applicable_types" and "III型" in c["quote"]
+                        for c in x["evidence"]["context"]
+                    )
+                )
+        self.assertTrue(
+            any(
+                g["reason"] == "appendix_coverage_unverified"
+                for g in self.result["current_gaps"]
+            )
+        )

@@ -154,6 +154,8 @@ def validate_dictionary(dictionary):
 
 
 def question(binding, source, quote):
+    from .o3_evidence import references
+
     obj, metric = binding["subject"], binding["parameter_or_action"]
     generic(obj, metric)
     conditions = [f"{a}为{b}" for a, b in binding["conditions"]]
@@ -173,7 +175,7 @@ def question(binding, source, quote):
     section = source["section"].rstrip("：:")
     kind = (
         "reference"
-        if binding.get("reference")
+        if binding.get("reference") or any(references(quote))
         else "inspection"
         if binding["inspection"]
         else "prohibition"
@@ -202,6 +204,7 @@ def question(binding, source, quote):
             verbatim=quote,
             currency=source["currency"],
             currency_evidence=source.get("currency_evidence"),
+            currency_as_of=source.get("currency_as_of"),
             source=source["filename"],
             section=source["section"],
         ),
@@ -311,6 +314,8 @@ def table_audit(text, spans):
 
 
 def _materialize(materials, store, sources):
+    from .o3_evidence import chapter
+
     result = {}
     pages = {}
     for m in materials:
@@ -370,6 +375,7 @@ def _materialize(materials, store, sources):
                 )
             blocks.append(block)
         require(m.unit_id not in result, "ambiguous unit")
+        unit = m.unit.model_dump(mode="json")
         result[m.unit_id] = dict(
             **doc,
             document_sha256=s,
@@ -377,7 +383,8 @@ def _materialize(materials, store, sources):
             source_text=m.unit.source_text,
             blocks=blocks,
             citation=m.citation.model_dump(mode="json"),
-            unit=m.unit.model_dump(mode="json"),
+            unit=unit,
+            **chapter(unit, pages[s], s, r),
         )
     return result
 
@@ -392,7 +399,11 @@ def checked_anchors(source, span, quote):
     ]
     cursor = a
     for lo, hi in sorted(src["span"] for src in anchors):
-        require(lo <= cursor, "gap between source spans")
+        # M6 joins adjacent blocks with a single newline. No arbitrary holes.
+        require(
+            lo <= cursor or (cursor > a and source["source_text"][cursor:lo] == "\n"),
+            "gap between source spans",
+        )
         cursor = max(cursor, hi)
     require(cursor >= end, "unmapped span")
     return anchors
@@ -463,8 +474,10 @@ def _generate(config, seeds, expanded, inventory):
             cq = question(b, source, quote)
         except (KeyError, ValueError) as exc:
             pending.append(dict(binding=b["id"], reason=str(exc)))
+            gaps.append(dict(binding=b["id"], unit_id=uid, reason=str(exc)))
             continue
         cq.update(
+            binding_id=b["id"],
             cq_id=digest([version, b["id"], uid, b["span"]]),
             config_set_version=version,
             condition_key=key,
@@ -518,7 +531,7 @@ def _generate(config, seeds, expanded, inventory):
         adjudication=review,
         pending=pending,
         gaps=gaps,
-        discovery=discover(seeds, spans),
+        discovery=discover(seeds, spans, gaps=gaps),
         units=units,
         uncovered=sorted(seeds.keys() - covered),
     )
@@ -614,5 +627,5 @@ def build(ledger: Path, config: Path, *, approved_digest: str, root=None):
         and digest(config) == approved_digest,
         "changed during O3",
     )
-    validate_o4(bundle, version, approved_digest)
+    validate_o4(bundle, version, approved_digest, config=config)
     return bundle

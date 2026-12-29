@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import stat
 from datetime import date
 from pathlib import Path
@@ -187,13 +188,55 @@ def validate_dependencies(b, source, units, deps):
             bound("qualifier", value)
     for exc in b["exception"]:
         bound("exception", exc)
-    references = [b["reference"]] if b.get("reference") else []
+    from .o3_evidence import INTRO, heading_text, references as extract
+
+    require(heading_text(source), "unverified heading")
+    require(not INTRO.search(b["raw"]), "introduction alone cannot answer a list")
+    require(not re.search(r"——[^。；\n]+[：:]\s*$", b["raw"]), "trailing list heading")
+    references, local = extract(b["raw"])
+    for target in local:
+        require(
+            any(
+                d["kind"] == "context"
+                and d["unit_id"] != b["unit_id"]
+                and re.match(re.escape(clean(target)) + r"(?![\d.])", clean(d["quote"]))
+                and (
+                    (
+                        target.startswith("表")
+                        and "<table" in d["quote"]
+                        and "</table>" in d["quote"]
+                    )
+                    or (
+                        target.startswith("图")
+                        and units[d["unit_id"]]["unit"]["role"] == "figure"
+                        and len(d["quote"].splitlines()) > 1
+                    )
+                )
+                for d in deps
+            ),
+            "missing internal reference body",
+        )
+    if b.get("reference"):
+        references.append(b["reference"])
+    if re.search(r"附录\s*[A-Z]", b["raw"]):
+        require(
+            any(
+                d["kind"] == "reference"
+                and d["value"] in d["quote"]
+                and units[d["unit_id"]]["document_sha256"] != source["document_sha256"]
+                and units[d["unit_id"]].get("standard_code") == d["value"]
+                and re.search(r"附录\s*[A-Z]", b["raw"])[0] in d["quote"]
+                for d in deps
+            ),
+            "missing appendix evidence",
+        )
     for item in b["inspection"]:
         if isinstance(item, str):
             bound("inspection", item)
         else:
             require(item.get("raw"), "inspection needs raw evidence")
             bound("inspection", item["raw"])
+            references.extend(extract(item["raw"])[0])
             if item.get("reference"):
                 ref = item["reference"]
                 references.append(ref["code"] if isinstance(ref, dict) else ref)
@@ -203,12 +246,31 @@ def validate_dependencies(b, source, units, deps):
             any(
                 units[d["unit_id"]]["document_sha256"] != source["document_sha256"]
                 and units[d["unit_id"]].get("standard_code") == ref
+                and units[d["unit_id"]]["unit"]["role"] in ("clause", "table", "body")
+                and d.get("reference_body")
+                and d["reference_body"] in d["quote"]
+                and clean(d["reference_body"]) != clean(ref)
                 for d in bound("reference", ref)
             ),
             "missing referenced standard",
         )
     if source["currency"] != "unknown":
         proof = source["currency_evidence"]
+        as_of = date.fromisoformat(source["currency_as_of"])
+        require(as_of <= date.today(), "future currency determination")
+
+        def corroborated(d):
+            code = clean(source["standard_code"])
+            status = "现行" if source["currency"] == "current" else "已被替代"
+            clause = clean(d["quote"])
+            return (
+                re.search(
+                    re.escape(code) + r"(?:的)?(?:状态|效力)?[：:为]?" + status, clause
+                )
+                and not re.search("非现行|未被替代|尚未|拟替代|是否|待核|废止", clause)
+                and ("已被替代" if status == "现行" else "现行") not in clause
+            )
+
         require(
             proof
             in [
@@ -218,19 +280,19 @@ def validate_dependencies(b, source, units, deps):
                 and d["subject_sha256"] == source["document_sha256"]
                 and d["subject_result"] == source["result_sha256"]
                 and d["value"] == source["currency"]
-                and source["standard_code"] in d["quote"]
+                and corroborated(d)
                 and d["valid_from"] in d["quote"]
                 and d["valid_until"] in d["quote"]
                 and date.fromisoformat(d["valid_from"])
-                <= date.today()
+                <= as_of
                 <= date.fromisoformat(d["valid_until"])
             ],
             "unverified currency",
         )
 
 
-def validate_o4(bundle, version, approved_digest):
-    from .o3 import checked_anchors
+def validate_o4(bundle, version, approved_digest, *, config=None):
+    from .o3 import checked_anchors, condition_key, question, validate_dictionary
 
     guard_batch(bundle)
     require(
@@ -242,6 +304,17 @@ def validate_o4(bundle, version, approved_digest):
         "wrong O4 contract",
     )
     seen = set()
+    require(
+        bundle["cqs"]
+        and config
+        and digest(config) == approved_digest
+        and config["config_set_version"] == version
+        and config["review_status"] == "frozen",
+        "no consumable O4 set or frozen config",
+    )
+    validate_dictionary(config["dictionary"])
+    bindings = {x["id"]: x for x in config["bindings"]}
+    require(len(bindings) == len(config["bindings"]), "ambiguous binding ID")
     keys = set()
     questions = set()
     for q in bundle["cqs"]:
@@ -259,6 +332,30 @@ def validate_o4(bundle, version, approved_digest):
         )
         evidence = q["evidence"]
         unit = bundle["units"][evidence["unit_ids"][0]]
+        b = bindings[q["binding_id"]]
+        require(
+            q["cq_id"] == digest([version, b["id"], b["unit_id"], b["span"]])
+            and evidence["unit_ids"]
+            == [b["unit_id"], *[d["unit_id"] for d in b["dependencies"]]]
+            and b["span"] == evidence["span"]
+            and b["status"] == "approved"
+            and b["source_version"] == unit["result_sha256"]
+            and b["document_sha256"] == unit["document_sha256"]
+            and digest(condition_key(b, config["dictionary"]))
+            == digest(q["condition_key"])
+            and all(q[k] == v for k, v in question(b, unit, b["raw"]).items())
+            and [
+                {
+                    k: v
+                    for k, v in d.items()
+                    if k not in ("verified_anchors", "search_trace")
+                }
+                for d in evidence["dependencies"]
+            ]
+            == b["dependencies"],
+            "O4 binding drift",
+        )
+        validate_dependencies(b, unit, bundle["units"], evidence["dependencies"])
         require(
             evidence["anchors"]
             == checked_anchors(

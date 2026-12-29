@@ -1,5 +1,38 @@
 # O3 文档驱动 CQ 开发交接
 
+## 第二轮独立验收修复（基于 59c07b0）
+
+下文旧轮次数据保留作基线。本轮见 230 的 /tmp/cory3.FGJS1KKi，验收意见来自 /tmp/opah2.tXDrVtdU/run/acceptance-59c07b0.md。正式仍阻断，仅用四份当前真实解析及同一历史送审包做隔离诊断，无模型调用。先独立运行 discover，再单独读取锁定 SHA 的上版诊断作比对。checked-changes.json 按原件 SHA、结果 SHA、单元 ID、原始跨度逐一对应，包含旧序号、完整前后题答、引证、去向及缺口。235 项无漏项、无新增替换，证据全部更新，31 项题型变化，26 项预期答案字段变化，9 项转阻断。
+
+|四源顺序|候选|待 O2 复审|依赖阻断|同问待裁|
+|---|---:|---:|---:|---:|
+|质量指南|94|85|9|0|
+|4970 机械化指南|100|94|0|6|
+|工序|5|5|0|0|
+|事故案例|36|36|0|0|
+|合计|235|220|9|6|
+
+- 原 #133、135、139、140、144、147、149、152、153、158、161、163、169、171、172、175、177、180、181 取同一 ready 单元的完整子列表，逐项存跨度、块和父序号。80 条正文加 1 个子标题，#163 含 3 项从属条目。#135、161、171、180 跨页。缺项、结构断裂、非同版或无终止证据进缺口。#157 切掉粘连的下一小标题，#165 拆分同块两项并留存兄弟项，#196 改问时机。
+- #6、7、11、44、75、98 的数字均为引用编号。#98 定位同源 6.3.7 表 6 完整原表，不推断合并格对应行别。其余五题因缺标准正文或图示阻断。#58、59、70、71 互引频率、方法邻格并保留附录 D 关联，四题均因检查依据未核阻断。标准的第二跳仅限授权文件名；同文图表使用同版 ready 块，缺图不跨用隔离材料。13 条数值题保留量纲、比较或范围及原句条件，含 #145 否定语气，#138 系数无量纲。
+- 正式与诊断共用 chapter，按已验哈希的 structured_content 和 M6 section_path 绑定章节坐标。复核 #147、148、200–235 共 38 条标题依赖及 #195、199 分节。标题仅提供上下文。#100–105 两组三行同问同答各保留三个位置和互指 ID，适用类型均源于同一合并格，不分配独立类型。设备类型、附录工况表题加入依赖。当前表格 885 格中 204 格有跨度交集，不能据此认定全列覆盖。
+- checked.json 的 current_gaps 有 19 笔，含 9 道题的 14 笔依赖问题（10 次未决引用及 4 次检查依据未核），4 个缺 section_path 的独立单元和表 A.2 一笔覆盖待核。该表当前仅到序号 3，未引用未准入续表。歧义六题另列。不得将待复审数量当成合格数。
+- 正式门禁补查原文隐含转引。reference 需 reference_body 原文和对应标准；明确时效另需 currency_as_of 判定日、有效日期范围和原文对该标准明确表述“现行”或“已被替代”。validate_o4 要求非空草案和独立摘要绑定的 config，按原绑定复核问题、答案、坐标、依赖及重算五维键。真实四源仍无合法 O1 工作台、严格放行或冻结 O2，未测正式正向、真实五维同键、升降版、时效正例、O4 导入及查询。无新专家评分或原件逐页复审。
+
+### 本轮复现
+
+在 230 新建权限 0700 的独立目录，解出该提交代码，并将同一授权包与上版 verified.json（SHA 见旧轮次）复制到该目录。输出文件不得已存在。18 项通过，预检返回 2。
+
+    umask 077
+    export O3_ARCHIVE="$PWD/O2-review-v0.8.zip" O3_PRIOR="$PWD/verified.json"
+    export O3_DATA=/code/ontology-pipeline/data/ontology-data
+    python3 -B -m scripts.o3_preflight "$O3_DATA" --ledger "$O3_DATA/ledger.json" || test $? = 2
+    python3 -B -m unittest discover -s tests -p test_o3_real.py -v
+    python3 -B -m scripts.o3_audit "$O3_DATA" "$O3_ARCHIVE" checked.json
+    python3 -B -m scripts.o3_regression "$O3_PRIOR" checked.json checked-changes.json
+    sha256sum checked.json checked-changes.json
+
+checked.json 为 696eaf9362e96bc9a42ebfa3fa8471928faeec020eadf2dbe8ed718e75c78d88，checked-changes.json 为 6c2c4642053712fea00ddd834118f9be58f8e485380a13fb57d277014ec59c68。含原文的诊断文件仅留 230 私有目录。
+
 ## 基线和差距
 
 2026-12-29 从 HELJJ/ontology-pipeline fetch 后，远端 samod-8546-integration 位于 204c4370407a759656f5fa543a74c5bf7b2e471b。git merge-base --is-ancestor 151e37f 204c437 返回 1，共同祖先 b607c79。远端当时没有包含迁移的分支。经协调者授权，本分支直接从本地 storage-phase3-cutover 的 151e37fb0b21470231d404e92298b1bb3c9521a1 创建。git merge-base --is-ancestor 6bf9e6a5274906ff82592edc85fdaf8268b7038c 151e37f 返回 0。未合并 SAMOD。推送前检查了相对远端的 65 个本地提交，300 个新增历史 blob，未见原件、台账、数据库、数据包或密钥。存储交接文档含既有内部路径。
