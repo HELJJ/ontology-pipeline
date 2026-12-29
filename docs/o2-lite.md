@@ -34,6 +34,8 @@ PIN 为独立保存的登记摘要，CUT 为带时区的审核截止时间。后
 
 ## O3 正式入口
 
+首次离线建版与后续锁版请见 [轻量 O3 首次建版](o3-lite.md)。以下说明仅针对已有工作台整组配置的兼容入口。
+
 沿用 src.ontology.o3.build 和私有 modeling/o3.json、独立 approved_digest、严格 v2 工作台、正式 O1 账本和审核门禁。旧 dictionary 配置继续使用原路径。使用新路径时，整组配置以 o2_candidate 嵌入 candidate.json，显式锁定 o2_candidate_id 和 o1_snapshot_id，不得混入旧词典。sources 须绑定同一解析。config_set_version 独立于候选号，versions 的 O2、O3、O4 必须一致。没有审批、词典为空时不得放行。脚本不生成正式整组批准。
 
 binding 的 condition_state、qualifier_state 必须与实际集合一致，有值为 specified，明确无条件为 unconditional，未知阻断相关绑定。五维键由对象、指标、数值角色、排序去重的维度值对、带 applies 或 except 标识的限定项构成。数字 value 还要有 quantity，包含 operator 原词、unit、dimension、values 及 normalize 返回的 normalized。O3 与 O4 复核使用同一路径，局部依赖缺失进入 pending/gaps。正式构建仍须满足原有证据、覆盖和发布要求。

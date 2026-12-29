@@ -178,6 +178,17 @@ def validate_dependencies(b, source, units, deps):
     if scope:
         raw = scope["raw"] if isinstance(scope, dict) else scope
         bound("scope", raw)
+        if "scope_from" in b:
+            origin = units[b["scope_from"]]
+            require(
+                origin["unit"]["number"] == "1"
+                and origin["unit"]["role"] == "body"
+                and origin["document_sha256"] == source["document_sha256"]
+                and origin["result_sha256"] == source["result_sha256"]
+                and origin["source_text"].startswith("本文件适用于")
+                and origin["source_text"].removeprefix("本文件").rstrip("。") == raw,
+                "not a document applicability clause",
+            )
         require(raw in b["qualifiers"], "scope missing from key")
         if isinstance(scope, dict):
             require(

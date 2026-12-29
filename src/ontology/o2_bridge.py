@@ -60,6 +60,32 @@ def binding_key(config, b, source):
         "scope drift",
     )
     dictionary = c["dictionaries"][sid]
+    # Explicit document scope may live in section 1. Never search other scopes
+    # by label or silently project arbitrary evidence into the current chapter.
+    if "scope_from" in b:
+        uid = b["scope_from"]
+        token = b["scope"]
+        scoped = c["dictionaries"][c["unit_scopes"][uid]]["qualifier"][token]
+        require(
+            scoped["scope"]["document_sha256"] == doc
+            and scoped["scope"]["role"] == scope["role"] == "standard"
+            and scoped["scope"]["unit_role"] == "body"
+            and token in b["qualifiers"]
+            and token not in dictionary["qualifier"]
+            and any(
+                ref["unit_id"] == uid and token in ref["quote"]
+                for ref in scoped["basis"]
+            )
+            and any(
+                d["kind"] == "scope" and d["unit_id"] == uid and d["value"] == token
+                for d in b["dependencies"]
+            ),
+            "unverified document scope",
+        )
+        dictionary = {
+            **dictionary,
+            "qualifier": {**dictionary["qualifier"], token: scoped},
+        }
     require(
         b["condition_state"] == ("specified" if b["conditions"] else "unconditional")
         and b["qualifier_state"]
