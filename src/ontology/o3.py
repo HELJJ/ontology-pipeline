@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import unicodedata
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -72,13 +73,24 @@ def clean(s):
 
 def generic(*values):
     for s in values:
+        require(isinstance(s, str) and s.strip(), "empty entity")
+        # Strip only recognized standard designations, never a whole sentence.
+        entity = re.sub(
+            r"(?<![a-z0-9])(?:JTG|JGJ|GB|TB|DB\d{2})"
+            r"(?:\s*/\s*T)?\s*(?:[A-Z]\s*)?\d{2,6}(?:/\d+)?"
+            r"(?:[-—]\d{4})?(?![a-z0-9])",
+            "",
+            unicodedata.normalize("NFKC", s),
+            flags=re.I,
+        )
+        entity = re.sub(
+            r"(?<![a-z0-9])(?:HRB|HPB)400(?![a-z0-9])", "", entity, flags=re.I
+        )
         require(
-            isinstance(s, str)
-            and s.strip()
-            and not re.search(
-                r"厂商|厂家|制造商|品牌|型号|公司|集团|牌|机械厂|[a-z]{1,}[-./]?\d|"
-                r"\d+[-./]?[a-z]+型|®|™",
-                clean(s),
+            not re.search(
+                r"厂商|厂家|制造商|品牌|型号|公司|集团|牌|机械厂|[a-z]+[-./]?\d|"
+                r"\d+[-./]?[a-z]*型|®|™",
+                clean(entity),
             ),
             "possible product instance",
         )
@@ -117,18 +129,26 @@ def condition_key(binding, dictionary):
 
 def validate_dictionary(dictionary):
     identities = {}
+    labels = {}
     for kind, terms in dictionary.items():
         for term, row in terms.items():
-            identity = (kind, row["label"])
+            identity = (kind, clean(row["label"]))
+            generic(term, row["label"])
             require(
                 term.strip()
                 and row["kind"] == kind
+                and row["status"] == "approved"
+                and row["level"] == "concept"
+                and labels.setdefault(identity, row["elem_id"]) == row["elem_id"]
+                and labels.setdefault((kind, clean(term)), row["elem_id"])
+                == row["elem_id"]
                 and row["elem_id"].strip()
                 and identities.setdefault(row["elem_id"], identity) == identity,
                 "ambiguous O2 identity",
             )
     require(
-        {"object", "metric", "role", "qualifier"} <= dictionary.keys(),
+        {"object", "metric", "role", "qualifier", "dimension", "value"}
+        <= dictionary.keys(),
         "incomplete O2 dictionary",
     )
 
@@ -151,7 +171,31 @@ def question(binding, source, quote):
         generic(role)
     target = metric if metric.startswith(obj) else f"{obj}的{metric}"
     section = source["section"].rstrip("：:")
+    kind = (
+        "reference"
+        if binding.get("reference")
+        else "inspection"
+        if binding["inspection"]
+        else "prohibition"
+        if re.search("严禁|不得|不应", quote)
+        else "limit"
+        if binding.get("value") is not None
+        else "equipment"
+        if binding.get("equipment_selection") or binding.get("subject_role") == "设备"
+        else "requirement"
+    )
+    focus = next(
+        (
+            x
+            for x in ("浇筑功能", "工作载荷", "工作窗", "温控系统", "距离感应系统")
+            if x in quote and x not in target
+        ),
+        "",
+    )
+    if focus:
+        target += f"在{focus}方面"
     return dict(
+        question_type=kind,
         question=f"根据《{Path(source['filename']).stem}》{section}，{prefix}"
         f"{target}有何{role or ''}要求？依据在哪里，来源是否现行？",
         expected_answer=dict(
@@ -198,22 +242,38 @@ def collisions(cqs):
 
 def search(terms, seeds, corpus, inventory, *, target=None):
     """Exhaustive local lexical search. Hits are candidates only."""
-    require(terms and all(t.strip() for t in terms), "empty query")
+    require(
+        isinstance(terms, (list, tuple)) and terms and all(t.strip() for t in terms),
+        "empty query",
+    )
+
+    def fields(row):
+        yield row["source_text"]
+        for block in row.get("blocks", []):
+            for field in ("content", "captions", "footnotes", "notes"):
+                if field in block:
+                    yield canonical(block[field])
 
     def hits(pool):
         return [
             uid
             for uid, row in pool.items()
-            if all(clean(t) in clean(row["source_text"]) for t in terms)
+            if all(any(clean(t) in clean(v) for v in fields(row)) for t in terms)
         ]
 
     first = hits(seeds)
     if first and (target is None or target in first):
-        return dict(hop=1, candidates=first)
+        return dict(hop=1, candidates=first, scope="seed_literal")
     other = hits(corpus)
-    complete = bool(inventory) and set(corpus) | set(seeds) == set(inventory)
+    complete = (
+        bool(inventory)
+        and not (set(corpus) & set(seeds))
+        and set(corpus) | set(seeds) == set(inventory)
+    )
     return dict(
         hop=2,
+        scope="snapshot_literal",
+        fields=["source_text", "content", "captions", "footnotes", "notes"],
         seed_status="not_in_seeds" if not first else "seed_candidates_only",
         candidates=first + other,
         complete=complete,
@@ -229,12 +289,14 @@ def table_audit(text, spans):
     """Keep physical cell positions. Never infer coverage of adjacent or merged cells."""
     cells = []
     for i, row in enumerate(
-        re.finditer(r"<tr\b[^>]*>(.*?)</tr>|^\s*\|(.+)\|\s*$", text, re.I | re.M)
+        re.finditer(
+            r"<tr\b[^>]*>([\s\S]*?)</tr>|^[ \t]*\|(.+)\|[ \t]*$", text, re.I | re.M
+        )
     ):
         html = row[1] is not None
         group = 1 if html else 2
         pattern = r"<t[dh]\b[^>]*>.*?</t[dh]>" if html else r"(?:^|(?<=\|))[^|]*"
-        for j, cell in enumerate(re.finditer(pattern, row[group], re.I)):
+        for j, cell in enumerate(re.finditer(pattern, row[group], re.I | re.S)):
             a, b = (row.start(group) + x for x in cell.span())
             if a < b:
                 cells.append(
@@ -311,7 +373,7 @@ def _materialize(materials, store, sources):
         result[m.unit_id] = dict(
             **doc,
             document_sha256=s,
-            section=" / ".join(m.unit.section_path) or m.unit.section,
+            section=m.unit.number or m.unit.section,
             source_text=m.unit.source_text,
             blocks=blocks,
             citation=m.citation.model_dump(mode="json"),
@@ -337,6 +399,9 @@ def checked_anchors(source, span, quote):
 
 
 def _generate(config, seeds, expanded, inventory):
+    from .o3_boundary import verified_note, validate_dependencies
+    from .o3_discovery import coverage, discover
+
     cqs, pending, gaps, covered = [], [], [], set()
     version = config["config_set_version"]
     units = seeds | expanded
@@ -357,10 +422,22 @@ def _generate(config, seeds, expanded, inventory):
                 dep["terms"], seeds, expanded, inventory, target=dep.get("unit_id")
             )
             if dep.get("unit_id") not in trace["candidates"]:
-                gaps.append(dict(binding=b["id"], terms=dep["terms"], **trace))
+                gaps.append(
+                    dict(
+                        binding=b["id"],
+                        unit_id=uid,
+                        dependency=dep["kind"],
+                        terms=dep["terms"],
+                        **trace,
+                    )
+                )
                 continue
             ref = dep["unit_id"]
-            located = checked_anchors(units[ref], dep["span"], dep["quote"])
+            located = (
+                verified_note(units[ref], dep)
+                if "annotation" in dep
+                else checked_anchors(units[ref], dep["span"], dep["quote"])
+            )
             require(
                 all(clean(t) in clean(dep["quote"]) for t in dep["terms"]),
                 "dependency terms outside quote",
@@ -381,7 +458,7 @@ def _generate(config, seeds, expanded, inventory):
                 not b.get("reference") or any(ref != uid for ref in refs),
                 "unresolved reference",
             )
-            generic(quote)
+            validate_dependencies(b, source, units, deps)
             key = condition_key(b, config["dictionary"])
             cq = question(b, source, quote)
         except (KeyError, ValueError) as exc:
@@ -399,17 +476,34 @@ def _generate(config, seeds, expanded, inventory):
         cqs.append(cq)
         covered.update(refs)
     require(len(cqs) == len({x["cq_id"] for x in cqs}), "duplicate CQ")
-    tables = {}
-    for uid, row in seeds.items():
-        spans = [
-            cq["evidence"]["span"] for cq in cqs if cq["evidence"]["unit_ids"][0] == uid
-        ]
-        if any(block["type"] == "table" for block in row["blocks"]):
-            tables[uid] = dict(
-                cells=table_audit(row["source_text"], spans), review_notes=True
-            )
+    clashes = collisions(cqs)
+    groups = defaultdict(list)
+    for q in cqs:
+        groups[clean(q["question"])].append(q)
+    for group in groups.values():
+        if len(group) > 1:
+            for q in group:
+                q.update(status="pending_adjudication", duplicate_question=True)
+    review = [q for q in cqs if q["status"] != "draft"]
+    cqs = [q for q in cqs if q["status"] == "draft"]
+    spans, notes = defaultdict(list), defaultdict(list)
+    covered = set()
+    for q in cqs:
+        ev = q["evidence"]
+        spans[ev["unit_ids"][0]].append(ev["span"])
+        covered.update(ev["unit_ids"])
+        for d in ev["dependencies"]:
+            if "annotation" in d:
+                notes[d["unit_id"]].append(tuple(d["annotation"]))
+            else:
+                spans[d["unit_id"]].append(d["span"])
+    tables = {
+        uid: coverage(row["source_text"], row["blocks"], spans[uid], notes[uid])
+        for uid, row in units.items()
+        if any(b["type"] == "table" for b in row["blocks"])
+    }
     matrix = {
-        uid: [cq["cq_id"] for cq in cqs if uid in cq["evidence"]["unit_ids"]]
+        uid: [q["cq_id"] for q in cqs if uid in q["evidence"]["unit_ids"]]
         for uid in seeds
     }
     return dict(
@@ -419,18 +513,30 @@ def _generate(config, seeds, expanded, inventory):
         config_digest=digest(config),
         coverage=matrix,
         table_audit=tables,
-        collisions=collisions(cqs),
+        collisions=clashes,
         cqs=cqs,
+        adjudication=review,
         pending=pending,
         gaps=gaps,
-        units={k: units[k] for k in sorted(seeds.keys() | covered)},
+        discovery=discover(seeds, spans),
+        units=units,
         uncovered=sorted(seeds.keys() - covered),
     )
 
 
-def build(ledger: Path, config: dict, *, approved_digest: str):
-    """Caller pins the approved O2 snapshot digest independently of its contents."""
-    guard_batch(config)
+def build(ledger: Path, config: Path, *, approved_digest: str, root=None):
+    """Use an independently pinned, owner-private modeling snapshot and explicit v2 binding."""
+    from .o3_boundary import frozen_input, validate_o4, workbench
+
+    if isinstance(config, dict):
+        guard_batch(config)
+        raise ValueError("unapproved O2: private snapshot required")
+    directory = config
+    config = frozen_input(directory, approved_digest)
+    root = Path(root or os.environ.get("ONTOLOGY_DATA_ROOT", ""))
+    require(root.is_absolute(), "explicit workbench root required")
+    binding = workbench(root, ledger)
+    require(not binding["issues"], ",".join(binding["issues"]))
     require(
         digest(config) == approved_digest
         and config.get("dataset") == "modeling"
@@ -450,6 +556,15 @@ def build(ledger: Path, config: dict, *, approved_digest: str):
     from src.storage.store import JsonlBackend
     from .contracts import Request, Revision
     from .release import read_release
+
+    from src.storage.fs_utils import ROOT
+    from src.storage.publication import snapshot
+
+    require(ROOT == root, "storage module bound to different root")
+    generation = snapshot(root)
+
+    def index(name):
+        return list(map(json.loads, generation[name + ".jsonl"].splitlines()))
 
     store = JsonlBackend()
     sources = config["sources"]
@@ -473,28 +588,31 @@ def build(ledger: Path, config: dict, *, approved_digest: str):
     guard_batch(units)
     primary = {k: v for k, v in units.items() if v["document_sha256"] in seeds}
     rest = {k: v for k, v in units.items() if k not in primary}
-    manifest = list(store.iter_ontology_manifest())
+    manifest = index("ontology_manifest")
     guard_batch(manifest)
     inventory = {row["unit_id"] for row in manifest}
     # A strict subset of the registry cannot support a whole-corpus absence claim.
-    registry = list(store.iter_document_registry())
+    registry = index("document_registry")
     guard_batch(registry)
+    guard_batch(index("quarantine_queue"))
     if (
         {d["source_sha256"] for d in registry} != sources.keys()
         or any(
             d["decision"] != "pass" or d["needs_recheck"] is not False for d in registry
         )
         or len(inventory) != len(manifest)
-        or any(store.iter_quarantine_queue())
+        or index("quarantine_queue")
     ):
         inventory = None
     bundle = _generate(config, primary, rest, inventory)
     require(
         mode() == "v2"
         and materials == read_release(ledger, request)
-        and registry == list(store.iter_document_registry())
-        and manifest == list(store.iter_ontology_manifest())
+        and generation == snapshot(root)
+        and binding == workbench(root, ledger)
+        and config == frozen_input(directory, approved_digest)
         and digest(config) == approved_digest,
         "changed during O3",
     )
+    validate_o4(bundle, version, approved_digest)
     return bundle

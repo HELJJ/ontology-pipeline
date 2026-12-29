@@ -1,14 +1,12 @@
 """Opt-in tests. No fixture generation, prompts, model calls or review writes."""
 
-import json
 import os
 import unittest
 from collections import Counter
 from pathlib import Path
 
-from scripts.o3_audit import diagnostic, lines, package, read
+from scripts.o3_audit import diagnostic, package
 from src.ontology.o3 import (
-    block_at,
     build,
     checked_anchors,
     digest,
@@ -31,7 +29,8 @@ class RealAudit(unittest.TestCase):
         cls.result = diagnostic(cls.root, cls.archive)
 
     def test_strict_denial(self):
-        self.assertEqual(self.result["modeling_cqs"], [])
+        self.assertFalse(self.result["formal_attempted"])
+        self.assertNotIn("cqs", self.result)
         self.assertIsNone(self.result["config_set_version"])
         for state in self.result["sources"]:
             self.assertEqual(state["manifest_units"], 0)
@@ -48,10 +47,10 @@ class RealAudit(unittest.TestCase):
             )
 
     def test_binding_coordinates(self):
-        self.assertEqual(len(self.result["drafts"]), 100)
+        self.assertEqual(len(self.result["historical_drafts"]), 100)
         self.assertEqual(len(self.result["evidence"]), 737)
         self.assertEqual(self.result["located_blocks"], 572)
-        for q in self.result["drafts"]:
+        for q in self.result["historical_drafts"]:
             self.assertEqual(q["status"], "diagnostic_only")
             key = q["evidence_ids"][0]
             e = self.result["evidence"][key]
@@ -93,7 +92,8 @@ class RealAudit(unittest.TestCase):
         self.assertTrue(self.result["references"])
         for hit in self.result["references"]:
             self.assertEqual(hit["hop"], 2)
-            self.assertEqual(hit["expanded_titles"], 127)
+            self.assertEqual(hit["expanded_titles"], 3)
+            self.assertEqual(hit["external_titles"], 0)
             self.assertFalse(hit["complete"])
             self.assertNotEqual(hit["status"], "not_found_in_corpus")
         # Exhaustiveness here is relative to the actual package, never the 230 corpus.
@@ -112,48 +112,163 @@ class RealAudit(unittest.TestCase):
         )
         self.assertEqual(search(terms, seeds, {}, pool)["status"], "search_incomplete")
 
-    def test_real_manifest_locations(self):
-        # Offline coordinate audit only. Never treats index membership as approval.
-        from src.ontology.contracts import Unit
+    def test_all_current_coordinates(self):
+        units = self.result["current_units"]
+        self.assertEqual(len(units), 279)
+        self.assertEqual(
+            [(s["ready"], s["spans"]) for s in self.result["sources"]],
+            [(59, 76), (114, 359), (26, 26), (80, 80)],
+        )
+        self.assertEqual(sum(s["spans"] for s in self.result["sources"]), 541)
+        self.assertEqual(
+            Counter(self.result["historical_alignment"].values()),
+            {"ready": 77, "review": 7, "ambiguous": 16},
+        )
+        for s in self.result["sources"]:
+            self.assertEqual((s["current_events"], s["cq_released"]), (0, 0))
+            self.assertIn("nonbaseline_format", s["blockers"])
 
-        ix = self.root / "indexes"
-        manifest = lines(ix / "ontology_manifest.jsonl")
-        chunks = {
-            x["chunk_id"]: x
-            for x in lines(ix / "chunk_manifest.jsonl")
-            if x["tier"] == "strict_pass"
-        }
-        pages = {}
-        counts = Counter()
-        for entry in manifest:
-            chunk = chunks[entry["chunk_id"]]
-            (unit,) = [u for u in chunk["units"] if u["id"] == entry["unit_id"]]
-            self.assertEqual(unit["sources"], entry["sources"])
-            parsed = Unit.model_validate_json(json.dumps(unit))
-            key = entry["doc_id"]
-            if key not in pages:
-                path = self.root / "docs" / key / "runs" / entry["run_id"]
-                pages[key] = read(path / "parsed/structured_content.json")["pages"]
-            for src in parsed.sources:
-                ev = src.evidence
-                quote = unit["source_text"][slice(*src.span)]
-                if quote.strip():
-                    self.assertTrue(
-                        checked_anchors(
-                            dict(unit=unit, source_text=unit["source_text"]),
-                            src.span,
-                            quote,
-                        )
-                    )
-                block_at(
-                    pages[key],
-                    dict(
-                        page_idx=ev.page_idx,
-                        block_idx=ev.block_idx,
-                        physical_page=src.physical_page,
-                        block_path=src.block,
-                        bbox=list(ev.bbox),
-                    ),
+    def test_discovery_without_history(self):
+        from src.ontology.o3_discovery import discover
+
+        units = self.result["current_units"]
+        candidates = discover(units)
+        self.assertEqual(candidates, self.result["current_candidates"])
+        self.assertEqual(len({q["candidate_id"] for q in candidates}), len(candidates))
+        self.assertEqual(
+            [s["current_candidates"] for s in self.result["sources"]], [94, 100, 5, 36]
+        )
+        self.assertEqual(
+            sum(s["ambiguous_questions"] for s in self.result["sources"]), 6
+        )
+        for q in candidates:
+            ev = q["evidence"]
+            u = units[ev["unit_id"]]
+            self.assertEqual(u["result_sha256"], ev["result_sha256"])
+            self.assertIn(q["status"], ("needs_o2_review", "ambiguous_question"))
+            self.assertTrue(q["question_type"])
+            self.assertEqual(
+                checked_anchors(u, ev["span"], q["expected_answer"]["verbatim"]),
+                ev["anchors"],
+            )
+            for dep in ev["context"]:
+                self.assertEqual(
+                    checked_anchors(u, dep["span"], dep["quote"]), dep["anchors"]
                 )
-            counts[key] += 1
-        self.assertEqual((len(counts), counts.total()), (7, 313))
+            if q["question_type"] == "appendix_reference":
+                self.assertEqual(q["fact_policy"], "informative_reference")
+                self.assertIn("作业线", q["question"])
+                self.assertNotIn("如何规定", q["question"])
+
+    def test_standard_codes_and_product(self):
+        refs = [x for x in self.bindings if x.get("reference")]
+        self.assertEqual(len(refs), 3)
+        for x in refs:
+            generic(x["raw"])
+        self.assertEqual(
+            len({x["question"] for x in self.result["historical_drafts"]}), 100
+        )
+        # A standard beside an organization or equipment designation cannot exempt it.
+        import re
+
+        for pattern in (r"[\u4e00-\u9fff]+有限公司", r"\d+型\(柴、电\)"):
+            names = [
+                m for x in self.evidence for m in re.findall(pattern, x["source_text"])
+            ]
+            self.assertTrue(names)
+            with self.assertRaises(ValueError):
+                generic(refs[0]["reference"] + " " + names[0])
+        for x in self.bindings:
+            generic(x["raw"])
+
+    def test_table_notes_and_columns(self):
+        from src.ontology.o3_discovery import coverage
+
+        tables = self.result["table_audit"]
+        self.assertEqual(
+            Counter(c["cited"] for t in tables.values() for c in t["cells"]),
+            {True: 30, False: 1551},
+        )
+        annotations = [k for k, v in tables.items() if v["annotations"]]
+        self.assertEqual(len(annotations), 2)
+        for k in annotations:
+            src = self.result["evidence"][k]
+            block = self.result["physical_blocks"][k]
+            meta = coverage(src["source_text"], [block], [], [(0, "footnotes", 0)])
+            self.assertTrue(meta["annotations"][0]["cited"])
+            self.assertTrue(meta["columns"])
+            self.assertFalse(any(c["cited"] for c in meta["cells"]))
+            text = meta["annotations"][0]["text"]
+            self.assertIn(
+                k,
+                search([text], {}, {k: dict(src, blocks=[block])}, None)["candidates"],
+            )
+
+    def test_private_boundary(self):
+        from src.ontology.o3_boundary import frozen_input, validate_o4
+
+        with self.assertRaisesRegex(ValueError, "isolated modeling path"):
+            frozen_input(self.archive.parent, digest(self.docs))
+        with self.assertRaises(ValueError):
+            validate_o4(self.result, None, None)
+        self.assertTrue(
+            {
+                "invalid_workbench_root",
+                "phase3_v2_missing",
+                "missing_O1_SQLite",
+                "publication_missing_or_incompatible",
+            }
+            <= set(self.result["workbench"]["issues"])
+        )
+
+    def test_private_input_links_and_digest(self):
+        from src.ontology.o3_boundary import frozen_input
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile
+        import hashlib
+        import json
+        from src.ontology.o3 import canonical
+
+        with TemporaryDirectory(dir=Path.cwd()) as tmp:
+            root = Path(tmp)
+            with ZipFile(self.archive) as z:
+                raw = z.read("O2-v0.8/source/digests.json")
+            material = canonical(json.loads(raw)).encode()
+            original = root / "digests.json"
+            original.write_bytes(material)
+            original.chmod(0o400)
+            directory = root / "modeling"
+            directory.mkdir(mode=0o700)
+            snap = directory / "o3.json"
+            snap.symlink_to(original)
+            checksum = hashlib.sha256(material).hexdigest()
+            with self.assertRaises(OSError):
+                frozen_input(directory, checksum)
+            snap.unlink()
+            os.link(original, snap)
+            with self.assertRaisesRegex(ValueError, "permissions"):
+                frozen_input(directory, checksum)
+            snap.unlink()
+            original.rename(snap)
+            with self.assertRaisesRegex(ValueError, "snapshot not approved"):
+                frozen_input(directory, hashlib.sha256(raw).hexdigest())
+            # Real O2 metadata contains an evaluation label. Its digest alone
+            # does not bypass the batch check. Do not follow any referenced file.
+            with self.assertRaisesRegex(ValueError, "forbidden evaluation label"):
+                frozen_input(directory, checksum)
+            snap.unlink()
+            snap.write_bytes(canonical(self.bindings).encode())
+            snap.chmod(0o400)
+            self.assertEqual(
+                frozen_input(directory, digest(self.bindings)), self.bindings
+            )
+
+    def test_no_assumed_approvals(self):
+        from src.ontology.o3 import validate_dictionary
+        from src.ontology.o3_boundary import validate_dependencies
+
+        with self.assertRaises(ValueError):
+            validate_dictionary({})
+        for b in self.bindings:
+            with self.assertRaisesRegex(ValueError, "missing scope evidence"):
+                validate_dependencies(b, self.docs[0], {}, [])

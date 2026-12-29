@@ -1,0 +1,291 @@
+"""Deterministic discovery on current M6 units. No question bank or release authority."""
+
+from collections import defaultdict
+from html import unescape
+from pathlib import Path
+import re
+
+from .o3 import checked_anchors, clean, digest, generic, guard_batch, table_audit
+
+
+def plain(x):
+    return unescape(re.sub("<[^>]+>", "", x)).strip()
+
+
+def rows(text):
+    """Map physical cells to logical columns, preserving rowspan and colspan."""
+    occupied = {}
+    for ri, row in enumerate(re.finditer(r"<tr\b[^>]*>(.*?)</tr>", text, re.I | re.S)):
+        items = []
+        col = 0
+        for cell in re.finditer(r"<t[dh]\b([^>]*)>(.*?)</t[dh]>", row[1], re.I | re.S):
+            while occupied.get(col, 0) > ri:
+                col += 1
+            attrs = {
+                k.lower(): int(v)
+                for k, v in re.findall(
+                    r"""(rowspan|colspan)\s*=\s*['"]?(\d+)""", cell[1], re.I
+                )
+            }
+            cols = list(range(col, col + min(1024, max(1, attrs.get("colspan", 1)))))
+            for c in cols:
+                occupied[c] = ri + attrs.get("rowspan", 1)
+            items.append(
+                dict(
+                    columns=cols,
+                    text=plain(cell[2]),
+                    span=[row.start(1) + cell.start(2), row.start(1) + cell.end(2)],
+                )
+            )
+            col += len(cols)
+        if items:
+            yield ri, items
+
+
+def coverage(text, blocks, spans, notes=()):
+    cells = table_audit(text, spans)
+    logical = list(rows(text))
+    columns = defaultdict(list)
+    for i, cell in enumerate(cells):
+        r, c = cell["row"], cell["cell"]
+        cols = [c]
+        if r < len(logical) and c < len(logical[r][1]):
+            cols = logical[r][1][c]["columns"]
+        cell["columns"] = cols
+        for col in cols:
+            columns[col].append(i)
+    annotations = []
+    for i, block in enumerate(blocks):
+        for field in ("footnotes", "notes"):
+            for j, note in enumerate(block.get(field, [])):
+                raw = note.get("content") if isinstance(note, dict) else note
+                annotations.append(
+                    dict(
+                        block=i,
+                        field=field,
+                        index=j,
+                        text=raw,
+                        cited=any((i, field, j) == k for k in notes),
+                    )
+                )
+    return dict(
+        cells=cells,
+        columns=[
+            dict(
+                column=k,
+                cells=len(v),
+                cited=sum(cells[i]["cited"] for i in v),
+                uncited=[i for i in v if not cells[i]["cited"]],
+            )
+            for k, v in sorted(columns.items())
+        ],
+        annotations=annotations,
+        review_notes=any(not n["cited"] for n in annotations),
+        unparsed=not cells,
+    )
+
+
+def discover(units, cited=None):
+    """Propose grounded questions even for unbound units. No assignment of O2 IDs."""
+    cited = cited or {}
+    guard_batch(units)
+    candidates = []
+    for uid, source in units.items():
+        unit = source["unit"]
+        text = source["source_text"]
+        name = Path(source["filename"]).stem
+        number = unit["number"]
+        section = source.get("heading", "")
+        topic = section + "\n" + text
+        case = "事故案例" in name
+        process = "相关工序" in name
+        if case:
+            if not re.search("问题|原因|整改|措施|缺陷|失效", section):
+                continue
+        elif process:
+            if not re.search("二次衬砌|防排水|初期支护变形", topic):
+                continue
+        elif not re.search("二衬|二次衬砌|仰拱|拱墙|衬砌浇筑|防水板", name + topic):
+            continue
+
+        def emit(kind, prompt, span, context=()):
+            a, b = span
+            if any(lo <= a and b <= hi for lo, hi in cited.get(uid, [])):
+                return
+            raw = text[a:b]
+            if not plain(raw):
+                return
+            try:
+                generic(prompt)
+                anchors = checked_anchors(source, span, raw)
+                dependencies = [
+                    dict(
+                        span=loc,
+                        quote=text[slice(*loc)],
+                        anchors=checked_anchors(source, loc, text[slice(*loc)]),
+                    )
+                    for loc in context
+                ]
+            except ValueError:
+                return
+            location = section or number or anchors[0]["block"]
+            if case:
+                location = section.removeprefix(name + " / ").split("（")[0]
+            elif process:
+                location = section.split(" (")[0]
+            else:
+                location = number or anchors[0]["block"]
+                if "附录" in section:
+                    location = text.splitlines()[0]
+                elif unit["role"] == "table":
+                    location = text.split("<table")[0].strip().splitlines()[-1]
+                else:
+                    clause = re.match(r"^(\d+(?:\.\d+)+)\s", raw)
+                    if clause:
+                        location = clause[1]
+            if re.fullmatch(r"[\d.]+", location):
+                location = f"第{location}节"
+            evidence = dict(
+                document_sha256=source["document_sha256"],
+                result_sha256=source["result_sha256"],
+                unit_id=uid,
+                span=span,
+                anchors=anchors,
+                context=dependencies,
+            )
+            candidates.append(
+                dict(
+                    candidate_id=digest([evidence, kind]),
+                    status="needs_o2_review",
+                    question_type=kind,
+                    question=f"《{name}》{location}中，{prompt}？",
+                    expected_answer=dict(
+                        verbatim=raw, currency="unknown", source=source["filename"]
+                    ),
+                    fact_policy="informative_reference"
+                    if kind == "appendix_reference"
+                    else "case_pending_verification"
+                    if case
+                    else "process_source"
+                    if process
+                    else "source_only",
+                    evidence=evidence,
+                )
+            )
+
+        if unit["role"] == "table":
+            appendix = "附录" in section or bool(re.search(r"表\s*A\.", text))
+            for table in re.finditer(r"<table\b[^>]*>.*?</table>", text, re.I | re.S):
+                header, carry = {}, {}
+                for ri, items in rows(table[0]):
+                    for item in items:
+                        item["span"] = [x + table.start() for x in item["span"]]
+                    if ri == 0 or (
+                        ri == 1
+                        and any(re.search("车道|作业线", x["text"]) for x in items)
+                    ):
+                        for item in items:
+                            for col in item["columns"]:
+                                header.setdefault(col, []).append(item)
+                        continue
+                    for item in items:
+                        for col in item["columns"]:
+                            carry[col] = item
+                    subject = carry.get(2 if appendix else 1)
+                    if not subject or not subject["text"] or len(subject["text"]) > 42:
+                        continue
+                    for item in items:
+                        col = item["columns"][0]
+                        if col < 2 or col not in header or not item["text"]:
+                            continue
+                        title = "、".join(h["text"] for h in header[col])
+                        if not title or item["text"] in ("—", "-", "/"):
+                            continue
+                        context = [subject["span"], *(h["span"] for h in header[col])]
+                        if appendix:
+                            if not re.search(
+                                "二衬作业线|仰拱作业线|防排水作业线", title
+                            ):
+                                continue
+                            emit(
+                                "appendix_reference",
+                                f"{title}对{subject['text']}给出了什么配置建议",
+                                item["span"],
+                                context,
+                            )
+                        else:
+                            emit(
+                                "table_lookup",
+                                f"{subject['text']}的{title}如何规定",
+                                item["span"],
+                                context,
+                            )
+            continue
+        for i, src in enumerate(unit["sources"]):
+            a, b = src["span"]
+            raw = text[a:b].strip()
+            if not raw or len(raw) < 7:
+                continue
+            label = re.sub(r"^[\d.、\s—-]+", "", raw).split("：")[0]
+            if case:
+                if len(label) < len(raw) and len(label) <= 35:
+                    emit(
+                        "case_repair"
+                        if re.search("整改|措施", section)
+                        else "case_risk",
+                        f"该案例如何描述“{label}”",
+                        [a, b],
+                    )
+            elif process:
+                if len(label) < len(raw) and len(label) < 18:
+                    emit("process", f"该工序的“{label}”具体指什么", [a, b])
+            elif unit["role"] in ("clause", "body"):
+                match = re.match(
+                    r"^([\u4e00-\u9fff、（）]{2,30}?)(不得|严禁|不应|必须|应|宜|可采用)",
+                    label,
+                )
+                if match:
+                    kind = (
+                        "prohibition"
+                        if match[2] in ("不得", "严禁", "不应")
+                        else (
+                            "limit"
+                            if re.search(r"\d", raw[len(raw) - len(label) :])
+                            else "requirement"
+                        )
+                    )
+                    aspect = next(
+                        (
+                            x
+                            for x in (
+                                "材料",
+                                "温控",
+                                "安全通行",
+                                "拼装结构",
+                                "浇筑功能",
+                                "工作载荷",
+                                "空洞预防",
+                                "电机控制",
+                                "距离感应",
+                                "喷头",
+                                "搭接宽度",
+                            )
+                            if x in raw
+                        ),
+                        "",
+                    )
+                    target = (
+                        match[1]
+                        if not aspect or aspect in match[1]
+                        else f"{match[1]}的{aspect}"
+                    )
+                    emit(kind, f"对{target}有哪些要求或限制", [a, b])
+    groups = defaultdict(list)
+    for q in candidates:
+        groups[clean(q["question"])].append(q)
+    for group in groups.values():
+        if len(group) > 1:
+            for q in group:
+                q["status"] = "ambiguous_question"
+                q["other_candidates"] = [x["candidate_id"] for x in group if x is not q]
+    return candidates

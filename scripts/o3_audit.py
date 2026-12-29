@@ -17,8 +17,12 @@ from src.ontology.o3 import (
     require,
     search,
     span_check,
-    table_audit,
+    checked_anchors,
+    generic,
 )
+
+from src.ontology.o3_boundary import workbench
+from src.ontology.o3_discovery import discover, coverage
 
 PACKAGE = "a46083b0568369bc8292e4f83b17c94dcc5bcaed3f70e95a9b175491341e05e6"
 
@@ -105,6 +109,59 @@ def inspect_doc(root, doc, registry, manifest):
         )["units"],
         "M6 mismatch",
     )
+    name = "parsed/structured_content.json"
+    require(sha(current / name) == meta["files"][name], "current blocks changed")
+    active = read(current / name)["pages"]
+    active_kind = meta["kind"]
+    reviews = base / "reviews.jsonl"
+    require(
+        sha(reviews) == read(base / "manifest.json")["reviews_sha256"],
+        "changed reviews",
+    )
+    batches = sum(x["result_sha256"] == row["result_sha256"] for x in lines(reviews))
+    ready = {}
+    count = 0
+    for u in units:
+        if u["status"] != "ready":
+            continue
+        context = []
+        for path in u["section_path"]:
+            loc = re.fullmatch(r"/pages/(\d+)/blocks/(\d+)", path)
+            if loc:
+                p, j = map(int, loc.groups())
+                context.append(dict(path=path, block=active[p]["blocks"][j]))
+        unit = dict(
+            unit=u,
+            source_text=u["source_text"],
+            filename=doc["filename"],
+            document_sha256=s,
+            result_sha256=row["result_sha256"],
+            heading=" / ".join(str(x["block"]["content"]) for x in context),
+            headings=context,
+            blocks=[],
+        )
+        for src in u["sources"]:
+            ev = src["evidence"]
+            require(
+                ev["document_sha256"] == s
+                and ev["result_sha256"] == row["result_sha256"],
+                "foreign coordinate",
+            )
+            unit["blocks"].append(
+                block_at(
+                    active,
+                    dict(
+                        ev, physical_page=src["physical_page"], block_path=src["block"]
+                    ),
+                )
+            )
+            raw = u["source_text"][slice(*src["span"])]
+            if raw.strip():
+                checked_anchors(unit, src["span"], raw)
+                count += 1
+        require(u["id"] not in ready, "duplicate M6 unit")
+        ready[u["id"]] = unit
+    guard_batch(ready)
     cq = report["gate"]["purposes"]["cq"]
     strict = [x for x in manifest if x["source_sha256"] == s]
     pages = None
@@ -120,35 +177,94 @@ def inspect_doc(root, doc, registry, manifest):
             require(sha(p / name) == meta["files"][name], "historical blocks changed")
             pages = read(p / name)["pages"]
             history = dict(run=run, status=meta["status"])
-    return dict(
-        filename=doc["filename"],
-        source=s,
-        current=row["result_sha256"],
-        o2_result=r,
-        currency=doc["currency"],
-        o2_m7=doc["m7_status"],
-        current_run=rid,
-        history=history,
-        m6_units=len(units),
-        registry=row["decision"],
-        recheck=row["needs_recheck"],
-        cq_gate=cq["decision"],
-        reasons=cq["reasons"],
-        manifest_units=len(strict),
-        version_match=r == row["result_sha256"],
-    ), pages
+    return (
+        dict(
+            filename=doc["filename"],
+            source=s,
+            current=row["result_sha256"],
+            o2_result=r,
+            currency=doc["currency"],
+            o2_m7=doc["m7_status"],
+            current_run=rid,
+            history=history,
+            m6_units=len(units),
+            ready=len(ready),
+            spans=count,
+            kind=active_kind,
+            cq_released=len(cq["released"]),
+            current_events=batches,
+            registry=row["decision"],
+            recheck=row["needs_recheck"],
+            cq_gate=cq["decision"],
+            reasons=cq["reasons"],
+            manifest_units=len(strict),
+            version_match=r == row["result_sha256"],
+        ),
+        pages,
+        ready,
+        units,
+    )
 
 
 def diagnostic(root, archive):
+    guard_batch([str(root), str(archive)])
     docs, bindings, evidence = package(archive)
     indexes = root / "indexes"
-    registry = lines(indexes / "document_registry.jsonl")
-    manifest = lines(indexes / "ontology_manifest.jsonl")
+    allowed = {d["document_sha256"] for d in docs}
+
+    def scoped(name):
+        # Inspect only source identities from the common index. Never build
+        # a retrieval pool from documents outside the four-source scope.
+        selected = []
+        with (indexes / name).open("rb") as stream:
+            for line in stream:
+                if any(s.encode() in line for s in allowed):
+                    row = json.loads(line)
+                    if row["source_sha256"] in allowed:
+                        selected.append(row)
+        return selected
+
+    registry = scoped("document_registry.jsonl")
+    manifest = scoped("ontology_manifest.jsonl")
+    current = {}
+    binding_alignment = {}
+    environment = workbench(root)
     guard_batch([registry, manifest])
     states, pages, sources = [], {}, {}
     for doc in docs:
         s = doc["document_sha256"]
-        state, pages[s] = inspect_doc(root, doc, registry, manifest)
+        state, pages[s], ready, units = inspect_doc(root, doc, registry, manifest)
+        require(not current.keys() & ready.keys(), "ambiguous current unit")
+        current.update(ready)
+        old = [b for b in bindings if b["document_sha256"] == s]
+        state["historical_bindings"] = len(old)
+        state["historical_evidence"] = sum(x["document_sha256"] == s for x in evidence)
+        for b in old:
+            hits = [u for u in units if b["raw"] in u["source_text"]]
+            status = "missing" if not hits else "ambiguous"
+            if len(hits) == 1 and hits[0]["source_text"].count(b["raw"]) == 1:
+                u = hits[0]
+                lo = u["source_text"].index(b["raw"])
+                checked_anchors(
+                    dict(unit=u, source_text=u["source_text"]),
+                    [lo, lo + len(b["raw"])],
+                    b["raw"],
+                )
+                status = u["status"]
+            binding_alignment[b["id"]] = status
+        state["blockers"] = [
+            key
+            for key, blocked in {
+                "wrong_result": not state["version_match"],
+                "needs_recheck": state["recheck"],
+                "nonbaseline_format": state["kind"] != "baseline",
+                "registry": state["registry"] != "pass",
+                "cq": state["cq_gate"] != "pass" or not state["cq_released"],
+                "no_current_review": not state["current_events"],
+                "no_manifest": not state["manifest_units"],
+            }.items()
+            if blocked
+        ]
         states.append(state)
         sources[s] = doc
     by_id = {x["id"]: x for x in evidence}
@@ -185,6 +301,11 @@ def diagnostic(root, archive):
             and scope["raw"] in by_id[scope["evidence_id"]]["source_text"],
             "scope mismatch",
         )
+        require(
+            clean(scope["raw"]) in clean(checks[scope["evidence_id"]]["content"]),
+            "scope block mismatch",
+        )
+        generic(b["subject"], b["parameter_or_action"])
         reason = None
         if not all(k in checks for k in b["evidence_ids"]):
             reason = "unverified_block"
@@ -229,14 +350,13 @@ def diagnostic(root, archive):
     def title(value):
         return re.sub(r"[\W_]+", "", value).casefold()
 
-    seed = {d["document_sha256"]: dict(source_text=title(d["filename"])) for d in docs}
-    other = {
-        r["source_sha256"]: dict(source_text=title(r["doc_id"]))
-        for r in registry
-        if r["source_sha256"] not in seed
+    titles = {
+        d["document_sha256"]: dict(source_text=title(d["filename"])) for d in docs
     }
     traces = []
     for b in bindings:
+        seed = {b["document_sha256"]: titles[b["document_sha256"]]}
+        other = {s: v for s, v in titles.items() if s not in seed}
         for code in sorted(
             set(
                 re.findall(
@@ -249,6 +369,8 @@ def diagnostic(root, archive):
                 dict(
                     binding=b["id"],
                     code=code,
+                    external_titles=0,
+                    query_field="authorized_filename",
                     expanded_titles=len(other),
                     **search([title(code)], seed, other, None),
                 )
@@ -257,46 +379,70 @@ def diagnostic(root, archive):
     for key, e in by_id.items():
         if e["unit_kind"] == "table":
             spans = [d["span"] for d in drafts if key == d["evidence_ids"][0]]
-            tables[key] = dict(
-                cells=table_audit(e["source_text"], spans), review_notes=True
+            tables[key] = coverage(
+                e["source_text"],
+                [dict(checks[key], notes=e["table_context"]["notes"])],
+                spans,
             )
     require(
-        registry == lines(indexes / "document_registry.jsonl")
-        and manifest == lines(indexes / "ontology_manifest.jsonl"),
+        registry == scoped("document_registry.jsonl")
+        and manifest == scoped("ontology_manifest.jsonl"),
         "changed indexes",
     )
-    require(
-        all(
-            s["version_match"] is False
-            and s["manifest_units"] == 0
-            and s["cq_gate"] == "review"
-            for s in states
-        ),
-        "four-source baseline changed; reassess admission",
-    )
+    for state in states:
+        (row,) = [r for r in registry if r["source_sha256"] == state["source"]]
+        base = root / "docs" / row["doc_id"]
+        require(
+            read(base / "current.json")["run_id"] == state["current_run"]
+            and sha(base / "reviews.jsonl")
+            == read(base / "manifest.json")["reviews_sha256"],
+            "current source changed",
+        )
+    proposals = discover(current)
+    for state in states:
+        group = [
+            x for x in proposals if x["evidence"]["document_sha256"] == state["source"]
+        ]
+        state["current_candidates"] = len(group)
+        state["candidate_units"] = len({x["evidence"]["unit_id"] for x in group})
+        state["ambiguous_questions"] = sum(
+            x["status"] == "ambiguous_question" for x in group
+        )
+    current_tables = {}
+    for uid, row in current.items():
+        if row["unit"]["role"] == "table":
+            spans = []
+            for x in proposals:
+                ev = x["evidence"]
+                if ev["unit_id"] == uid:
+                    spans.extend([ev["span"], *[c["span"] for c in ev["context"]]])
+            current_tables[uid] = coverage(row["source_text"], row["blocks"], spans)
     return dict(
         status="blocked",
+        dataset="diagnostic_only",
         config_set_version=None,
         o2="v0.8 draft",
-        blockers=[
-            "no_frozen_dictionary_or_config_set",
-            "no_O1_approved_release",
-            "current_results_differ",
-            "no_strict_seed_units",
-        ],
+        workbench=environment,
+        blockers=environment["issues"]
+        + ["draft_O2_missing_frozen_configuration"]
+        + sorted({b for state in states for b in state["blockers"]}),
+        current_candidates=proposals,
+        current_units=current,
+        current_tables=current_tables,
+        historical_alignment=binding_alignment,
         publication_present=(root / "publication.json").is_file(),
         sources=states,
         evidence_count=len(by_id),
         located_blocks=len(checks),
         binding_count=len(bindings),
-        drafts=drafts,
+        historical_drafts=drafts,
         rejected=misses,
         audit_uncovered=sorted(by_id.keys() - used),
         references=traces,
         table_audit=tables,
         evidence=by_id,
         physical_blocks=checks,
-        modeling_cqs=[],
+        formal_attempted=False,
     )
 
 
@@ -308,6 +454,12 @@ def main():
     require(
         not args.out.resolve().is_relative_to(args.root.resolve().parent),
         "write outside shared data",
+    )
+    guard_batch([str(args.out), str(args.archive), str(args.root)])
+    require(
+        args.out.resolve().parent == Path.cwd().resolve()
+        and not Path.cwd().stat().st_mode & 0o077,
+        "owner-private diagnostic directory required",
     )
     report = diagnostic(args.root, args.archive)
     with args.out.open("x", encoding="utf8") as f:
