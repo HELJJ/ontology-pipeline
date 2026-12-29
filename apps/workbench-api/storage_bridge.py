@@ -46,6 +46,20 @@ def checked_sample(row, sample):
             check(sha(run / name) == h, "run drift")
         parsed = run / "parsed"
         check(sha(parsed / "_archive/result.zip") == result, "result drift")
+        if meta["kind"] == "repair":
+            from src.storage.fs_utils import encode
+            from src.storage.o1_repair import verify_run
+
+            check(row["prep_status"] == "ready", "repair not prepared")
+            from preparation import baseline
+
+            _, data = verify_run(store.doc(key), run.name)
+            projected = baseline(dict(dict(row), pdf_path=str(pdf)), encode(data))
+            check(
+                projected[0] == sample[0] and projected[2:] == sample[2:],
+                "repair sample mismatch",
+            )
+            return projected
         if meta["status"] == "pending":
             # M5–7 is a checksummed preparation BLOB, never a released run.
             check(row["prep_status"] == "ready", "candidate not prepared")

@@ -9,6 +9,7 @@ from pathlib import Path
 from src.common.schemas import Document
 
 from .cleaner_roles import roles
+from .rowspan_proof import VERSION, proven
 from .structure_builder import FORWARD, LABEL, RESUME, analyze, ref
 
 READABLE = {"body", "term", "clause", "table", "abstract", "normative_reference"}
@@ -262,7 +263,7 @@ def _simple_rows(html):
     )
 
 
-def _links(blocks, labels, review, pages):
+def _links(blocks, labels, review, pages, *, checked_rows=False):
     main = [k for k, v in labels.items() if v["role"] in READABLE]
     adjacent = set(
         itertools.pairwise(
@@ -303,9 +304,31 @@ def _links(blocks, labels, review, pages):
             and (a, b) in adjacent
             and labels[a] == labels[b]
             and labels[b]["role"] in READABLE
-            and e["confidence"] != "low"
         ):
-            rule = _boundary(e, blocks, pages)
+            if e["confidence"] != "low":
+                rule = _boundary(e, blocks, pages)
+            elif (
+                checked_rows
+                and e["kind"] == "table"
+                and e["status"] == "candidate"
+                and set(e["reasons"])
+                == {
+                    "page_break",
+                    "continues_prev",
+                    "same_label",
+                    "continued_caption",
+                    "repeated_header",
+                }
+                and all(
+                    len(v.captions) == 1 and not v.footnotes and v.content == _html(v)
+                    for v in (blocks[a], blocks[b])
+                )
+                and re.fullmatch(
+                    r"表\s*\d+\s*[（(]续[）)]", blocks[b].captions[0].content
+                )
+                and proven(_html(blocks[a]), _html(blocks[b]))
+            ):
+                rule = "verified_local_rowspan_and_sequence"
         yield {
             **e,
             "decision": "join" if rule else "review",
@@ -480,11 +503,19 @@ def _review_reasons(doc, review, labels, pages, links, incoming):
     return pending
 
 
-def project(doc: Document, review: dict) -> dict:
+def project(doc: Document, review: dict, *, checked_rows=False) -> dict:
     blocks = {ref(b.evidence): b for page in doc.pages for b in page.blocks}
     labels = dict(_classify(blocks, review))
     pages = _pagination(doc)
-    links = list(_links(blocks, labels, review, pages))
+    links = list(
+        _links(
+            blocks,
+            labels,
+            review,
+            pages,
+            checked_rows=checked_rows and doc.producer_version.endswith(VERSION),
+        )
+    )
     incoming = {e["current"]: e for e in links if e["decision"] == "join"}
     pending = _review_reasons(doc, review, labels, pages, links, incoming)
     units = []

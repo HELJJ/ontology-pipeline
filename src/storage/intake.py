@@ -135,6 +135,15 @@ def parse(
             and not any(p.is_symlink() for p in archive.rglob("*")),
             "M3 archive",
         )
+        if not word:
+            check(
+                read(archive / "record.json").get("task_id") != "offline-derived"
+                and "offline_parent"
+                not in read(archive / "raw/structured_content.json").get(
+                    "extensions", {}
+                ),
+                "derived archives require verified repair registration",
+            )
         doc = normalize(archive)
         result = sha(archive / "result.zip")
         check(

@@ -53,15 +53,15 @@ def indexes(root, *, only=None, pointer=None):
         reviews = doc / "reviews.jsonl"
         check(sha(reviews) == manifest["reviews_sha256"], reviews)
         mismatch = stale(lines(reviews), meta, run / "parsed/structured_content.json")
-        identity = dict(
-            doc_id=doc.name,
-            run_id=run.name,
-            source_sha256=s,
-            result_sha256=r,
-            number=meta["number"],
-            needs_recheck=mismatch,
-            source_format="ooxml_docx" if meta["kind"] == "docx" else "pdf",
-        )
+        identity = {
+            "doc_id": doc.name,
+            "run_id": run.name,
+            "source_sha256": s,
+            "result_sha256": r,
+            "number": meta["number"],
+            "needs_recheck": mismatch,
+            "source_format": "ooxml_docx" if meta["kind"] == "docx" else "pdf",
+        }
         check(
             (run / "quality/m7_report.json").is_file()
             and (run / "parsed/middle_json.json").is_file(),
@@ -80,7 +80,17 @@ def indexes(root, *, only=None, pointer=None):
         cs = lines(run / "chunks.jsonl")
         check(lines(run / "units.jsonl") == artifact["units"], run)
         decision = validate(meta, report, artifact, cs)
-        check_policy(doc, run, manifest, meta, artifact, report, cs)
+        if meta.get("ontology_only"):
+            from .o1_repair import verify_run
+
+            check(
+                meta["kind"] == "repair" and not cs and meta["decision"] == "block",
+                "ontology-only repair cannot supply RAG",
+            )
+            verify_run(doc, run.name)
+            decision = "block"
+        else:
+            check_policy(doc, run, manifest, meta, artifact, report, cs)
         state = revision(lines(reviews), meta, run / "parsed/structured_content.json")
         derived = materialize(doc, meta, state)
         # Already-quarantined runs with no output retain their frozen registry
@@ -143,12 +153,12 @@ def indexes(root, *, only=None, pointer=None):
     check(only is None or len(registry) == 1, only)
     return {
         k + ".jsonl": jsonl(v)
-        for k, v in dict(
-            document_registry=registry,
-            quarantine_queue=queue,
-            chunk_manifest=chunks,
-            ontology_manifest=ontology,
-        ).items()
+        for k, v in {
+            "document_registry": registry,
+            "quarantine_queue": queue,
+            "chunk_manifest": chunks,
+            "ontology_manifest": ontology,
+        }.items()
     }
 
 

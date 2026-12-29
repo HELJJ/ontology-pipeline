@@ -36,6 +36,9 @@ def _baseline(row, root):
             "invalid preparation",
         )
         return json.loads(blob)
+    # Offline repairs have a preparation without a vendor task. Only O1 V1
+    # can validate their parent, audit and unit decisions.
+    require(row["status"] is None, "repair requires strict O1 snapshot")
     # Registered trial candidates have no preparation row.
     base = root.parent.parent / "v2"
     return {

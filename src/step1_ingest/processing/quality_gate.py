@@ -478,7 +478,12 @@ def _isolated_margins(doc, original, data, review, root):
 
 
 def check_gate(
-    doc: Document, root: Path | None, artifact: dict | None, mode: str | None = None
+    doc: Document,
+    root: Path | None,
+    artifact: dict | None,
+    mode: str | None = None,
+    *,
+    checked_rows=False,
 ):
     """Retain the original report and bind gate decisions to the archived replay."""
     if (
@@ -514,7 +519,11 @@ def check_gate(
                 )
             )
             structured, review = analyze(doc)
-    data = project(structured, review)
+    data = project(structured, review, checked_rows=checked_rows)
+    if checked_rows:
+        from .rowspan_proof import verify_pdf
+
+        verify_pdf(root, structured, data)
     if mode:
         data["cleaner_mode"] = mode
     if fingerprint(artifact) != fingerprint(data):
