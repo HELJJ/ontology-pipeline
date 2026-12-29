@@ -386,6 +386,17 @@ def _materialize(materials, store, sources):
             unit=unit,
             **chapter(unit, pages[s], s, r),
         )
+    from .o3_inventory import annotate
+
+    for doc, physical in pages.items():
+        scoped = {uid: r for uid, r in result.items() if r["document_sha256"] == doc}
+        annotate(
+            physical,
+            [r["unit"] for r in scoped.values()],
+            scoped,
+            doc,
+            sources[doc]["result_sha256"],
+        )
     return result
 
 

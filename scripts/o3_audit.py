@@ -23,6 +23,7 @@ from src.ontology.o3 import (
 
 from src.ontology.o3_boundary import workbench
 from src.ontology.o3_evidence import chapter
+from src.ontology.o3_inventory import annotate, reverse_audit
 from src.ontology.o3_discovery import discover, coverage
 
 PACKAGE = "a46083b0568369bc8292e4f83b17c94dcc5bcaed3f70e95a9b175491341e05e6"
@@ -155,7 +156,8 @@ def inspect_doc(root, doc, registry, manifest):
                 count += 1
         require(u["id"] not in ready, "duplicate M6 unit")
         ready[u["id"]] = unit
-    guard_batch(ready)
+    inventory = annotate(active, units, ready, s, row["result_sha256"])
+    guard_batch([ready, inventory])
     cq = report["gate"]["purposes"]["cq"]
     strict = [x for x in manifest if x["source_sha256"] == s]
     pages = None
@@ -197,6 +199,7 @@ def inspect_doc(root, doc, registry, manifest):
         pages,
         ready,
         units,
+        inventory,
     )
 
 
@@ -221,13 +224,17 @@ def diagnostic(root, archive):
     registry = scoped("document_registry.jsonl")
     manifest = scoped("ontology_manifest.jsonl")
     current = {}
+    media = []
     binding_alignment = {}
     environment = workbench(root)
     guard_batch([registry, manifest])
     states, pages, sources = [], {}, {}
     for doc in docs:
         s = doc["document_sha256"]
-        state, pages[s], ready, units = inspect_doc(root, doc, registry, manifest)
+        state, pages[s], ready, units, catalog = inspect_doc(
+            root, doc, registry, manifest
+        )
+        media.append(catalog)
         require(not current.keys() & ready.keys(), "ambiguous current unit")
         current.update(ready)
         old = [b for b in bindings if b["document_sha256"] == s]
@@ -394,6 +401,19 @@ def diagnostic(root, archive):
         )
     gaps = []
     proposals = discover(current, gaps=gaps)
+    reverse = reverse_audit(current, proposals)
+    for catalog in media:
+        for group in catalog["continuations"]:
+            if not group["verified"] and not any(
+                p["unit_id"] in current for p in group["parts"]
+            ):
+                gaps.append(
+                    dict(
+                        unit_id=group["parts"][0]["unit_id"],
+                        reason="unverified_continuation",
+                        group=group,
+                    )
+                )
     for state in states:
         group = [
             x for x in proposals if x["evidence"]["document_sha256"] == state["source"]
@@ -423,6 +443,8 @@ def diagnostic(root, archive):
         + sorted({b for state in states for b in state["blockers"]}),
         current_candidates=proposals,
         current_gaps=gaps,
+        media_inventory=media,
+        ready_coverage=reverse,
         current_units=current,
         current_tables=current_tables,
         historical_alignment=binding_alignment,

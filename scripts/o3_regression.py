@@ -7,7 +7,7 @@ from pathlib import Path
 
 from src.ontology.o3 import guard_batch, require
 
-PRIOR = "a802ed645398bf694b92d12c8291ed6cf59450191498ead34b119684df85e60c"
+PRIOR = "696eaf9362e96bc9a42ebfa3fa8471928faeec020eadf2dbe8ed718e75c78d88"
 
 
 def compare(before, now):
@@ -40,7 +40,7 @@ def compare(before, now):
         require(q is not None, f"unaccounted prior candidate {i}")
         a, b = prior["evidence"], q["evidence"]
         require(
-            a["unit_id"] == b["unit_id"] and a["span"] == b["origin_span"],
+            a["unit_id"] == b["unit_id"] and a["origin_span"] == b["origin_span"],
             "origin drift",
         )
         changes.append(
@@ -64,9 +64,38 @@ def compare(before, now):
             )
         )
     require(len(changes) == 235, "incomplete prior snapshot")
+    remapped = {c["before"]["candidate_id"]: c["after"] for c in changes}
+    fresh = list(now["current_gaps"])
+    gaps = []
+    for i, g in enumerate(old["current_gaps"], 1):
+        after = remapped.get(g.get("candidate_id"))
+        found = next(
+            (
+                p
+                for p in fresh
+                if p["unit_id"] == g["unit_id"]
+                and p["reason"] == g["reason"]
+                and p.get("candidate_id") == (after["candidate_id"] if after else None)
+            ),
+            None,
+        )
+        if found:
+            fresh.remove(found)
+        gaps.append(
+            dict(
+                ordinal=i,
+                before=g,
+                after=found,
+                disposition="still_blocked" if found else "requires_recheck",
+                current_references=after["evidence"]["references"] if after else [],
+            )
+        )
+    require(len(gaps) == 19, "incomplete prior gap ledger")
     return dict(
         prior_sha256=PRIOR,
         changes=changes,
+        prior_gaps=gaps,
+        additional_gaps=fresh,
         additional=list(remaining.values()),
         discovery_gaps=now["current_gaps"],
     )

@@ -89,30 +89,30 @@ def discover(units, cited=None, *, gaps=None):
     """Propose grounded questions even for unbound units. No assignment of O2 IDs."""
     cited = cited or {}
     guard_batch(units)
-    from .o3_evidence import enrich, heading_text, excerpt, STANDARD
+    from .o3_evidence import enrich, heading_text, excerpt, STANDARD, MEASURE, LOCAL
+    from .o3_inventory import scope_reason
 
     if gaps is None:
         gaps = []
     candidates = []
+    supplemental = []
     for uid, source in units.items():
         unit = source["unit"]
         text = source["source_text"]
         name = Path(source["filename"]).stem
         number = unit["number"]
+        for group in source.get("continuations", []):
+            if not group["verified"]:
+                gaps.append(
+                    dict(unit_id=uid, reason="unverified_continuation", group=group)
+                )
         section = heading_text(source)
         if not section:
             gaps.append(dict(unit_id=uid, reason="unverified_section_path"))
             continue
-        topic = section + "\n" + text
         case = "事故案例" in name
         process = "相关工序" in name
-        if case:
-            if not re.search("问题|原因|整改|措施|缺陷|失效", section):
-                continue
-        elif process:
-            if not re.search("二次衬砌|防排水|初期支护变形", topic):
-                continue
-        elif not re.search("二衬|二次衬砌|仰拱|拱墙|衬砌浇筑|防水板", name + topic):
+        if scope_reason(source):
             continue
 
         def emit(kind, prompt, span, context=(), extra=()):
@@ -314,7 +314,76 @@ def discover(units, cited=None, *, gaps=None):
                         if not aspect or aspect in match[1]
                         else f"{match[1]}的{aspect}"
                     )
+                    if not aspect:
+                        focus = re.match(
+                            r"(?:采用|自带|具备)([\u4e00-\u9fff]{2,10}?(?:功能|系统))",
+                            label[match.end() :],
+                        )
+                        if focus and "、" not in label[match.end() :]:
+                            target += f"的{focus[1]}"
                     emit(kind, f"对{target}有哪些要求或限制", [a, b])
+                elif unit["role"] == "clause" and src["type"] == "text":
+                    # A subject, condition or introductory sentence can precede
+                    # the modal/comparator. Keep the entire source and branch order.
+                    if any(
+                        q["evidence"]["unit_id"] == uid
+                        and q["evidence"]["span"][0] <= a
+                        and b <= q["evidence"]["span"][1]
+                        for q in candidates
+                    ):
+                        continue
+                    before = len(candidates)
+                    if LOCAL.search(raw):
+                        subject = re.split(r"见图|见表|应符合表", label)[0].strip()
+                        if subject:
+                            emit("reference", f"{subject}应查阅哪一项图表依据", [a, b])
+                    elif MEASURE.search(raw) or re.search(
+                        r"应|宜|必须|不得|严禁", label
+                    ):
+                        label = label.removeprefix("\\-").strip()
+                        subject = re.split(
+                            r"[。，；：]|不小于|不大于|不应|应|宜|一般为|达到|根据|采用|规整",
+                            label,
+                        )[0]
+                        context = []
+                        if raw.startswith("\\-"):
+                            for prev in reversed(unit["sources"][:i]):
+                                head = text[slice(*prev["span"])]
+                                if head.startswith("\\-"):
+                                    continue
+                                offset = head.rfind("——")
+                                if head.endswith((":", "：")) and offset >= 0:
+                                    context = [
+                                        (
+                                            [prev["span"][0] + offset, prev["span"][1]],
+                                            "subheading",
+                                        )
+                                    ]
+                                break
+                            if not context:
+                                gaps.append(
+                                    dict(
+                                        unit_id=uid,
+                                        span=[a, b],
+                                        reason="orphan_subitem",
+                                    )
+                                )
+                                continue
+                        if 1 < len(subject) <= 48 and not raw.endswith((":", "：")):
+                            prompt = (
+                                "各适用情形的控制要求和数值分别是什么"
+                                if MEASURE.search(raw)
+                                else "有哪些施工要求"
+                            )
+                            emit(
+                                "requirement",
+                                f"关于{subject}，{prompt}",
+                                [a, b],
+                                extra=context,
+                            )
+                    if len(candidates) > before:
+                        supplemental.append(candidates.pop())
+    candidates.extend(supplemental)
     groups = defaultdict(list)
     tables = {
         q["evidence"]["unit_id"]

@@ -1,5 +1,36 @@
 # O3 文档驱动 CQ 开发交接
 
+## 第三轮独立验收修复（基于 d4126e9）
+
+230 隔离目录 /tmp/cory4.gM09NEOu。以下为四源离线诊断，后续章节是历史记录。未调用外部模型，未读取盲集，未修改审核或发布状态。按当前文档发现候选后再比对旧快照。final-diff.json 的 changes 按原序号列出前后完整证据与变化，additional 列出新增，prior_gaps 和 additional_gaps 分列存量与新增缺口。235 条逐项保留，47 条证据更新，其中 12 条旧序号 183–194 因续表失配转阻断。新增 24 条（18 待审，6 阻断）。原 19 笔缺口仍在，新增 23 笔（续表组 5、关联答案 12、图 5–9 引用 5、JTG F90 引用 1），合计 42 笔，组与答案分层计数。
+
+|来源|候选|待 O2|依赖阻断|歧义|ready 各块均有命中 / 部分 / 未命中|
+|---|---:|---:|---:|---:|---:|
+|质量指南|101|92|9|0|38 / 8 / 13|
+|4970|117|93|18|6|12 / 24 / 78|
+|工序|5|5|0|0|5 / 0 / 21|
+|案例|36|36|0|0|36 / 0 / 44|
+
+final.json 的 ready_coverage 按单元、原块跨度、候选 ID、状态、缺因反查 279 单元的 541 个跨度。110 个 clause 单元中 39 个各块均命中、23 个部分命中、48 个未命中。命中包括上下文和已阻断候选，不代表整段语义覆盖。范围外、标题路径不足、无支持谓词、未绑定图题等见 parts.reason。例如质量指南 6.2.2、7.2.11 仍有未建模指令。补充发现规则处理逗号后约束、范围、从属项和图表引用。核对质量指南 6.2.10 的 HRB400 及 20、500、250、300 mm，7.2.1 的 9–12 m 与黄土或曲线半径小于 1200 m 时的 9 m 限制，7.2.2 的 10 mm、2 m，7.2.10 的两侧 1.0 m 与同侧 0.5 m，保留条件和原文。与旧第 162 条分列。
+
+media_inventory 按源版本记录 14 个图块及 29 个表块。12 个附着图题可定位，质量指南图 4、图 5 游离，禁止按相邻位置配图。8 条图依赖均阻断，仅可查题注、引用和位置。表块中 23 个 ready 对应 21 个表单元，另 6 块未准入。跨页检查页序、边界、归属、重复表头、行序及与合并结果的一致性。质量指南表 8、9 通过，表 10 与 4970 表 A.1–A.4 无可靠闭合，须先完成上游跨页复核。
+
+在 230 的本次源码 archive 目录执行以下命令。新建私有子目录以避免覆盖旧件。checked.json 为固定 SHA 的 d4126e9 诊断，O2 压缩包为原送审输入，均仅留 230。
+
+```sh
+umask 077
+mkdir replay && cp -r src scripts tests checked.json O2-review-v0.8.zip replay/ && cd replay
+export O3_ARCHIVE=$PWD/O2-review-v0.8.zip O3_DATA=/code/ontology-pipeline/data/ontology-data O3_PRIOR=$PWD/checked.json
+python3 -B -m unittest discover -s tests -p test_o3_real.py -v
+python3 -B -m scripts.o3_audit "$O3_DATA" "$O3_ARCHIVE" final.json
+python3 -B -m scripts.o3_regression checked.json final.json final-diff.json
+sha256sum -c ../SHA256SUMS
+python3 -B -m scripts.o3_preflight "$O3_DATA" --ledger "$O3_DATA/ledger.json" > preflight.json
+test $? -eq 2
+```
+
+23 项真实回归通过。预检退出 2，正式产物为零。四源均缺当前严格 O1 审核、manifest 和有效登记绑定，仍需正式工作台根、v2 SQLite 和发布记录、基准格式与结果版本一致性复核、O2 冻结词典及统一 config_set_version。外部标准依赖未扩检，不断言全库缺失。图意、未准入续表、正式正向出题、O4 联调、发布冲突、权限及回滚未验证。
+
 ## 第二轮独立验收修复（基于 59c07b0）
 
 下文旧轮次数据保留作基线。本轮见 230 的 /tmp/cory3.FGJS1KKi，验收意见来自 /tmp/opah2.tXDrVtdU/run/acceptance-59c07b0.md。正式仍阻断，仅用四份当前真实解析及同一历史送审包做隔离诊断，无模型调用。先独立运行 discover，再单独读取锁定 SHA 的上版诊断作比对。checked-changes.json 按原件 SHA、结果 SHA、单元 ID、原始跨度逐一对应，包含旧序号、完整前后题答、引证、去向及缺口。235 项无漏项、无新增替换，证据全部更新，31 项题型变化，26 项预期答案字段变化，9 项转阻断。

@@ -125,6 +125,14 @@ def verified_note(unit, dep):
 
 def validate_dependencies(b, source, units, deps):
     """Typed, versioned claims. A free-floating occurrence never verifies a reference."""
+    require(
+        not any(
+            not g["verified"]
+            for row in [source, *[units[d["unit_id"]] for d in deps]]
+            for g in row.get("continuations", [])
+        ),
+        "unverified continuation",
+    )
 
     def bound(kind, value):
         require(isinstance(value, str) and value.strip(), "missing dependency value")
@@ -195,23 +203,24 @@ def validate_dependencies(b, source, units, deps):
     require(not re.search(r"——[^。；\n]+[：:]\s*$", b["raw"]), "trailing list heading")
     references, local = extract(b["raw"])
     for target in local:
+        if target.startswith("图"):
+            links = [
+                x for x in source["figure_links"] if clean(x["value"]) == clean(target)
+            ]
+            require(
+                len(links) == 1 and links[0]["resolution"] == "located_caption_only",
+                "unverified figure locator",
+            )
+            # Lookup establishes provenance only. No formal diagram-derived claim.
+            raise ValueError("figure meaning not established by a caption")
         require(
             any(
                 d["kind"] == "context"
                 and d["unit_id"] != b["unit_id"]
                 and re.match(re.escape(clean(target)) + r"(?![\d.])", clean(d["quote"]))
-                and (
-                    (
-                        target.startswith("表")
-                        and "<table" in d["quote"]
-                        and "</table>" in d["quote"]
-                    )
-                    or (
-                        target.startswith("图")
-                        and units[d["unit_id"]]["unit"]["role"] == "figure"
-                        and len(d["quote"].splitlines()) > 1
-                    )
-                )
+                and target.startswith("表")
+                and "<table" in d["quote"]
+                and "</table>" in d["quote"]
                 for d in deps
             ),
             "missing internal reference body",

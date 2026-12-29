@@ -136,7 +136,7 @@ class RealAudit(unittest.TestCase):
         self.assertEqual(candidates, self.result["current_candidates"])
         self.assertEqual(len({q["candidate_id"] for q in candidates}), len(candidates))
         self.assertEqual(
-            [s["current_candidates"] for s in self.result["sources"]], [94, 100, 5, 36]
+            [s["current_candidates"] for s in self.result["sources"]], [101, 117, 5, 36]
         )
         self.assertEqual(
             sum(s["ambiguous_questions"] for s in self.result["sources"]), 6
@@ -283,17 +283,22 @@ class RealAudit(unittest.TestCase):
                 validate_dependencies(b, self.docs[0], {}, [])
 
     @unittest.skipUnless(
-        os.getenv("O3_PRIOR"), "requires the signed-off 59c07b0 diagnostic hash"
+        os.getenv("O3_PRIOR"), "requires the verified d4126e9 diagnostic hash"
     )
     def test_235_dispositions(self):
         from scripts.o3_regression import compare
 
         audit = compare(Path(os.environ["O3_PRIOR"]).read_bytes(), self.result)
         self.assertEqual(len(audit["changes"]), 235)
-        self.assertFalse(audit["additional"])
+        self.assertEqual(len(audit["additional"]), 24)
+        self.assertEqual(len(audit["prior_gaps"]), 19)
+        self.assertTrue(
+            all(g["disposition"] == "still_blocked" for g in audit["prior_gaps"])
+        )
+        self.assertEqual(len(audit["additional_gaps"]), 23)
         self.assertEqual(
             Counter(q["disposition"] for q in audit["changes"]),
-            {"needs_o2_review": 220, "blocked_dependency": 9, "ambiguous_question": 6},
+            {"needs_o2_review": 208, "blocked_dependency": 21, "ambiguous_question": 6},
         )
         self.assertEqual(
             len({q["before"]["candidate_id"] for q in audit["changes"]}), 235
@@ -305,10 +310,22 @@ class RealAudit(unittest.TestCase):
             )
         )
 
+    def prior_order(self):
+        if not os.getenv("O3_PRIOR"):
+            self.skipTest("requires prior diagnostic for ordinal join")
+        from scripts.o3_regression import compare
+
+        return [None] + [
+            x["after"]
+            for x in compare(Path(os.environ["O3_PRIOR"]).read_bytes(), self.result)[
+                "changes"
+            ]
+        ]
+
     def test_list_hierarchy(self):
         from src.ontology.o3 import clean
 
-        qs = [None] + self.result["current_candidates"]
+        qs = self.prior_order()
         lists = [
             133,
             135,
@@ -370,7 +387,7 @@ class RealAudit(unittest.TestCase):
         self.assertIn("何时", qs[196]["question"])
 
     def test_current_references_and_limits(self):
-        qs = [None] + self.result["current_candidates"]
+        qs = self.prior_order()
         for i in (6, 7, 11, 44, 75, 98, 58, 59, 70, 71):
             q = qs[i]
             self.assertEqual(q["question_type"], "reference")
@@ -402,7 +419,7 @@ class RealAudit(unittest.TestCase):
     def test_section_provenance(self):
         from src.ontology.o3_evidence import heading_text
 
-        qs = [None] + self.result["current_candidates"]
+        qs = self.prior_order()
         for i in (147, 148, 195, 199, *range(200, 236)):
             ev = qs[i]["evidence"]
             source = self.result["current_units"][ev["unit_id"]]
@@ -427,7 +444,7 @@ class RealAudit(unittest.TestCase):
         )
 
     def test_ambiguous_table_preserves_all_sources(self):
-        qs = [None] + self.result["current_candidates"]
+        qs = self.prior_order()
         for indices in ((100, 102, 104), (101, 103, 105)):
             group = [qs[i] for i in indices]
             self.assertEqual(len({tuple(x["evidence"]["span"]) for x in group}), 3)
@@ -453,3 +470,124 @@ class RealAudit(unittest.TestCase):
                 for g in self.result["current_gaps"]
             )
         )
+
+    def test_numeric_clause_recall(self):
+        src = self.docs[0]["document_sha256"]
+        expect = {
+            "6.2.10": (
+                ["20 mm", "500 mm", "250 mm", "300 mm"],
+                ["HRB400", "均为素混凝土时", "当拱墙衬砌为钢筋混凝土"],
+            ),
+            "7.2.1": (
+                ["9 m", "12 m", "1200 m", "9 m"],
+                ["一般", "黄土隧道", "平曲线半径"],
+            ),
+            "7.2.2": (["10 mm", "2.0 m"], ["厚度", "每块宽度"]),
+            "7.2.10": (["1.0 m", "0.5 m"], ["两侧", "宜控制", "同一侧", "不大于"]),
+        }
+        found = set()
+        for q in self.result["current_candidates"]:
+            ev = q["evidence"]
+            row = self.result["current_units"][ev["unit_id"]]
+            number = row["unit"]["number"]
+            if ev["document_sha256"] != src or number not in expect:
+                continue
+            found.add(number)
+            values, conditions = expect[number]
+            self.assertEqual(q["question_type"], "limit")
+            self.assertEqual([x["quote"] for x in ev["quantities"]], values)
+            self.assertEqual(q["expected_answer"]["verbatim"], row["source_text"])
+            for text in conditions:
+                self.assertIn(text, q["expected_answer"]["verbatim"])
+            for part in ev["clauses"] + ev["quantities"]:
+                self.assertEqual(
+                    checked_anchors(row, part["span"], part["quote"]), part["anchors"]
+                )
+        self.assertEqual(found, set(expect))
+
+    def test_caption_only_is_not_diagram_evidence(self):
+        links = []
+        for uid, row in self.result["ready_coverage"].items():
+            for link in row["figure_links"]:
+                links.append(link)
+                (target,) = link["targets"]
+                self.assertEqual(target["document_sha256"], row["document_sha256"])
+                self.assertEqual(target["result_sha256"], row["result_sha256"])
+                self.assertEqual(target["status"], "excluded")
+                self.assertTrue(target["verified_caption"])
+                self.assertTrue(target["caption_bbox"] and target["bbox"])
+                self.assertEqual(link["resolution"], "located_not_admitted")
+                self.assertIn(uid, target["cited_by"])
+                self.assertEqual(
+                    self.result["current_units"][uid]["source_text"][
+                        slice(*link["span"])
+                    ],
+                    link["value"],
+                )
+        self.assertEqual(len(links), 12)
+        self.assertEqual(
+            sum(len(c["detached"]) for c in self.result["media_inventory"]), 2
+        )
+        questions = [
+            q
+            for q in self.result["current_candidates"]
+            if any(t["kind"] == "figure" for t in q["evidence"]["references"])
+        ]
+        self.assertEqual(len(questions), 8)
+        for q in questions:
+            self.assertEqual(q["status"], "blocked_dependency")
+            self.assertNotIn("referenced_text", q["expected_answer"])
+
+    def test_continuations_always_reported(self):
+        groups = [g for d in self.result["media_inventory"] for g in d["continuations"]]
+        self.assertEqual({g["label"] for g in groups if g["verified"]}, {"表8", "表9"})
+        blocked = {g["label"] for g in groups if not g["verified"]}
+        self.assertEqual(blocked, {"表10", "表a.1", "表a.2", "表a.3", "表a.4"})
+        self.assertEqual(
+            {g["group"]["label"] for g in self.result["current_gaps"] if "group" in g},
+            blocked,
+        )
+        touched = [
+            q
+            for q in self.result["current_candidates"]
+            if "unverified_continuation" in q.get("gaps", [])
+        ]
+        self.assertEqual(len(touched), 12)
+        for q in touched:
+            self.assertEqual(q["status"], "blocked_dependency")
+            (group,) = q["evidence"]["continuations"]
+            self.assertEqual(group["parts"][-1]["status"], "review")
+            self.assertEqual(group["parts"][0]["unit_id"], q["evidence"]["unit_id"])
+            self.assertNotIn(
+                group["parts"][-1]["unit_id"], self.result["current_units"]
+            )
+
+    def test_reverse_audit_is_total(self):
+        coverage = self.result["ready_coverage"]
+        self.assertEqual(set(coverage), set(self.result["current_units"]))
+        self.assertEqual(sum(x["role"] == "clause" for x in coverage.values()), 110)
+        self.assertEqual(sum(len(x["parts"]) for x in coverage.values()), 541)
+        self.assertEqual(
+            sum(len(c["media"]) for c in self.result["media_inventory"]), 43
+        )
+        for uid, audit in coverage.items():
+            row = self.result["current_units"][uid]
+            self.assertEqual(len(audit["parts"]), len(row["unit"]["sources"]))
+            for p in audit["parts"]:
+                self.assertNotEqual(bool(p["reason"]), bool(p["candidate_ids"]))
+        self.assertEqual(
+            {q["candidate_id"] for q in self.result["current_candidates"]},
+            {cid for x in coverage.values() for cid in x["candidate_statuses"]},
+        )
+
+    def test_subitems_and_mixed_standard_limit(self):
+        qs = self.result["current_candidates"]
+        nested = [
+            q
+            for q in qs
+            if any(x.get("role") == "subheading" for x in q["evidence"]["context"])
+        ]
+        self.assertEqual(len(nested), 6)
+        (mixed,) = [q for q in qs if "JTG F90" in q["expected_answer"]["verbatim"]]
+        self.assertEqual(mixed["status"], "blocked_dependency")
+        self.assertEqual([x["quote"] for x in mixed["evidence"]["quantities"]], ["36V"])

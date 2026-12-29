@@ -14,7 +14,7 @@ LOCAL = re.compile(
     r"(?:见|符合|按照|根据|按|参照)\s*((?:图|表)\s*(?:[A-Z]\.)?\d+(?:\.\d+)*)"
 )
 MEASURE = re.compile(
-    r"(?<![a-zA-Z\d.])\d+(?:\.\d+)?(?:\s*\\,)?\s*(?:km/h|m/min|MPa|mm|cm|min|m|d|s|%|°)(?![a-zA-Z])|"
+    r"(?<![a-zA-Z\d.])\d+(?:\.\d+)?(?:\s*\\,)?\s*(?:km/h|m/min|MPa|mm|cm|min|m|d|s|%|°|V|kV|℃)(?![a-zA-Z])|"
     r"\d+\.\d+\s*(?:\\?~|～|\\sim)\s*\d+\.\d+"
 )
 
@@ -99,6 +99,10 @@ def list_children(source, span):
     parent = None
     last = sources[idx]["evidence"]
     for j in range(idx + 1, len(sources)):
+        require(
+            sources[j]["block"] not in source["cross_page_gaps"],
+            "intervening_page_content",
+        )
         ev = sources[j]["evidence"]
         require(
             ev["document_sha256"] == source["document_sha256"]
@@ -162,6 +166,21 @@ def dependency_trace(source, units, raw):
             )
         )
     for ref in locals_:
+        if ref.startswith("图"):
+            links = [
+                x for x in source["figure_links"] if clean(x["value"]) == clean(ref)
+            ]
+            found.append(
+                dict(
+                    kind="figure",
+                    value=ref,
+                    links=links,
+                    status=links[0]["resolution"]
+                    if len(links) == 1
+                    else "missing_or_ambiguous",
+                )
+            )
+            continue
         targets = []
         for uid, row in units.items():
             if (
@@ -169,7 +188,11 @@ def dependency_trace(source, units, raw):
                 or row["result_sha256"] != source["result_sha256"]
             ):
                 continue
-            if row["unit"]["role"] != "table" or not ref.startswith("表"):
+            if (
+                row["unit"]["role"] != "table"
+                or not ref.startswith("表")
+                or any(not g["verified"] for g in row.get("continuations", []))
+            ):
                 continue
             for src in row["unit"]["sources"]:
                 if src["type"] != "table":
@@ -201,6 +224,10 @@ def enrich(q, source, units):
     answer = q["expected_answer"]
     raw = answer["verbatim"]
     gaps = []
+    if source.get("continuations"):
+        ev["continuations"] = source["continuations"]
+        if any(not g["verified"] for g in source["continuations"]):
+            gaps.append("unverified_continuation")
     if INTRO.search(raw):
         q["question_type"] = "list"
         try:
@@ -243,7 +270,13 @@ def enrich(q, source, units):
         if "附录" in text or context:
             gaps.append("unverified_inspection_basis")
             answer["answer_status"] = "reference_only"
-    if q["question_type"] in ("requirement", "limit", "prohibition", "list"):
+    if q["question_type"] in (
+        "requirement",
+        "limit",
+        "prohibition",
+        "list",
+        "reference",
+    ):
         measures = [
             excerpt(
                 source, [ev["span"][0] + m.start(), ev["span"][0] + m.end()], "measure"
@@ -252,7 +285,7 @@ def enrich(q, source, units):
         ]
         ev["quantities"] = measures
         has_limit = measures and re.search(
-            r"(?:不小于|小于|大于|超过|少于|低于|高于|以内|以上|以下|左右|～|\\?~|\\sim|≥|≤|±)",
+            r"(?:不小于|小于|大于|超过|少于|低于|高于|以内|以上|以下|左右|达到|～|\\?~|\\sim|≥|≤|±)",
             text,
         )
         if has_limit and q["question_type"] == "prohibition":
@@ -260,6 +293,19 @@ def enrich(q, source, units):
             q["question_type"] = "limit"
         if q["question_type"] in ("limit", "requirement"):
             q["question_type"] = "limit" if has_limit else "requirement"
+        if measures and q["question_type"] != "list":
+            ev["clauses"] = []
+            for m in re.finditer(r"[^。；，;\n]+[。；，;]?", text):
+                if not m[0].strip():
+                    continue
+                start = ev["span"][0] + m.start()
+                piece = excerpt(source, [start, start + len(m[0])], "clause")
+                piece["quantities"] = [
+                    i
+                    for i, v in enumerate(measures)
+                    if start <= v["span"][0] < start + len(m[0])
+                ]
+                ev["clauses"].append(piece)
     if gaps:
         q.update(status="blocked_dependency", gaps=gaps)
     if not all(
@@ -270,6 +316,7 @@ def enrich(q, source, units):
             *ev.get("items", []),
             *ev.get("siblings", []),
             *ev.get("quantities", []),
+            *ev.get("clauses", []),
         ]
     ):
         gaps.append("unverified_physical_text")
