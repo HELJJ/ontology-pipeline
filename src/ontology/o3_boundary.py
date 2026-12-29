@@ -302,7 +302,8 @@ def validate_dependencies(b, source, units, deps):
 
 
 def validate_o4(bundle, version, approved_digest, *, config=None):
-    from .o3 import checked_anchors, condition_key, question, validate_dictionary
+    from .o2_bridge import binding_key, validate_config
+    from .o3 import checked_anchors, question
 
     guard_batch(bundle)
     require(
@@ -322,7 +323,7 @@ def validate_o4(bundle, version, approved_digest, *, config=None):
         and config["review_status"] == "frozen",
         "no consumable O4 set or frozen config",
     )
-    validate_dictionary(config["dictionary"])
+    validate_config(config)
     bindings = {x["id"]: x for x in config["bindings"]}
     require(len(bindings) == len(config["bindings"]), "ambiguous binding ID")
     keys = set()
@@ -351,8 +352,7 @@ def validate_o4(bundle, version, approved_digest, *, config=None):
             and b["status"] == "approved"
             and b["source_version"] == unit["result_sha256"]
             and b["document_sha256"] == unit["document_sha256"]
-            and digest(condition_key(b, config["dictionary"]))
-            == digest(q["condition_key"])
+            and digest(binding_key(config, b, unit)) == digest(q["condition_key"])
             and all(q[k] == v for k, v in question(b, unit, b["raw"]).items())
             and [
                 {

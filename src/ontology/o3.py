@@ -34,7 +34,9 @@ def guard_batch(obj):
     elif isinstance(obj, str):
         token = re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", obj).casefold())
         require(
-            not re.search(r"o0?9|blind|holdout|盲测|盲题|留出集|业务盲|测试集", token),
+            not re.search(
+                r"o0?9|blind|holdout|盲集|盲测|盲题|留出集|业务盲|测试集", token
+            ),
             "forbidden evaluation label",
         )
 
@@ -426,6 +428,7 @@ def checked_anchors(source, span, quote):
 
 
 def _generate(config, seeds, expanded, inventory):
+    from .o2_bridge import binding_key
     from .o3_boundary import validate_dependencies, verified_note
     from .o3_discovery import coverage, discover
 
@@ -486,7 +489,7 @@ def _generate(config, seeds, expanded, inventory):
                 "unresolved reference",
             )
             validate_dependencies(b, source, units, deps)
-            key = condition_key(b, config["dictionary"])
+            key = binding_key(config, b, source)
             cq = question(b, source, quote)
         except (KeyError, ValueError) as exc:
             pending.append({"binding": b["id"], "reason": str(exc)})
@@ -581,7 +584,9 @@ def build(ledger: Path, config: Path, *, approved_digest: str, root=None):
         and all(config["versions"][k] == version for k in ("O2", "O3", "O4")),
         "mixed configuration",
     )
-    validate_dictionary(config["dictionary"])
+    from .o2_bridge import validate_config
+
+    validate_config(config)
     from src.storage.runtime import mode
 
     require(mode() == "v2", "strict v2 required")
