@@ -518,6 +518,16 @@ def run(model, c, units, media, version, out, private, held, history=None):
     proposals, errors = (
         repair(model, units, c, history) if history else extract(model, units, c)
     )
+    return _validate_run(
+        model, c, units, media, version, out, private, held, history, proposals, errors
+    )
+
+
+def _validate_run(
+    model, c, units, media, version, out, private, held, history, proposals, errors
+):
+    require(not history or not version, "historical input cannot enter modeling")
+    require(model.o2 == digest(c), "wrong validation dictionary")
     with ThreadPoolExecutor(4) as pool:
         items = list(
             pool.map(
