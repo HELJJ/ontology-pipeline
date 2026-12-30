@@ -297,7 +297,12 @@ def compare(out, c):
             "unsupported_factor",
             "unknown_conditions",
         },
-        "量规": {"unknown_quantity_rule"},
+        "量规": {
+            "unknown_quantity_rule",
+            "wrong arity",
+            "unsupported unit or operator",
+            "unsupported quantity",
+        },
     }
 
     def flags(q):

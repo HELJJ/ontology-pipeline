@@ -60,3 +60,48 @@ def test_tampering_blocked(tmp_path, monkeypatch):
         guide.source()
     with pytest.raises(ValueError):
         guide.check_cache(tmp_path)
+
+
+@pytest.mark.parametrize("number,bound", [(30, 10), (31, 5), (32, 20)])
+def test_table_three_real_quotes(cut, number, bound):
+    c, _ = cut
+    batch = Path(os.environ["GUIDE_REBIND"]) / "isolated/isolated_candidates.jsonl"
+    row = guide.lines(batch)[number - 1]
+    result = quantity(
+        SimpleNamespace(**row), row["provenance"]["unit_id"], c, row["verbatim_quotes"]
+    )
+    assert result == row["normalized_quantity"]
+    assert result["lower"] == str(-bound) and result["upper"] == str(bound)
+    assert result["include_lower"] and result["include_upper"]
+    assert result["dimension"] == "length" and result["tolerance"]
+
+
+@pytest.mark.parametrize(
+    "answer,source",
+    [
+        ("m", "mm"),
+        ("mm", "m"),
+        ("m", "cm"),
+        ("mm", "mm²"),
+        ("mm", "mm / m"),
+        ("m", "m³/h"),
+        ("m/s", "m/s"),
+        ("mm·m", "mm·m"),
+        ("mm、m", "mm、m"),
+        ("mm", "cm"),
+        ("m", "km"),
+        ("mm", "mm/s"),
+        ("m", "m m"),
+        ("m", "M"),
+    ],
+)
+def test_no_unit_substitution(cut, answer, source):
+    c, rows = cut
+    uid = rows[64]["证据单元"]
+    with pytest.raises(ValueError, match="unknown_quantity_rule|unsupported unit"):
+        quantity(
+            SimpleNamespace(expected_answer="±10 " + answer),
+            uid,
+            c,
+            [{"quote": "±10 " + source, "span": [0, 4 + len(source)]}],
+        )

@@ -1,6 +1,7 @@
 """O3.4-6. Candidates only, no review or publication authority."""
 
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -153,11 +154,29 @@ def bind(q, uid, c, quotes=()):
     return bindings, key, issues
 
 
+def _has_unit(text, token):
+    """Match a whole, case-sensitive unit within one answer or anchored quote."""
+    # Preserve spaces inside the token. NFKC maps ㎜ to mm and superscripts to digits.
+    text = unicodedata.normalize("NFKC", text)
+    symbol = re.escape(unicodedata.normalize("NFKC", token))
+    # Permit adjacent numbers on the left and Chinese prose on either side.
+    # Exclude prefixes, powers, products and quotients, even with spaced operators.
+    edge = r"[A-Za-z_μΩ°%/⁄∕·⋅×*^]"
+    for match in re.finditer(symbol, text):
+        before = text[: match.start()].rstrip()
+        after = text[match.end() :].lstrip()
+        if re.search(edge + r"$", before) or re.match(edge + r"|\d|[−+-]\s*\d", after):
+            continue
+        return True
+    return False
+
+
 def quantity(q, uid, c, quotes):
     """Only apply reviewed comparison and unit rules in the active scope."""
     scope = c["unit_scopes"][uid]
     answer = clean(q.expected_answer)
-    support = clean(" ".join(a["quote"] for a in quotes if "span" in a))
+    anchored = [a["quote"] for a in quotes if "span" in a]
+    support = clean(" ".join(anchored))
 
     def local(part):
         return [
@@ -167,12 +186,16 @@ def quantity(q, uid, c, quotes):
         ]
 
     rules = local("value_normalization")
-    units = local("unit_rules")
+    units = [
+        x
+        for x in c["approved"]["unit_rules"]
+        if digest(x["scope"]) == scope and _has_unit(q.expected_answer, x["token"])
+    ]
     require(len(rules) == len(units) == 1, "unknown_quantity_rule")
     rule, unit = rules[0], units[0]
     marker = clean(rule["token"])
     require(
-        marker in support and clean(unit["token"]) in support,
+        marker in support and any(_has_unit(t, unit["token"]) for t in anchored),
         "unsupported unit or operator",
     )
     if rule["operator"] == "asymmetric":
