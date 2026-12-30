@@ -208,9 +208,12 @@ def dependencies(q, r, units):
         + re.findall(r"(?:图|表|附录)\s*(?:[A-Z]\.?\d*|\d+(?:\.\d+)*)", t)
     )
     if r.get("role") == "case":
-        names.update(re.findall(
-            r"《[^《》\n]+(?:标准|规范|条例|规程|办法)[^《》\n]*》(?:\s*第[\d一二三四五六七八九十百.]+条)?", t
-        ))
+        names.update(
+            re.findall(
+                r"《[^《》\n]+(?:标准|规范|条例|规程|办法)[^《》\n]*》(?:\s*第[\d一二三四五六七八九十百.]+条)?",
+                t,
+            )
+        )
     result = []
     for name in sorted(names):
         hits = []

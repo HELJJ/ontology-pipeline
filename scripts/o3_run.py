@@ -1,4 +1,4 @@
-"""Light snapshot draft. History always stays isolated. Missing credentials select cache-only replay."""
+"""Light snapshot draft. History always stays isolated. Cache-only replay."""
 
 import argparse
 import json
@@ -12,6 +12,7 @@ from src.ontology.o3_lite import immutable
 from src.ontology.o3_model import Model, inputs
 from src.ontology.o3_pipeline import run
 from src.ontology.o3_verify import physical
+
 
 def transport(isolated, live, history):
     require(
@@ -34,6 +35,8 @@ def main():
     p.add_argument("--all", action="store_true")
     p.add_argument("--live", action="store_true")
     a = p.parse_args()
+    if not a.live and not a.history and os.getenv("O3_HISTORY"):
+        a.history = Path(os.environ["O3_HISTORY"])
     a.isolated = a.isolated or bool(a.history)
     transport(a.isolated, a.live, a.history)
     c, u = inputs(a.input, a.all)
