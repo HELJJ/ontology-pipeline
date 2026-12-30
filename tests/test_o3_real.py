@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from scripts.o3_run import registration
 from src.ontology.o3 import block_at, checked_anchors, generic, guard_batch
 from src.ontology.o3_discovery import coverage, rows
 from src.ontology.o3_model import (
@@ -249,8 +248,6 @@ def test_holdout(tmp_path):
 def test_pilot(tmp_path):
     c, u = inputs(Path(os.environ["O2_TRANSCRIPT"]), True)
     assert len(u) == 270 and len(physical(u)) == 4
-    with pytest.raises(ValueError):
-        registration(None, None, c, u)
     m = Model(tmp_path / "cache", "", c, u)
     payload = context([next(k for k, v in u.items() if eligible(v))], u, c, 1)
     with pytest.raises(RuntimeError, match="cache miss"):

@@ -23,8 +23,8 @@ blocked() {
     echo "exit=$code" >>"$T/$name.log"
     test "$code" = 2
 }
-blocked formal
-grep -q "missing independently pinned" "$T/formal.log"
+blocked online --live
+grep -q "offline only" "$T/online.log"
 blocked unauthorized --isolated --live
 grep -q "isolated online forbidden" "$T/unauthorized.log"
 for name in guide four repeat; do

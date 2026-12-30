@@ -207,6 +207,10 @@ def dependencies(q, r, units):
         + local
         + re.findall(r"(?:图|表|附录)\s*(?:[A-Z]\.?\d*|\d+(?:\.\d+)*)", t)
     )
+    if r.get("role") == "case":
+        names.update(re.findall(
+            r"《[^《》\n]+(?:标准|规范|条例|规程|办法)[^《》\n]*》(?:\s*第[\d一二三四五六七八九十百.]+条)?", t
+        ))
     result = []
     for name in sorted(names):
         hits = []
@@ -246,7 +250,7 @@ def plain(s):
 def case_norm(t):
     return bool(
         re.search(
-            r"应(?:达到|当|符合|进行|设置|满足|按|采取|执行|保证|完成|控制|通知|遵守|为)|必须|严禁|不得|强制|禁止|不应|须按|依据.*条|第[\d一二三四五六七八九十.]+条|(?:标准|规范|条例|规程|法规).*(?:规定|要求|应|限值|合格率)|(?:按|依据|根据|符合).*(?:标准|规范|条例|规程)",
+            r"应(?:判定|采用|安装|达到|当|符合|进行|设置|满足|按|采取|执行|保证|完成|控制|通知|遵守|为)|必须|严禁|不得|强制|禁止|不应|须按|依据.*条|第[\d一二三四五六七八九十.]+条|(?:标准|规范|条例|规程|法规).*(?:规定|要求|应|限值|合格率)|(?:按|依据|根据|符合).*(?:标准|规范|条例|规程)",
             clean(t),
         )
         or references(t)[0]
@@ -267,8 +271,11 @@ def condition_status(q, quotes):
     return "unverified_empty"
 
 
+BOUND = r"不应大于|不应小于|不得大于|不得小于|不得低于|不得高于|不小于|不低于|不少于|不大于|不高于|不得超过|不超过|大于|小于|超过|低于|>=|<=|[<>≤≥±+-]"
+
+
 def numbers_with_bounds(s):
-    pattern = r"(不得大于|不得小于|不得低于|不得高于|不小于|不低于|不少于|不大于|不高于|不得超过|不超过|大于|小于|超过|低于|>=|<=|[<>≤≥±+-])?(\d+(?:\.\d+)?)([a-z%℃°²³]+|毫米|厘米|米|公里|兆帕)?(以上|以下|以内)?"
+    pattern = rf"({BOUND})?(\d+(?:\.\d+)?)([a-z%℃°²³]+|毫米|厘米|米|公里|兆帕)?(以上|以下|以内)?"
     return re.findall(pattern, clean(s))
 
 
@@ -282,7 +289,14 @@ def paired_support(q, quotes, source=None):
         require(
             any(clean(field) in clean(a["quote"]) for a in spans), "unsupported_factor"
         )
-    for token in numbers_with_bounds(q.expected_answer):
+    tokens = numbers_with_bounds(q.expected_answer)
+    # Only inherit the operator on the single unknown, never a numeric premise.
+    asked = re.findall(rf"({BOUND})(?:多少|几)", clean(q.question))
+    if len(tokens) == len(asked) == 1:
+        op, value, unit, suffix = tokens[0]
+        require(not suffix and op in ("", asked[0]), "unsupported_comparator")
+        tokens = [(asked[0], value, unit, suffix)]
+    for token in tokens:
         supports = [a for a in spans if token in numbers_with_bounds(a["quote"])]
         require(supports, "unsupported_comparator")
         if not any(a.get("cells") for a in spans):
