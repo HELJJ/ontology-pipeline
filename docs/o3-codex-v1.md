@@ -52,3 +52,17 @@ python -m scripts.o3_receipt "$T/all/isolated" --cache "$R/cache" --also "$R/gui
 
 新环境安装项目 o3 与 dev extras。--live 才会从标准输入读取授权密钥，禁止写入命令参数及仓库。重放无需密钥。早期二跳调用后，原 127.0.0.1:18091 的 rag-stage2-rerank 于 01:11:02 UTC 报 queue Full 并退出 139，未重启或修改原服务，需运维核查。最终小批验证使用同镜像及只读权重的隔离实例 127.0.0.1:18874，完成后仅停止该临时实例。若另起全新缓存，须先提供该隔离端口和 230 本机 BGE 服务，否则不能验证新增检索。未变更线上生效指针，未合并。
 
+### 隔离重排复建
+
+仅新查缺需要。先确认 GPU 1 可用且 18874 未占用。在 230 使用已存在的镜像、只读权重和私有环境文件，不读取或回显密钥。前述缓存复验无需启动服务。
+
+```bash
+docker run --rm -d --name o3-codex-69f4-rerank --gpus device=1 \
+  --env-file /mnt/rag-stage2-rerank/tei.env -p 127.0.0.1:18874:80 \
+  -v /mnt/rag-stage2-rerank/model:/data/BAAI/bge-reranker-v2-m3:ro \
+  sha256:081e033351c735e0ef568d684b0228932a9f49d1940d4ce5475acbe33eba5ff3 \
+  --model-id /data/BAAI/bge-reranker-v2-m3 --dtype float16 --max-batch-tokens 8192 \
+  --max-client-batch-size 4 --max-concurrent-requests 64 --tokenization-workers 2
+```
+
+确认本次创建成功并完成验证后执行 `docker stop o3-codex-69f4-rerank`。不得指向原服务。
