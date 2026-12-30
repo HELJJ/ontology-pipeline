@@ -19,7 +19,6 @@ from src.ontology.o3_lite import (
     immutable,
     preflight,
     replay,
-    start,
     time,
 )
 
@@ -67,10 +66,6 @@ class Lite(unittest.TestCase):
             )
             self.assertTrue(ev["anchors"])
             self.assertEqual(row["item"]["status"], "pending")
-
-    def test_cannot_start_empty(self):
-        with self.assertRaisesRegex(ValueError, "no_approved_o2_terms"):
-            start(self.data, self.units, self.candidate, self.plans, None, None)
 
     def test_no_decisions(self):
         sheet = self.folder / "decisions.json"

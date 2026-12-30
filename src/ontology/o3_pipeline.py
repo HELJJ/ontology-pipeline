@@ -1,0 +1,474 @@
+"""O3.4-6. Candidates only, no review or publication authority."""
+
+import re
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from pathlib import Path
+from tempfile import mkdtemp
+from typing import Literal
+
+import httpx
+
+from .o1_lite import write
+from .o2 import resolve_id
+from .o2_values import normalize
+from .o3 import clean, digest, guard_batch, require
+from .o3_discovery import coverage
+from .o3_model import CQ, MODEL, PIN, VERSION, Strict, extract, features, ready
+from .o3_search import Search, clusters
+from .o3_verify import anchor, check, dependencies
+
+
+class Manifest(Strict):
+    schema_version: Literal["o3/1"]
+    state: Literal["draft", "isolated"]
+    config_set_version: str | None
+    candidate_id: str
+    snapshot_id: str
+    o2_digest: str
+    model: str
+    prompt_version: str
+    generated: int
+    program_passed: int
+    human_approved: Literal[0]
+    published: Literal[0]
+    blocked: int
+    failed_batches: int
+    files: dict[str, str]
+
+
+class Candidate(CQ):
+    cq_id: str
+    config_set_version: str | None
+    doc_role: Literal["standard", "case", "procedure"]
+    split: Literal["modeling", "isolated"]
+    provenance: dict
+    verbatim_quotes: list[dict]
+    dependency_checks: list[dict]
+    elem_bindings: list[dict]
+    normalized_quantity: dict | None
+    condition_key_preview: list | None
+    conflict_flag: bool = False
+    review_status: Literal["pending_review", "blocked"]
+    issues: list[str]
+
+
+def bind(q, uid, c):
+    d = c["dictionaries"].get(c["unit_scopes"][uid], {})
+    bindings = []
+    issues = []
+
+    def lookup(kind, token, parent=None):
+        choices = {
+            resolve_id(c, row["elem_id"])
+            for label, row in d.get(kind, {}).items()
+            if token
+            and clean(label) == clean(token)
+            and (kind != "value" or (parent and row["parent_dimension_id"] == parent))
+        }
+        value = next(iter(choices)) if len(choices) == 1 else None
+        bindings.append(
+            {
+                "kind": kind,
+                "token": token,
+                "elem_id": value,
+                "candidates": sorted(choices),
+            }
+        )
+        if not value:
+            issues.append("ambiguous" if choices else "unbound_" + kind)
+        return value
+
+    obj = lookup("object", q.object)
+    keyed = q.cq_type in ("rule", "limit")
+    metric = lookup("metric", q.metric) if keyed or q.metric else None
+    role = lookup("role", q.role) if keyed or q.role else None
+    if q.conditions is None:
+        issues.append("unknown_conditions")
+    pairs = []
+    for dim, v in (q.conditions or {}).items():
+        parent = lookup("dimension", dim)
+        pairs.append((parent, lookup("value", v, parent)))
+    limits = [
+        (k, lookup("qualifier", t))
+        for k, values in [("scope", q.qualifiers), ("exception", q.exceptions)]
+        for t in values
+    ]
+    key = (
+        [obj, metric, role, sorted(pairs), sorted(limits)]
+        if keyed and not issues
+        else None
+    )
+    return bindings, key, issues
+
+
+def quantity(q, uid, c, quotes):
+    """Only apply reviewed comparison and unit rules in the active scope."""
+    scope = c["unit_scopes"][uid]
+    answer = clean(q.expected_answer)
+    support = clean(" ".join(a["quote"] for a in quotes if "span" in a))
+
+    def local(part):
+        return [
+            x
+            for x in c["approved"][part]
+            if digest(x["scope"]) == scope and clean(x["token"]) in answer
+        ]
+
+    rules = local("value_normalization")
+    units = local("unit_rules")
+    require(len(rules) == len(units) == 1, "unknown_quantity_rule")
+    rule, unit = rules[0], units[0]
+    marker = clean(rule["token"])
+    require(
+        marker in support and clean(unit["token"]) in support,
+        "unsupported unit or operator",
+    )
+    if rule["operator"] == "asymmetric":
+        values = marker.split(",")
+    else:
+        pattern = r"[+-]?\d+(?:\.\d+)?"
+        values = re.findall(pattern, answer)
+    require(all(v in support for v in values), "unsupported quantity")
+    return normalize(rule, unit, unit["dimension"], values)
+
+
+def collisions(items):
+    groups = defaultdict(list)
+    for row in items:
+        if row["condition_key_preview"] is not None:
+            groups[digest(row["condition_key_preview"])].append(row)
+    queue = []
+    for key, group in groups.items():
+        if len(group) < 2:
+            continue
+        for row in group:
+            for other in group:
+                if row is other:
+                    continue
+                if row["provenance"]["document"] == other["provenance"]["document"]:
+                    reason = "same_document_collision"
+                elif (
+                    row.get("normalized_quantity") or clean(row["expected_answer"]),
+                    row["modality"],
+                ) != (
+                    other.get("normalized_quantity") or clean(other["expected_answer"]),
+                    other["modality"],
+                ):
+                    reason = "cross_document_conflict"
+                    row["conflict_flag"] = True
+                else:
+                    reason = "parallel_evidence"
+                if reason not in row["issues"]:
+                    row["issues"].append(reason)
+                row["review_status"] = "blocked"
+        queue.append(
+            {
+                "reason": "condition_collision",
+                "key": key,
+                "members": [q["cq_id"] for q in group],
+            }
+        )
+    return queue
+
+
+def verify(job, model, c, units, version):
+    index, (uid, n, q) = job
+    r = units[uid]
+    issues = []
+    quotes = []
+    for t in q.quotes:
+        try:
+            a = anchor(r, t, lambda p: model.request(p, True))
+            quotes.append(a)
+            if "span" not in a:
+                issues.append(a["match"])
+        except ValueError as exc:
+            if str(exc) not in {
+                "ambiguous quote",
+                "copy_failed",
+                "physical mismatch",
+                "ambiguous DOCX paragraph",
+                "gap between source spans",
+                "unmapped span",
+                "empty quote",
+            }:
+                raise
+            issues.append(str(exc))
+    deps = dependencies(q, r, units)
+    if any(d["status"] != "ready" for d in deps):
+        issues.append("upstream_blocked")
+    try:
+        check(q, r, quotes)
+    except ValueError as exc:
+        issues.append(str(exc))
+    bindings, key, missing = bind(q, uid, c)
+    issues += missing
+    value = None
+    if q.cq_type == "limit":
+        try:
+            value = quantity(q, uid, c, quotes)
+        except ValueError as exc:
+            issues.append(str(exc))
+    prov = {
+        "unit_id": uid,
+        "document": r["document_sha256"],
+        "parse_version": r["result_sha256"],
+        "heading": r["heading"],
+        "stage": n,
+    }
+    return Candidate(
+        **q.model_dump(),
+        cq_id=digest([model.o2, prov, q.model_dump(), index]),
+        config_set_version=version,
+        doc_role=r["role"],
+        split="modeling" if version else "isolated",
+        provenance=prov,
+        verbatim_quotes=quotes,
+        dependency_checks=deps,
+        elem_bindings=bindings,
+        normalized_quantity=value,
+        condition_key_preview=key,
+        issues=sorted(set(issues)),
+        review_status="blocked" if issues else "pending_review",
+    ).model_dump()
+
+
+def audit(units, items, media):
+    spans = defaultdict(list)
+    for row in items:
+        for a in row["verbatim_quotes"]:
+            if "span" in a:
+                spans[row["provenance"]["unit_id"]].append(a["span"])
+    seen = set()
+    report = {}
+    total = hit = 0
+    for uid, r in units.items():
+        t = r["source_text"]
+        f = features(r)
+        ranges = spans.get(uid, [])
+        sources = r["unit"]["sources"]
+        covered = [
+            s["block"]
+            for s in sources
+            if any(a < s["span"][1] and s["span"][0] < b for a, b in ranges)
+        ]
+        total += len(sources)
+        hit += len(covered)
+        table = coverage(t, r["blocks"], ranges) if f["table"] else None
+        partial = any(
+            not any(a <= s["span"][0] and b >= s["span"][1] for a, b in ranges)
+            for s in sources
+        ) or (
+            table
+            and (table["review_notes"] or any(not c["cited"] for c in table["cells"]))
+        )
+        if not ready(r) or None in r["locations"].values():
+            status = "upstream_blocked"
+        elif not partial:
+            status = "covered"
+        elif re.fullmatch(r"[\d.、\s]+|目录", t):
+            status = "layout"
+        elif clean(t) in seen:
+            status = "duplicate"
+        elif re.search("前言|参考文献", r["heading"]):
+            status = "out_of_scope"
+        elif f["table"] or f["number"] or f["strong"]:
+            status = "suspected_miss"
+        else:
+            status = "business_review"
+        seen.add(clean(t))
+        report[uid] = {
+            "features": f,
+            "status": status,
+            "hit": bool(ranges),
+            "covered_blocks": covered,
+            "table": table,
+        }
+    blocks = [b for d in media for b in d["media"] if b["unit_id"] in units]
+    return {
+        "units": report,
+        "unit_hits": [len(spans), len(units)],
+        "span_hits": [hit, total],
+        "media_hits": [
+            sum(b["block"] in report[b["unit_id"]]["covered_blocks"] for b in blocks),
+            len(blocks),
+        ],
+        "media": media,
+        "classification": Counter(v["status"] for v in report.values()),
+    }
+
+
+def gaps_for(items, units, folder):
+    gaps = []
+    for row in items:
+        for dep in row["dependency_checks"]:
+            if dep["status"] != "ready":
+                gaps.append(
+                    {
+                        "cq_id": row["cq_id"],
+                        "status": "upstream_blocked",
+                        "query": dep["ref"] + " " + row["question"],
+                    }
+                )
+        if re.search("信息不足|未说明|未明确|缺少|无法确定", row["expected_answer"]):
+            gaps.append(
+                {
+                    "cq_id": row["cq_id"],
+                    "status": "insufficient",
+                    "query": row["question"],
+                }
+            )
+            row["issues"].append("insufficient")
+            row["review_status"] = "blocked"
+    for k, r in units.items():
+        if not ready(r) or None in r["locations"].values():
+            gaps.append(
+                {
+                    "unit_id": k,
+                    "status": "upstream_blocked",
+                    "query": r["heading"] + " " + r["source_text"][:100],
+                }
+            )
+    if gaps:
+        try:
+            search = Search(folder)
+        except (httpx.HTTPError, OSError):
+            search = None
+        results = {}
+        for gap in gaps:
+            text = gap["query"]
+            if text not in results:
+                try:
+                    results[text] = (
+                        search.query(text)
+                        if search
+                        else {"status": "search_incomplete"}
+                    )
+                except (httpx.HTTPError, OSError):
+                    results[text] = {"status": "search_incomplete"}
+                    search = None
+            gap["hop2"] = results[text]
+            if gap["status"] == "insufficient":
+                gap["status"] = results[text]["status"]
+    return gaps
+
+
+def segregate(rows, held):
+    guard_batch(rows)
+    require(all(row["split"] in ("modeling", "isolated") for row in rows), "bad split")
+    require(all(q["split"] == "blind_test" for q in held), "invalid holdout")
+    for field in ("question", "cq_id"):
+        require(
+            not {digest(clean(q[field])) for q in rows}
+            & {digest(clean(q[field])) for q in held},
+            "evaluation overlap",
+        )
+
+
+def save(out, private, held, manifest, files):
+    require(
+        not out.exists()
+        and not private.exists()
+        and out.resolve() == out.absolute()
+        and private.resolve() == private.absolute()
+        and out != private
+        and out not in private.parents
+        and private not in out.parents,
+        "overlapping output",
+    )
+    private.mkdir(mode=0o700)
+    write(private / "cq_blind_test.jsonl", held, lines=True)
+    private.chmod(0o500)
+    tmp = Path(mkdtemp(dir=out.parent))
+    for name, data in files.items():
+        write(tmp / name, data, lines=name.endswith(".jsonl"))
+    manifest["files"] = {
+        p.name: sha256(p.read_bytes()).hexdigest() for p in tmp.iterdir()
+    }
+    if "schema_version" in manifest:
+        Manifest.model_validate(manifest)
+    write(tmp / "o3_manifest.json", manifest)
+    tmp.chmod(0o500)
+    tmp.rename(out)
+
+
+def run(model, c, units, media, version, out, private, held):
+    proposals, errors = extract(model, units, c)
+    with ThreadPoolExecutor(4) as pool:
+        items = list(
+            pool.map(
+                lambda job: verify(job, model, c, units, version), enumerate(proposals)
+            )
+        )
+    segregate(items, held)
+    queue = collisions(items)
+    try:
+        queue.extend(clusters(items, model.cache))
+    except (httpx.HTTPError, OSError):
+        queue.append({"reason": "embedding_unavailable"})
+        for row in items:
+            row["issues"].append("embedding_unavailable")
+            row["review_status"] = "blocked"
+    gaps = gaps_for(items, units, model.cache)
+    stats = audit(units, items, media)
+    for uid, row in stats["units"].items():
+        if row["status"] in ("business_review", "suspected_miss"):
+            queue.append({"unit_id": uid, "reason": row["status"]})
+    passed = [q for q in items if not q["issues"]]
+    queue.extend({"reason": "blocked", "candidate": q} for q in items if q["issues"])
+    stats["search_status"] = Counter(g["hop2"]["status"] for g in gaps)
+    stats["program_unit_hits"] = len({q["provenance"]["unit_id"] for q in passed})
+    stats["recopy_calls"] = sum(e["stage"] == "copy" for e in model.calls)
+    stats["cache_hit_rate"] = sum(e["hit"] for e in model.calls) / max(
+        len(model.calls), 1
+    )
+    responses = [r for e in model.calls for r in e["responses"]]
+    stats.update(
+        calls=sorted(model.calls, key=lambda e: e["key"]),
+        usage={
+            k: sum(r[k] or 0 for r in responses) for k in ("input", "cached", "output")
+        },
+        cache_hits=sum(e["hit"] for e in model.calls),
+        passes=Counter(q["provenance"]["stage"] for q in items),
+        matches=Counter(a["match"] for q in items for a in q["verbatim_quotes"]),
+        types=Counter(q["cq_type"] for q in items),
+        reasons=Counter(x for q in items for x in q["issues"]),
+        documents=Counter(q["provenance"]["document"] for q in items),
+    )
+    usage = stats["usage"]
+    peak = (
+        usage["cached"] * 0.30
+        + (usage["input"] - usage["cached"]) * 9
+        + usage["output"] * 27
+    ) / 1e6
+    stats["cost_cny_range"] = [peak / 2, peak]
+    manifest = {
+        "schema_version": "o3/1",
+        "state": "draft" if version else "isolated",
+        "config_set_version": version,
+        "candidate_id": c["candidate_id"],
+        "snapshot_id": PIN,
+        "o2_digest": model.o2,
+        "model": MODEL,
+        "prompt_version": VERSION,
+        "generated": len(items) + sum("proposal" in e for e in errors),
+        "program_passed": len(passed),
+        "human_approved": 0,
+        "published": 0,
+        "blocked": len(items) - len(passed) + sum("proposal" in e for e in errors),
+        "failed_batches": sum("proposal" not in e for e in errors),
+    }
+    files = {
+        "cq_modeling.jsonl": passed if version else [],
+        "cq_adjudication_queue.jsonl": queue,
+        "cq_gaps.jsonl": gaps,
+        "o3_coverage_audit.json": stats,
+        "failures.jsonl": errors,
+    }
+    if not version:
+        files["isolated_candidates.jsonl"] = items
+    guard_batch(files)
+    save(out, private, held, manifest, files)
+    return manifest

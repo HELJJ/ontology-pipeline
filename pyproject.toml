@@ -19,6 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+o3 = ["instructor==1.18.0", "openai==3.76.1", "httpx2==2.14.0", "rank-bm25==0.2.2", "scikit-learn==1.7.2"]
 storage = ["openpyxl>=3.1"]
 dev = [
     "pytest>=8.0",

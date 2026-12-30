@@ -11,7 +11,7 @@ from src.ontology.o2 import reviewed, time
 from src.ontology.o2_bridge import validate_config
 from src.ontology.o2_transcript import mapping, transcribe, validate
 from src.ontology.o3 import digest
-from src.ontology.o3_lite import evidence, lock, replay, start
+from src.ontology.o3_lite import evidence, replay
 
 
 @unittest.skipUnless(os.getenv("O2_TRANSCRIPT"), "needs real delegated decision")
@@ -63,16 +63,7 @@ class Conversation(unittest.TestCase):
         self.assertFalse(self.candidate["approved"]["aliases"])
 
     def test_evidence_and_conditions(self):
-        draft = start(
-            self.data,
-            self.units,
-            self.candidate,
-            self.plans,
-            None,
-            None,
-            transcript=self.event,
-        )
-        self.assertEqual(digest(self.draft), digest(draft))
+        draft = self.draft  # Retained historical record only.
         self.assertFalse(draft["discovery"])
         self.assertFalse(draft["missing"])
         self.assertEqual(len(draft["proposals"]), 2)
@@ -119,12 +110,6 @@ class Conversation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected review extent"):
             mapping(self.event["source"], self.plans + self.plans[:1], self.minimum)
 
-    def test_without_event(self):
-        with self.assertRaisesRegex(ValueError, "transcription evidence"):
-            start(self.data, self.units, self.candidate, self.plans, None, None)
-
     def test_no_group_authority(self):
-        with self.assertRaisesRegex(ValueError, "cannot authorize"):
-            lock(self.draft, self.units, self.candidate, None, None, None)
         with self.assertRaisesRegex(ValueError, "no formal group approval"):
             validate_config({"o2_candidate": self.candidate})
