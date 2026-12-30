@@ -8,11 +8,27 @@ import sys
 from hashlib import sha256
 from pathlib import Path
 
+from src.ontology.o1_lite import read
 from src.ontology.o3 import canonical, digest, require
 from src.ontology.o3_lite import approval, immutable
 from src.ontology.o3_model import PIN, REG, Model, inputs
 from src.ontology.o3_pipeline import run
 from src.ontology.o3_verify import physical
+
+TRUST = Path("/etc/ontology-pipeline/o3-trust.json")
+
+
+def trust():
+    immutable(TRUST)
+    require(TRUST.stat().st_uid == 0, "untrusted issuer")
+    return read(TRUST)
+
+
+def transport(isolated, live, history):
+    require(
+        not (isolated and live), "isolated online forbidden; use scoped repair command"
+    )
+    require(not history or isolated, "history is offline only")
 
 
 def registration(path, pin, c, units):
@@ -33,6 +49,7 @@ def registration(path, pin, c, units):
         "group_status": "draft",
         "external_provider": "DeepSeek",
     }
+    require(pin == trust()["registration_sha256"], "untrusted registration")
     record = approval(path, pin, target, c["cutoff"])
     version = record["config_set_version"]
     require(
@@ -52,10 +69,12 @@ def main():
     p.add_argument("--pin")
     p.add_argument("--reserve", type=Path)
     p.add_argument("--reserve-pin")
+    p.add_argument("--history", type=Path)
     p.add_argument("--isolated", action="store_true")
     p.add_argument("--all", action="store_true")
     p.add_argument("--live", action="store_true")
     a = p.parse_args()
+    transport(a.isolated, a.live, a.history)
     c, u = inputs(a.input, a.all)
     version = None if a.isolated else registration(a.registration, a.pin, c, u)
     name = version or "isolated"
@@ -78,6 +97,16 @@ def main():
         raw = a.reserve.read_bytes()
         require(sha256(raw).hexdigest() == a.reserve_pin, "wrong reserve")
         held = list(map(json.loads, raw.splitlines()))
+        if held:
+            policy = trust()
+            require(
+                policy["reserve_sha256"] == a.reserve_pin
+                and all(
+                    q["provenance"]["document"] in policy["reserve_sources"]
+                    for q in held
+                ),
+                "unapproved reserve",
+            )
         require(
             all(
                 q["split"] == "blind_test"
@@ -90,7 +119,9 @@ def main():
     key = sys.stdin.read().strip() if a.live else ""
     require(not a.live or key, "missing credential")
     model = Model(a.cache, key, c, u)
-    print(canonical(run(model, c, u, media, version, out, private, held)))
+    if version:
+        model.cache_pins = trust()["response_files"]
+    print(canonical(run(model, c, u, media, version, out, private, held, a.history)))
 
 
 if __name__ == "__main__":

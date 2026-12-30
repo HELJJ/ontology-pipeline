@@ -9,6 +9,7 @@ from tempfile import mkdtemp
 from typing import Literal
 
 import httpx
+from pydantic import model_validator
 
 from .o1_lite import write
 from .o2 import resolve_id
@@ -16,8 +17,9 @@ from .o2_values import normalize
 from .o3 import clean, digest, guard_batch, require
 from .o3_discovery import coverage
 from .o3_model import CQ, MODEL, PIN, VERSION, Strict, extract, features, ready
+from .o3_repair import HISTORY, repair
 from .o3_search import Search, clusters
-from .o3_verify import anchor, check, dependencies
+from .o3_verify import anchor, check, condition_status, dependencies, plain
 
 
 class Manifest(Strict):
@@ -36,6 +38,10 @@ class Manifest(Strict):
     blocked: int
     failed_batches: int
     files: dict[str, str]
+    reserve_state: Literal["not_provided", "provided"]
+    reserve_count: int
+    reserve_sha256: str
+    history_sha256: str | None
 
 
 class Candidate(CQ):
@@ -50,11 +56,52 @@ class Candidate(CQ):
     normalized_quantity: dict | None
     condition_key_preview: list | None
     conflict_flag: bool = False
-    review_status: Literal["pending_review", "blocked"]
+    condition_state: Literal["declared", "unknown", "unverified_empty", "explicit_none"]
+    review_status: Literal[
+        "pending_review", "blocked", "rejected_hallucination", "fuzzy_needs_review"
+    ]
     issues: list[str]
 
+    @model_validator(mode="after")
+    def invariant(self):
+        require(
+            self.review_status == disposition(self.issues, self.verbatim_quotes),
+            "invalid disposition",
+        )
+        require(
+            self.condition_state == condition_status(self, self.verbatim_quotes),
+            "condition state mismatch",
+        )
+        if self.condition_state in {"unverified_empty", "unknown"}:
+            require(
+                self.condition_key_preview is None and self.issues,
+                "unconfirmed conditions",
+            )
+        return self
 
-def bind(q, uid, c):
+
+def disposition(issues, quotes):
+    for a in quotes:
+        if a["match"] in {"hallucination", "fuzzy"}:
+            require(
+                0 <= a["similarity"] <= 1
+                and (a["similarity"] >= 0.92) == (a["match"] == "fuzzy"),
+                "invalid similarity disposition",
+            )
+        else:
+            require(
+                a["match"] in {"exact", "normalized"} and "span" in a,
+                "invalid quote status",
+            )
+    kinds = {a["match"] for a in quotes}
+    if "hallucination" in kinds or "hallucination" in issues:
+        return "rejected_hallucination"
+    if "fuzzy" in kinds or "fuzzy" in issues:
+        return "fuzzy_needs_review"
+    return "blocked" if issues else "pending_review"
+
+
+def bind(q, uid, c, quotes=()):
     d = c["dictionaries"].get(c["unit_scopes"][uid], {})
     bindings = []
     issues = []
@@ -84,8 +131,11 @@ def bind(q, uid, c):
     keyed = q.cq_type in ("rule", "limit")
     metric = lookup("metric", q.metric) if keyed or q.metric else None
     role = lookup("role", q.role) if keyed or q.role else None
-    if q.conditions is None:
-        issues.append("unknown_conditions")
+    state = condition_status(q, quotes)
+    if state in ("unknown", "unverified_empty"):
+        issues.append(
+            "unknown_conditions" if state == "unknown" else "unverified_empty"
+        )
     pairs = []
     for dim, v in (q.conditions or {}).items():
         parent = lookup("dimension", dim)
@@ -162,7 +212,11 @@ def collisions(items):
                     reason = "parallel_evidence"
                 if reason not in row["issues"]:
                     row["issues"].append(reason)
-                row["review_status"] = "blocked"
+                row["review_status"] = (
+                    disposition(row["issues"], row["verbatim_quotes"])
+                    if "verbatim_quotes" in row
+                    else "blocked"
+                )
         queue.append(
             {
                 "reason": "condition_collision",
@@ -178,9 +232,16 @@ def verify(job, model, c, units, version):
     r = units[uid]
     issues = []
     quotes = []
+
+    def copy(payload):
+        prior = getattr(model, "prior_copies", {}).get(digest(payload))
+        if prior is not None:
+            return prior
+        return model.request(payload, True)
+
     for t in q.quotes:
         try:
-            a = anchor(r, t, lambda p: model.request(p, True))
+            a = anchor(r, t, copy)
             quotes.append(a)
             if "span" not in a:
                 issues.append(a["match"])
@@ -188,6 +249,7 @@ def verify(job, model, c, units, version):
             if str(exc) not in {
                 "ambiguous quote",
                 "copy_failed",
+                "recopy_list_intro",
                 "physical mismatch",
                 "ambiguous DOCX paragraph",
                 "gap between source spans",
@@ -203,7 +265,17 @@ def verify(job, model, c, units, version):
         check(q, r, quotes)
     except ValueError as exc:
         issues.append(str(exc))
-    bindings, key, missing = bind(q, uid, c)
+    if "case escalation" in issues:
+        deps.append(
+            {
+                "ref": "核对规范原文",
+                "status": "upstream_blocked",
+                "targets": [],
+                "links": [],
+            }
+        )
+        issues.append("upstream_blocked")
+    bindings, key, missing = bind(q, uid, c, quotes)
     issues += missing
     value = None
     if q.cq_type == "limit":
@@ -231,8 +303,19 @@ def verify(job, model, c, units, version):
         normalized_quantity=value,
         condition_key_preview=key,
         issues=sorted(set(issues)),
-        review_status="blocked" if issues else "pending_review",
+        condition_state=condition_status(q, quotes),
+        review_status=disposition(issues, quotes),
     ).model_dump()
+
+
+def union(spans):
+    merged = []
+    for lo, hi in sorted(spans):
+        if merged and lo <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], hi)
+        else:
+            merged.append([lo, hi])
+    return merged
 
 
 def audit(units, items, media):
@@ -247,7 +330,7 @@ def audit(units, items, media):
     for uid, r in units.items():
         t = r["source_text"]
         f = features(r)
-        ranges = spans.get(uid, [])
+        ranges = union(spans.get(uid, []))
         sources = r["unit"]["sources"]
         covered = [
             s["block"]
@@ -321,7 +404,11 @@ def gaps_for(items, units, folder):
                 }
             )
             row["issues"].append("insufficient")
-            row["review_status"] = "blocked"
+            row["review_status"] = (
+                disposition(row["issues"], row["verbatim_quotes"])
+                if "verbatim_quotes" in row
+                else "blocked"
+            )
     for k, r in units.items():
         if not ready(r) or None in r["locations"].values():
             gaps.append(
@@ -361,10 +448,35 @@ def segregate(rows, held):
     require(all(q["split"] == "blind_test" for q in held), "invalid holdout")
     for field in ("question", "cq_id"):
         require(
-            not {digest(clean(q[field])) for q in rows}
-            & {digest(clean(q[field])) for q in held},
+            not {digest(plain(q[field])) for q in rows}
+            & {digest(plain(q[field])) for q in held},
             "evaluation overlap",
         )
+
+    def evidence_hashes(group):
+        return {
+            digest(plain(a["quote"]))
+            for row in group
+            for a in [
+                *row.get("verbatim_quotes", []),
+                *({"quote": t} for t in row.get("quotes", [])),
+            ]
+            if plain(a["quote"])
+        }
+
+    require(
+        not evidence_hashes(rows) & evidence_hashes(held), "evaluation evidence overlap"
+    )
+    require(
+        all(
+            plain(q["question"])
+            and q["cq_id"]
+            and q.get("verbatim_quotes")
+            and evidence_hashes([q])
+            for q in held
+        ),
+        "incomplete evaluation row",
+    )
 
 
 def save(out, private, held, manifest, files):
@@ -380,6 +492,13 @@ def save(out, private, held, manifest, files):
     )
     private.mkdir(mode=0o700)
     write(private / "cq_blind_test.jsonl", held, lines=True)
+    manifest.update(
+        reserve_count=len(held),
+        reserve_state="provided" if held else "not_provided",
+        reserve_sha256=sha256(
+            (private / "cq_blind_test.jsonl").read_bytes()
+        ).hexdigest(),
+    )
     private.chmod(0o500)
     tmp = Path(mkdtemp(dir=out.parent))
     for name, data in files.items():
@@ -394,8 +513,11 @@ def save(out, private, held, manifest, files):
     tmp.rename(out)
 
 
-def run(model, c, units, media, version, out, private, held):
-    proposals, errors = extract(model, units, c)
+def run(model, c, units, media, version, out, private, held, history=None):
+    require(not history or not version, "historical input cannot enter modeling")
+    proposals, errors = (
+        repair(model, units, c, history) if history else extract(model, units, c)
+    )
     with ThreadPoolExecutor(4) as pool:
         items = list(
             pool.map(
@@ -403,24 +525,60 @@ def run(model, c, units, media, version, out, private, held):
             )
         )
     segregate(items, held)
-    queue = collisions(items)
+    for error in errors:
+        if "proposal" in error:
+            segregate(
+                [
+                    dict(
+                        error["proposal"],
+                        split="isolated",
+                        cq_id=digest(error["proposal"]),
+                    )
+                ],
+                held,
+            )
+    active = [q for q in items if q["review_status"] != "rejected_hallucination"]
+    queue = collisions(active)
     try:
-        queue.extend(clusters(items, model.cache))
+        queue.extend(clusters(active, model.cache))
     except (httpx.HTTPError, OSError):
         queue.append({"reason": "embedding_unavailable"})
         for row in items:
             row["issues"].append("embedding_unavailable")
-            row["review_status"] = "blocked"
-    gaps = gaps_for(items, units, model.cache)
+            row["review_status"] = (
+                disposition(row["issues"], row["verbatim_quotes"])
+                if "verbatim_quotes" in row
+                else "blocked"
+            )
+    gaps = gaps_for(active, units, model.cache)
     stats = audit(units, items, media)
     for uid, row in stats["units"].items():
         if row["status"] in ("business_review", "suspected_miss"):
             queue.append({"unit_id": uid, "reason": row["status"]})
     passed = [q for q in items if not q["issues"]]
-    queue.extend({"reason": "blocked", "candidate": q} for q in items if q["issues"])
+    queue.extend(
+        {"reason": q["review_status"], "candidate": q} for q in active if q["issues"]
+    )
+    rejected = [q for q in items if q["review_status"] == "rejected_hallucination"]
+    program = audit(units, passed, media)
+    for name, data in [("generated_coverage", stats), ("program_coverage", program)]:
+        stats[name] = {
+            k: data[k]
+            for k in ("unit_hits", "span_hits", "media_hits", "classification")
+        }
+    stats["dispositions"] = Counter(row["review_status"] for row in items)
+    stats["history_recopy_hits"] = sum(
+        digest({"text": units[uid]["source_text"], "error": quote})
+        in getattr(model, "prior_copies", {})
+        for uid, n, q in proposals
+        for quote in q.quotes
+    )
+    stats["history_candidates"] = getattr(model, "prior_count", 0)
     stats["search_status"] = Counter(g["hop2"]["status"] for g in gaps)
     stats["program_unit_hits"] = len({q["provenance"]["unit_id"] for q in passed})
-    stats["recopy_calls"] = sum(e["stage"] == "copy" for e in model.calls)
+    stats["recopy_calls"] = (
+        sum(e["stage"] == "copy" for e in model.calls) + stats["history_recopy_hits"]
+    )
     stats["cache_hit_rate"] = sum(e["hit"] for e in model.calls) / max(
         len(model.calls), 1
     )
@@ -446,6 +604,7 @@ def run(model, c, units, media, version, out, private, held):
     stats["cost_cny_range"] = [peak / 2, peak]
     manifest = {
         "schema_version": "o3/1",
+        "history_sha256": HISTORY if history else None,
         "state": "draft" if version else "isolated",
         "config_set_version": version,
         "candidate_id": c["candidate_id"],
@@ -466,6 +625,7 @@ def run(model, c, units, media, version, out, private, held):
         "cq_gaps.jsonl": gaps,
         "o3_coverage_audit.json": stats,
         "failures.jsonl": errors,
+        "cq_rejected.jsonl": rejected,
     }
     if not version:
         files["isolated_candidates.jsonl"] = items

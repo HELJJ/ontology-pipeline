@@ -82,8 +82,29 @@ def generic(*values):
             unicodedata.normalize("NFKC", s),
             flags=re.IGNORECASE,
         )
+        entity = re.sub(r"标牌|告示牌|警示牌|指示牌|铭牌|路牌|标志牌", " ", entity)
         entity = re.sub(
-            r"(?<![a-z0-9])(?:HRB|HPB)400(?![a-z0-9])", "", entity, flags=re.IGNORECASE
+            r"(?<![A-Za-z0-9])(?:X\d{1,2}DK\d+(?:\+\d+)?|P\d{1,2}l(?=含煤|地层))(?![A-Za-z0-9])",
+            " ",
+            entity,
+        )
+        # NFKC maps m²/m³ to m2/m3. Keep boundaries so CAT320, X2-900
+        # or a brand followed by a nominal class cannot hide in the allowlist.
+        require(
+            not re.search(
+                r"卡特彼勒|小松|三一重工|徐工|中联重科|沃尔沃|Caterpillar|Komatsu|C\d+型|[XP]\d+型",
+                entity,
+                re.IGNORECASE,
+            ),
+            "possible product instance",
+        )
+        entity = re.sub(
+            r"(?<![A-Za-z])(?:mm|cm|km|m)[23](?![A-Za-z0-9])|"
+            r"(?<![A-Za-z0-9.-])(?:(?:HRB|HPB|HRBF)(?:300|335|400|500|600)E?|C(?:[1-9]\d|100)|"
+            r"(?:DK|K)\d+(?:\+\d+(?:\.\d+)?)?|[XP]\d{1,2}|50型)(?![A-Za-z0-9-])",
+            " ",
+            entity,
+            flags=re.IGNORECASE,
         )
         require(
             not re.search(

@@ -28,6 +28,16 @@ def paragraphs(path, doc):
     ]
 
 
+def paragraph_locator(paras, text):
+    hits = [(i, p.index(text)) for i, p in enumerate(paras) if text in p]
+    if len(hits) != 1:
+        return None
+    i, start = hits[0]
+    if paras[i].find(text, start + 1) >= 0:
+        return None
+    return {"paragraph": i, "offset": start, "parser": "ooxml-docx"}
+
+
 def physical(units):
     media = []
     for doc in sorted({r["document_sha256"] for r in units.values()}):
@@ -84,20 +94,7 @@ def physical(units):
                     }
                 else:
                     t = r["source_text"][slice(*s["span"])]
-                    matches = [
-                        (j, p.index(t))
-                        for j, p in enumerate(paras)
-                        if t in p and p.count(t) == 1
-                    ]
-                    loc = (
-                        {
-                            "paragraph": matches[0][0],
-                            "offset": matches[0][1],
-                            "parser": "ooxml-docx",
-                        }
-                        if len(matches) == 1
-                        else None
-                    )
+                    loc = paragraph_locator(paras, t)
                 r["locations"][s["block"]] = loc
         # Re-evaluate continuity from the complete, version-matched physical parse.
         checked_rows = {k: dict(r, continuations=[]) for k, r in subset.items()}
@@ -168,6 +165,7 @@ def anchor(r, q, recopy):
             }
     span, kind = result
     raw = t[slice(*span)]
+    require(not (copied and INTRO.search(raw)), "recopy_list_intro")
     sources = checked_anchors(r, span, raw)
     require(physical_match(r, {"span": span, "anchors": sources}), "physical mismatch")
     loc = []
@@ -241,12 +239,112 @@ def dependencies(q, r, units):
     return result
 
 
+def plain(s):
+    return re.sub(r"[\W_]+", "", clean(s))
+
+
+def case_norm(t):
+    return bool(
+        re.search(
+            r"应(?:达到|当|符合|进行|设置|满足|按|采取|执行|保证|完成|控制|通知|遵守|为)|必须|严禁|不得|强制|禁止|不应|须按|依据.*条|第[\d一二三四五六七八九十.]+条|(?:标准|规范|条例|规程|法规).*(?:规定|要求|应|限值|合格率)|(?:按|依据|根据|符合).*(?:标准|规范|条例|规程)",
+            clean(t),
+        )
+        or references(t)[0]
+    )
+
+
+def condition_status(q, quotes):
+    if q.conditions is None:
+        return "unknown"
+    if q.conditions:
+        return "declared"
+    if any(
+        re.search("无附加条件|不受工况限制|所有工况均适用|无条件适用", a["quote"])
+        for a in quotes
+        if "span" in a
+    ):
+        return "explicit_none"
+    return "unverified_empty"
+
+
+def numbers_with_bounds(s):
+    pattern = r"(不得大于|不得小于|不得低于|不得高于|不小于|不低于|不少于|不大于|不高于|不得超过|不超过|大于|小于|超过|低于|>=|<=|[<>≤≥±+-])?(\d+(?:\.\d+)?)([a-z%℃°²³]+|毫米|厘米|米|公里|兆帕)?(以上|以下|以内)?"
+    return re.findall(pattern, clean(s))
+
+
+def paired_support(q, quotes, source=None):
+    """Require the subject, condition and value in the cited spans, not elsewhere in the unit."""
+    spans = [a for a in quotes if "span" in a]
+    fields = [q.object, *q.qualifiers, *(q.conditions or {}).values()]
+    if q.metric:
+        fields.append(q.metric)
+    for field in fields:
+        require(
+            any(clean(field) in clean(a["quote"]) for a in spans), "unsupported_factor"
+        )
+    for token in numbers_with_bounds(q.expected_answer):
+        supports = [a for a in spans if token in numbers_with_bounds(a["quote"])]
+        require(supports, "unsupported_comparator")
+        if not any(a.get("cells") for a in spans):
+            require(
+                any(
+                    all(clean(f) in clean(a["quote"]) for f in fields) for a in supports
+                ),
+                "unpaired_factor_value",
+            )
+        if any(a.get("cells") for a in spans):
+
+            def data_rows(a):
+                return {cell["row"] for cell in a.get("cells", [])}
+
+            matched = False
+            for a in supports:
+                rs = data_rows(a)
+                if (
+                    len(rs) != 1
+                    or len(a["cells"]) != 1
+                    or len(a["cells"][0].get("columns", [])) != 1
+                ):
+                    continue
+                if source is not None:
+                    grid = dict(rows(source["source_text"]))
+                    ri = next(iter(rs))
+                    columns = a["cells"][0]["columns"]
+                    numeric = [
+                        cell
+                        for cell in grid.get(ri, [])
+                        if re.search(r"\d", cell["text"]) and cell["columns"] != [0]
+                    ]
+                    # Where parallel numeric columns exist, require a cited
+                    # header on the same logical column in question context.
+                    if len(numeric) > 1 and not any(
+                        clean(header["quote"]) in clean(q.question + "".join(fields))
+                        and any(
+                            cell["row"] < ri and cell["columns"] == columns
+                            for cell in header.get("cells", [])
+                        )
+                        for header in spans
+                    ):
+                        continue
+                # One quote spanning multiple rows cannot prove a pairing.
+                if all(
+                    any(
+                        clean(f) in clean(b["quote"]) and data_rows(b) == rs
+                        for b in spans
+                    )
+                    for f in fields
+                ):
+                    matched = True
+            require(matched, "table_row_mismatch")
+
+
 def check(q, r, quotes):
     if r["role"] == "case":
         require(
             q.cq_type == "risk"
             and q.modality == "case"
-            and not re.search("必须|严禁|不得|强制", q.expected_answer),
+            and not case_norm(q.question)
+            and not case_norm(q.expected_answer),
             "case escalation",
         )
     else:
@@ -257,7 +355,64 @@ def check(q, r, quotes):
         not INTRO.search(answer) and not answer.endswith(("：", ":")),
         "list introduction",
     )
-    require(not INTRO.search(text.strip()), "missing list items")
+    require(not INTRO.search(r["source_text"].strip()), "missing list items")
+    require(
+        not any(INTRO.search(a["quote"]) for a in quotes if a.get("recopied")),
+        "recopy_list_intro",
+    )
+    grounded = [a for a in quotes if "span" in a]
+    if INTRO.search(text.strip()) or any(INTRO.search(a["quote"]) for a in grounded):
+        require(
+            len(grounded) > 1 and not INTRO.search(text.strip()), "missing list items"
+        )
+        for part in re.split(r"[；;\n]", answer):
+            if plain(part):
+                require(
+                    any(
+                        not INTRO.search(a["quote"])
+                        and plain(part) in plain(a["quote"])
+                        for a in grounded
+                    ),
+                    "unsupported_list_item",
+                )
+    if any(a.get("recopied") for a in grounded):
+        require(
+            len({tuple(a["span"]) for a in grounded}) == len(grounded),
+            "collapsed_recopy",
+        )
+        for a in grounded:
+            if a.get("recopied"):
+                require(
+                    plain(a["quote"]) in plain(answer)
+                    or any(
+                        plain(part) and plain(part) in plain(a["quote"])
+                        for part in re.split("[；;]", answer)
+                    ),
+                    "unrelated_recopy",
+                )
+        for part in re.split(r"[；;\n]", answer):
+            if plain(part):
+                require(
+                    any(plain(part) in plain(a["quote"]) for a in grounded),
+                    "unsupported_recopy_item",
+                )
+    for a in grounded:
+        prefix = re.split("[。；;！\\n]", r["source_text"][: a["span"][0]])[-1]
+        before = re.search(
+            r"(?:完成|待|当|在|经|若|如|须先)[^，。；：]{1,36}(?:后|前|时|方可|情况下)[，,]?",
+            prefix,
+        )
+        if before:
+            require(
+                plain(before[0]) in plain(text)
+                and plain(before[0])
+                in plain(
+                    q.question
+                    + answer
+                    + "".join(q.qualifiers + list((q.conditions or {}).values()))
+                ),
+                "missing_prerequisite",
+            )
     if q.cq_type == "limit":
         stripped = re.sub(
             r"(?m)^\s*(?:第?\d+(?:\.\d+)*[章节条、.)）]?|[（(]\d+[)）])\s+", "", text
@@ -284,3 +439,4 @@ def check(q, r, quotes):
         )
     if q.modality == "mandatory":
         require(re.search("必须|应|须", text), "unsupported modality")
+    paired_support(q, quotes, r)

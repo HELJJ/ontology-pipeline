@@ -2,9 +2,11 @@
 
 import re
 
-from .o3 import block_at, checked_anchors, clean, digest, require
+from .o3 import block_at, checked_anchors, clean, require
 
-INTRO = re.compile(r"(?:以下|下列)(?:要求|事项|规定|要点)[：:]\s*$")
+INTRO = re.compile(
+    r"(?:以下|下列|如下)(?:各项|几项|主要|基本|具体)?(?:内容|步骤|措施|要求|事项|规定|要点|项目|方面|条件)?[：:]\s*$"
+)
 BULLET = re.compile(r"——|\\- ")
 STANDARD = re.compile(
     r"(?<![A-Za-z])(?:JTG|JGJ|GB|TB|DB\d{2})(?:\s*/\s*T)?\s*(?:[A-Z]\s*)?\d{2,6}(?:/\d+)?(?:[-—]\d{4})?",
@@ -216,137 +218,6 @@ def dependency_trace(source, units, raw):
             }
         )
     return found
-
-
-def enrich(q, source, units):
-    ev = q["evidence"]
-    ev["origin_span"] = ev["span"]
-    ev["section_evidence"] = [h["locator"] for h in source["headings"]]
-    answer = q["expected_answer"]
-    raw = answer["verbatim"]
-    gaps = []
-    if source.get("continuations"):
-        ev["continuations"] = source["continuations"]
-        if any(not g["verified"] for g in source["continuations"]):
-            gaps.append("unverified_continuation")
-    for c in ev["context"]:
-        if c.get("role") == "inspection_timing":
-            answer["inspection_timing"] = c["quote"].split("，")[0]
-    classification = q["question_type"] == "classification"
-    if classification or INTRO.search(raw):
-        q["question_type"] = "list"
-        try:
-            items = list_children(source, ev["span"])
-            if classification:
-                import unicodedata
-
-                pattern = r"[IVX]+型"
-                declared = re.findall(pattern, unicodedata.normalize("NFKC", raw))
-                observed = [
-                    re.match(
-                        pattern,
-                        unicodedata.normalize("NFKC", item["quote"][2:]).strip(),
-                    )
-                    for item in items
-                ]
-                require(
-                    declared
-                    and len(set(declared)) == len(declared)
-                    and declared == [m[0] if m else None for m in observed],
-                    "unverified_classification",
-                )
-                answer["classification"] = raw
-            span = [items[0]["span"][0], items[-1]["span"][1]]
-            joint = excerpt(source, span, "complete_list")
-            ev["context"].append(excerpt(source, ev["span"], "introduction"))
-            ev.update(span=span, anchors=joint["anchors"], items=items)
-            answer["verbatim"] = joint["quote"]
-        except (ValueError, KeyError, IndexError, StopIteration) as exc:
-            gaps.append(str(exc) or "incomplete_list")
-    elif raw.startswith("——") and "——" in raw[2:]:
-        idx = source["unit"]["sources"].index(ev["anchors"][0])
-        parts = list(split_bullets(source, idx))
-        first = parts[0]
-        ev.update(span=first["span"], anchors=first["anchors"])
-        answer["verbatim"] = first["quote"]
-        ev["siblings"] = parts[1:]
-        for part in ev["siblings"]:
-            if part["quote"].endswith((":", "：")):
-                part["role"] = "next_subheading"
-    if q["question_type"] == "process" and re.search(r"在.+后进行[。.]?$", raw):
-        q["question_type"] = "process_timing"
-        q["question"] = (
-            q["question"].split("中，该工序")[0] + "中，该工序应在何时进行？"
-        )
-    text = answer["verbatim"]
-    context = [
-        c["quote"] for c in ev["context"] if c.get("role") == "reference_context"
-    ]
-    traces = dependency_trace(source, units, "\n".join([text, *context]))
-    ev["references"] = traces
-    if traces:
-        q["question_type"] = "reference"
-        for t in traces:
-            if t["status"] != "located":
-                gaps.append("unresolved:" + t["value"])
-            else:
-                answer["referenced_text"] = t["targets"][0]["quote"]
-        if "附录" in text or context:
-            gaps.append("unverified_inspection_basis")
-            answer["answer_status"] = "reference_only"
-    if q["question_type"] in (
-        "requirement",
-        "limit",
-        "prohibition",
-        "list",
-        "reference",
-    ):
-        measures = [
-            excerpt(
-                source, [ev["span"][0] + m.start(), ev["span"][0] + m.end()], "measure"
-            )
-            for m in MEASURE.finditer(text)
-        ]
-        ev["quantities"] = measures
-        has_limit = measures and re.search(
-            r"(?:不小于|小于|大于|超过|少于|低于|高于|以内|以上|以下|左右|达到|～|\\?~|\\sim|≥|≤|±)",
-            text,
-        )
-        if has_limit and q["question_type"] == "prohibition":
-            q["modality"] = "prohibition"
-            q["question_type"] = "limit"
-        if q["question_type"] in ("limit", "requirement"):
-            q["question_type"] = "limit" if has_limit else "requirement"
-        if measures and q["question_type"] != "list":
-            ev["clauses"] = []
-            for m in re.finditer(r"[^。；，;\n]+[。；，;]?", text):
-                if not m[0].strip():
-                    continue
-                start = ev["span"][0] + m.start()
-                piece = excerpt(source, [start, start + len(m[0])], "clause")
-                piece["quantities"] = [
-                    i
-                    for i, v in enumerate(measures)
-                    if start <= v["span"][0] < start + len(m[0])
-                ]
-                ev["clauses"].append(piece)
-    if gaps:
-        q.update(status="blocked_dependency", gaps=gaps)
-    if not all(
-        physical_match(source, part)
-        for part in [
-            ev,
-            *ev["context"],
-            *ev.get("items", []),
-            *ev.get("siblings", []),
-            *ev.get("quantities", []),
-            *ev.get("clauses", []),
-        ]
-    ):
-        gaps.append("unverified_physical_text")
-        q.update(status="blocked_dependency", gaps=gaps)
-    q["candidate_id"] = digest([ev, q["question_type"]])
-    return q
 
 
 def physical_match(source, part):
